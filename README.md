@@ -76,6 +76,7 @@ The main difference: a single environment where the same abstractions work acros
 
 ## Documentation
 
+- [AGENTS.md](AGENTS.md) - working rules for AI agents in this repo.
 - [CONTRIBUTING.md](CONTRIBUTING.md) - branching model, PR policy, commit and tagging conventions.
 - [docs/architecture.md](docs/architecture.md) — platform architecture: layers, modules, tech stack, extensibility, roadmap.
 - [docs/simulation-engine.md](docs/simulation-engine.md) — normative specification of the simulation core: virtual time, determinism, primitives, metrics.
