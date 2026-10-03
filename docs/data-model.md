@@ -1,0 +1,546 @@
+# Praxis — Data Model, Block Catalog, Language Profiles
+
+**Status:** normative, Phase 0.
+**Scope:** the declarative content layer of Praxis — scenario schema, the core catalog of 20 block types, port conventions, parameters and objectives, language profiles, validation, check rules, extension packs, entity palettes and track manifests (§ 12). This document is the **single source of ids** for [levels.md](levels.md) and [glossary.md](glossary.md); metric names come from [simulation-engine.md](simulation-engine.md) § Metrics engine.
+
+The key words **MUST**, **MUST NOT**, **SHOULD**, **MAY** are per RFC 2119. Time literals use the unit `µs` (integer microseconds).
+
+---
+
+## 1. Content layout
+
+Target repository layout for content (Phase 1):
+
+```text
+content/
+  blocks.yaml              # block catalog (generated mirror of § 3 tables)
+  tracks/{runtime,system-design,architecture}.yaml  # core Track manifests (§ 12)
+  levels/*.yaml            # R1–R7, S1–S5, A1–A5 + sandbox, one file per level
+  profiles/{go,java,python,rust}.yaml
+  packs/<packId>/          # extension packs (§ 8)
+  schemas/*.schema.json    # appear at implementation time, derived from the tables below
+```
+
+`schemas/*.schema.json` do not exist in Phase 0: the normative tables in this document **are** the schemas; JSON Schema files are derived from them during Phase 1.
+
+---
+
+## 2. Scenario schema
+
+Exact fields of a scenario file (`praxis/v1`):
+
+```yaml
+apiVersion: praxis/v1
+kind: Level                    # Level | SandboxScenario
+metadata:
+  id: worker-pool              # kebab-case
+  track: runtime               # core: runtime | system-design | architecture; pack: <packId>/<trackId>
+  title: "Worker pool"         # en
+  titleRu: "Пул воркеров"      # optional ru
+  mode: concurrency            # core: concurrency | async | queues | system | ddd | clean; new tracks: a mode declared in their Track manifest (e.g. agent-lab/agent-loop)
+  difficulty: 2                # 1..5
+  version: 1
+blocks:                        # block instances; id unique within the scenario
+  - id: src
+    type: source
+    label: "Tasks"             # optional
+    x: 80                      # canvas coordinates
+    y: 160
+    params: {}                 # see § 3 catalog; values may bind to parameters via "$<paramId>"
+edges:                         # id unique within the scenario
+  - id: e1
+    from: { block: src, port: out }
+    to: { block: q, port: in }
+    delay: 0                   # µs, default 0
+parameters:                    # exposed in the Inspector
+  - id: workers
+    label: "Workers"
+    type: int                  # int | float | bool | enum
+    min: 1                     # for int/float
+    max: 32
+    default: 4
+    step: 1                    # for int/float
+    enum: []                   # for enum
+objective:                     # ALL items must hold; see § 5
+  - kind: metric               # metric | check
+    when: { param: strat, value: sync }   # optional condition: item applies only then
+    metric: { metric: latency_p95, comparator: "<=", threshold: 60000000, window: 10000000 }
+seed: 12345                    # optional; a level MAY fix the seed for reproducibility
+until: 10000000                # optional µs bound | "completion" (default); see engine § 6.1
+deadline: 60000000             # optional µs; REQUIRED when until: "completion"
+faults:                        # optional; deterministic fault injection (engine § 6.2)
+  - at: 20000000               # µs of virtual time when the fault fires
+    action: replica-down       # partition-start | partition-end | replica-down | replica-up | service-down | service-up
+    target: db-1               # block id
+    params: { shard: 0, replica: 1 }
+```
+
+Field rules:
+
+- `metadata.id` — kebab-case, unique across levels; `difficulty` — 1..5.
+- `metadata.track` — REQUIRED for `kind: Level`; MUST NOT be present for `kind: SandboxScenario` (the sandbox is shared across all tracks). An **open** id: one of the three core track ids or `<packId>/<trackId>` from a loaded Track manifest (§ 12); an unresolvable id → the scenario is `invalid`.
+- `metadata.mode` — one of the six core modes; for levels of new tracks — a mode declared in their Track manifest (§ 12).
+- `blocks[].id` — unique in the scenario; `type` — a core catalog id (§ 3) or a namespaced pack id `<packId>/<type>` (§ 8, § 12).
+- `edges[].delay` — integer `µs`, default 0.
+- `parameters[].type` — `int | float | bool | enum`; `min/max/step` for numeric, `enum` for enum; `default` required.
+- `objective` — a list; **all items must hold** for the objective to be satisfied. Item keys: `kind` (required), `when?`, `metric?` (`kind: metric`), `rule?`/`params?` (`kind: check`). Comparators live inside `metric`: `comparator: "<=" | ">=" | "=="`; `window` optional (`µs`). For `kind: check`: `rule` — a core rule (`dependency-rule` / `context-isolation`, § 7) or a namespaced pack rule `<packId>/<ruleId>` (§ 7), `params` optional.
+- `when` — the item applies only if parameter `param` equals `value` (used for player-chosen contracts, e.g. [levels.md](levels.md) `consistency-cap` (S12)).
+- `until` / `deadline` / `faults` — see [simulation-engine.md](simulation-engine.md) § 6; all three are part of the scenario snapshot and therefore deterministic.
+
+---
+
+## 3. Block catalog
+
+Core catalog: **exactly 20 core types**. New domains define additional types (`<packId>/<type>`) via the plugin API (`PrimitiveRegistry`, [simulation-engine.md](simulation-engine.md) § 9) or as presets (§ 8), then group them into palettes (§ 12) — nothing else. Ports: `in` — task ingress, `out` — successful egress, `fail` — error path, `miss` — cache miss, `dlq` — dead-letter. Params are `name: type range = default` (µs are integers). Semantics: [simulation-engine.md](simulation-engine.md) § 4.
+
+| id | category | ports | params |
+|---|---|---|---|
+| `source` | concurrency | `out` | `rate: float 0.1..100000 tasks/s = 10`, `pattern: constant\|poisson\|burst\|ramp = constant`, `burstSize: int 1..10000 = 10`, `taskCount: int 0..10⁷ = 1000` |
+| `sink` | concurrency | `in` | — |
+| `worker-pool` | concurrency | `in`, `out`, `fail` | `workers: int 1..1024 = 4`, `dist: constant\|uniform\|exponential\|bimodal = constant`, `mean: int µs = 100000`, `spread: int µs = 0` |
+| `queue` | queues | `in`, `out` | `capacity: int 0..1000000 = 64`, `overflow: block\|drop-new\|drop-tail\|fail = block` |
+| `channel` | concurrency | `in`, `out` | `capacity: int 0..1000000 = 0` |
+| `mutex` | concurrency | `in`, `out` | `holdTime: int µs = 50000`, `fairness: fifo\|priority = fifo` |
+| `event-loop` | async | `in`, `out` | `sliceLimit: int µs = 4000`, `lagWarning: int µs = 50000` |
+| `timeout-retry` | queues | `in`, `out`, `dlq` | `timeout: int µs = 200000`, `retries: int 0..20 = 3`, `backoff: fixed\|exponential = exponential`, `backoffBase: int µs = 50000`, `jitter: float 0..1 = 0.2` |
+| `load-balancer` | system | `in`, `out` | `strategy: round-robin\|random\|least-connections\|ewma = round-robin` |
+| `rate-limiter` | queues | `in`, `out` | `rps: float 0.1..1000000 = 100`, `burst: int 1..1000000 = 20`, `strategy: token-bucket = token-bucket` |
+| `cache` | system | `in`, `out`, `miss` | `capacity: int 1..10⁶ = 1024`, `ttl: int µs = 30000000`, `hitLatency: int µs = 1000`, `missLatency: int µs = 100000`, `invalidation: ttl\|explicit = ttl` |
+| `database` | system | `in`, `out`, `fail` | `shards: int 1..1024 = 4`, `replicas: int 1..5 = 2`, `replication: sync\|async = async`, `serviceTime: int µs = 50000`, `keyDistribution: uniform\|zipf = uniform` |
+| `circuit-breaker` | system | `in`, `out`, `fail` | `errorRateThreshold: float 0..1 = 0.5`, `window: int µs = 10000000`, `cooldown: int µs = 5000000`, `halfOpenProbes: int 1..100 = 3` |
+| `service` | system | `in`, `out`, `fail` | `latency: int µs = 200000`, `errorRate: float 0..1 = 0.01`, `dist: constant\|exponential = exponential` |
+| `bounded-context` | ddd | — | `name: string = "context"` |
+| `aggregate` | ddd | `in`, `out` | `optimistic: bool = true`, `maxRetries: int 0..20 = 3` |
+| `domain-event` | ddd | `in`, `out` | `name: string = "event"` |
+| `port` | clean | `in`, `out` | `name: string = "port"` |
+| `adapter` | clean | `in`, `out` | `name: string = "adapter"`, `direction: driving\|driven = driving` |
+| `layer` | clean | `in`, `out` | `name: string = "layer"`, `level: int 0..9 = 0` |
+
+The **core** catalog is closed; new types arrive through the plugin API ([simulation-engine.md](simulation-engine.md) § 9 — registration, not core patch) or as presets (§ 8), then group into palettes and tracks (§ 12).
+
+---
+
+## 4. Port conventions
+
+- `in` — task ingress; accepts any number of incoming edges (merge order = `(time, seq)` of arrival).
+- `out` — successful egress. For every block except `load-balancer`: exactly one outgoing edge. For `load-balancer`: ≥ 2 edges, **fan-out on N edges** — each task is routed to exactly one backend by `strategy`.
+- `fail` — error path; 0..1 outgoing edge; unconnected `fail` → terminal `failed`.
+- `miss` — cache miss path (`cache` only); 0..1 outgoing edge; unconnected `miss` → terminal `failed`.
+- `dlq` — dead-letter path (`timeout-retry` only); 0..1 outgoing edge; unconnected `dlq` → terminal `failed`.
+- An edge connects a source port to a target `in` port; both endpoints MUST declare the port (§ 6).
+
+---
+
+## 5. Parameters & objectives
+
+- A block param value MAY be the string `"$<paramId>"` — a live binding to a scenario parameter; otherwise it is a literal. Bindings are resolved from `parameters` before validation of ranges.
+- `parameters[]` are rendered in the Inspector in declaration order; `type`, `min/max/step`, `enum` drive the controls.
+- `objective` — ALL items must hold ([simulation-engine.md](simulation-engine.md) § 5, § 8.3 reports `objectives: [{kind, satisfied, value}]`). Metric items reference core metric ids (17) or namespaced pack metrics `<packId>/<metricId>` ([simulation-engine.md](simulation-engine.md) § 5.2); check items reference the core rules `dependency-rule` / `context-isolation` or namespaced pack rules `<packId>/<ruleId>` registered via `ObjectiveEvaluatorRegistry` (§ 7). No other objective forms exist.
+
+---
+
+## 6. Validation rules
+
+A scenario is valid iff all of the following hold (violations reported as a list; run ends `invalid`, engine § 6.1):
+
+1. `blocks[].id` unique; `edges[].id` unique.
+2. Every edge references existing blocks and **declared ports** of their types; port arity per § 4.
+3. Every `params` value within catalog ranges (§ 3), after `$param` resolution; parameter values within their own `min/max`.
+4. `kind: Level` requires a non-empty `objective`.
+5. `kind: Level` requires a resolvable `metadata.track` (§ 2); `metadata.mode` MUST be one of the track's `modes` (§ 12); `blocks[].type` MUST be in the track's allowed block types:
+
+| track | allowed `mode` values | block types |
+|---|---|---|
+| `runtime` | `concurrency`, `async`, `queues` | mode → categories table (below) |
+| `system-design` | `system` | mode → categories table |
+| `architecture` | `ddd`, `clean` | mode → categories table |
+
+Core tracks resolve block types through the mode → categories table (rule 6); levels of new tracks — through the union of `palettes` from their Track manifest (§ 12).
+6. Mode → allowed block categories:
+
+| mode | allowed categories |
+|---|---|
+| `concurrency` | concurrency, queues, system |
+| `async` | concurrency, queues, system, async |
+| `queues` | concurrency, queues, system |
+| `system` | concurrency, queues, system |
+| `ddd` | all six |
+| `clean` | all six |
+
+Rationale: `system` blocks (database, service, cache) are the shared "world" every mode models against; modes are overlays on one engine ([architecture.md](architecture.md) § Simulation modes), the table is the coarse validation allow-list. Sandbox scenarios validate `blocks[].type` against the core mode → categories table (rule 6) **plus** the union of `palettes` of all loaded packs (§ 8, § 12); a type whose pack is not loaded → `invalid`. `faults[].action` ∈ closed list (§ 2); `faults[].target` references an existing block.
+
+---
+
+## 7. Check rules
+
+Core rules for `objective` items with `kind: check` (semantics: static graph checks, evaluated by the editor validator on every graph change **and** at run end for objectives; a violated rule does not invalidate the scenario — it fails the objective and lists the offending edges):
+
+- **`dependency-rule`** — an edge may go only **inward**: `adapter` → `port` → domain blocks; a `layer` with `level = L` may depend only on layers with a smaller `level`. An edge against the direction (e.g. domain → `port`, `port` → `adapter`, edge to a layer with `level ≥ L`) is a violation; the validator returns the list of violating edges. Params: none.
+- **`context-isolation`** — direct edges between blocks belonging to different `bounded-context`s are forbidden; the only legal cross-context paths go through `domain-event` / `port`. Params: `maxCrossCallsPerUseCase: int = 2` — the limit of transitive context transitions per use case (a source→sink path crossing more than `maxCrossCallsPerUseCase` context boundaries is a violation; paths enumerated in DFS order of declared edges); `minContexts: int = 0` — minimum number of `bounded-context` blocks required in the graph.
+
+New domains add rules as `<packId>/<ruleId>`. The primary form is **declarative**: the rule is data (predicates over the graph — edge direction, limits of context transitions), and one validator engine interprets it identically in the editor validator (synchronously, on every graph change) and at run end in the Worker. Rules with code semantics register through the `ObjectiveEvaluatorRegistry` ([simulation-engine.md](simulation-engine.md) § 9) and evaluate **only at run end**, in the Worker — a documented limitation: editor-time validation of code rules is deferred to the run.
+
+---
+
+## 8. Extension packs
+
+Declarative extension packs are the primary extension path (~90% of cases) — content without code ([architecture.md](architecture.md) § Extensibility & plugins).
+
+Manifest `content/packs/<packId>/pack.yaml`:
+
+```yaml
+apiVersion: praxis/v1
+kind: ExtensionPack
+metadata:
+  id: acme-university          # kebab-case
+  title: "ACME University — distributed systems 101"
+  version: 1
+  requiresEngine: ">=1"
+  requiresPack: []
+provides:
+  presets:                     # optional; file lists
+    - presets/tiny-queue.yaml
+  levels:
+    - levels/rate-limiter-basics.yaml
+  profiles:
+    - profiles/go-lecturer.yaml
+  palettes: []                 # optional; file paths to Palette manifests (§ 12)
+  tracks: []                   # optional; file paths to Track manifests (§ 12)
+  visualizers: []              # optional; file paths to UI ESM chunks; view ids <packId>/<vizId> (engine § 9)
+  metrics: []                  # names of code extensions via plugin API; none here
+  primitives: []               # ids of NEW block types via plugin API; none here
+```
+
+- Inside a pack live files of the **same scenario/profile schemas** as core content (§ 2, § 9 of this document; profiles per § 9 below).
+- **Preset** = an existing block `type` + a fixed set of `params` + its own `label` — **not** a new primitive:
+
+```yaml
+# content/packs/acme-university/presets/tiny-queue.yaml
+apiVersion: praxis/v1
+kind: BlockPreset
+metadata:
+  id: tiny-queue
+  title: "Tiny queue (16)"
+block:
+  type: queue
+  label: "Tiny queue"
+  params: { capacity: 16, overflow: drop-tail }
+```
+
+- `requiresEngine` — semver range over the engine `apiVersion` major; a pack whose requirements are not met is rejected.
+- `requiresPack` — optional list of `{id, version}` semver ranges over other packs; an unmet, unknown or cyclic dependency → the pack is rejected. Local imports are topologically sorted by `requiresPack`; Phase 4 distribution as npm packages (ESM bundle + YAML) moves semver and load order into the ecosystem — no own backend.
+- **Load pipeline** (per pack, in topo order): schema validation of all files → namespace check → id resolution against the registries and already-loaded content → `requiresEngine` / `requiresPack` checks → registration of code extensions → validation of Palette/Track manifests (§ 12). Any failure rejects the pack **atomically** — nothing is registered. A loaded pack cannot be displaced: on an id conflict the newly loaded pack is rejected (loaded content wins).
+- `primitives` — ids of **new** block types registered through the plugin API ([simulation-engine.md](simulation-engine.md) § 9); in scenarios their `type` is `<packId>/<primitiveId>`. Simple domain entities MAY instead be described as presets over existing types (the mechanism above).
+- Levels of a pack are `kind: Level` and MUST carry `metadata.track` (§ 2) — a core track or the pack's own `<packId>/<trackId>`.
+- `palettes` / `tracks` — file paths to Palette/Track manifests; those files follow § 12 and pass the same validation as core manifests.
+
+### Namespace rules
+
+- Every id provided by a pack is **`<packId>/<id>`** (e.g. `acme-university/tiny-queue`), for all entity types: primitives `<packId>/<primitiveId>`, palettes `<packId>/<paletteId>`, tracks `<packId>/<trackId>`, metrics `<packId>/<metricId>`, check rules `<packId>/<ruleId>`, profile terms `<packId>/<termId>`, log events `<packId>/<eventId>`, visualizers `<packId>/<vizId>` ([simulation-engine.md](simulation-engine.md) § 9) — plus preset, level and profile ids. Core catalog ids carry no prefix.
+- In pack files `metadata.id` is **file-local** (no prefix, e.g. `id: agent-basics`); the loader derives the global `<packId>/<id>`. Cross-references between pack entities use the global form (a Track references `agent-lab/agent-basics`, not `agent-basics`).
+- An id conflict with the core or another loaded pack, an unknown `type`, or an invalid manifest → the pack is rejected by validation. Pack files additionally pass the validation rules of § 6.
+
+---
+
+## 9. Language profile schema
+
+A profile changes **only labels and hints**; semantics are identical across profiles (engine § 3).
+
+```yaml
+profile: go                     # go | java | python | rust
+locale: en                      # UI locale of hints
+terms:
+  execution-unit: { term: "goroutine", hint: "lightweight, scheduled by the runtime", snippet: "go worker()" }
+  queue: { term: "buffered channel", hint: "…", snippet: "ch := make(chan T, n)" }
+  # … all 18 keys required
+```
+
+**Core** list — exactly 18 core keys (closed); core profiles (`content/profiles/{go,java,python,rust}.yaml`) MUST contain all 18:
+
+`execution-unit, queue, channel, mutex, atomic, wait-select, timeout, backoff-retry, event-loop, future, backpressure, circuit-breaker, aggregate, bounded-context, domain-event, port, adapter, dependency-rule`
+
+Values: `{term: string, hint: string, snippet?: string}`. The canonical mapping table lives in [glossary.md](glossary.md).
+
+New domains add term keys — only in the namespace `<packId>/<termId>`; profiles of new tracks MUST contain the `terms` of their Track manifest (§ 12) and MAY omit core keys. A key missing from the active profile → the UI renders the abstraction id with an empty hint (a render fallback, not a validation error).
+
+---
+
+## 10. Worked example
+
+R2 `worker-pool` — a complete, valid scenario (track `runtime`), per the tables above:
+
+```yaml
+apiVersion: praxis/v1
+kind: Level
+metadata:
+  id: worker-pool
+  track: runtime
+  title: "Worker pool"
+  titleRu: "Пул воркеров"
+  mode: concurrency
+  difficulty: 2
+  version: 1
+
+blocks:
+  - id: src
+    type: source
+    label: "Task source"
+    x: 80
+    y: 160
+    params: { rate: 150, pattern: constant, burstSize: 10, taskCount: 1000 }
+  - id: q
+    type: queue
+    label: "Ingress queue"
+    x: 320
+    y: 160
+    params: { capacity: 256, overflow: block }
+  - id: pool
+    type: worker-pool
+    label: "Workers"
+    x: 560
+    y: 160
+    params: { workers: "$workers", dist: constant, mean: "$mean", spread: 0 }
+  - id: out
+    type: sink
+    label: "Done"
+    x: 800
+    y: 160
+    params: {}
+
+edges:
+  - id: e1
+    from: { block: src, port: out }
+    to: { block: q, port: in }
+    delay: 0
+  - id: e2
+    from: { block: q, port: out }
+    to: { block: pool, port: in }
+    delay: 0
+  - id: e3
+    from: { block: pool, port: out }
+    to: { block: out, port: in }
+    delay: 0
+
+parameters:
+  - id: workers
+    label: "Workers"
+    type: int
+    min: 1
+    max: 32
+    default: 4
+    step: 1
+  - id: mean
+    label: "Service time, µs"
+    type: int
+    min: 10000
+    max: 500000
+    default: 100000
+    step: 5000
+
+objective:
+  - kind: metric
+    metric: { metric: completed_tasks, comparator: ">=", threshold: 1000 }
+  - kind: metric
+    metric: { metric: throughput, comparator: ">=", threshold: 100 }
+
+until: 10000000
+seed: 12345
+```
+
+---
+
+## 11. SandboxScenario
+
+Same format as `Level`, with differences:
+
+- `objective` is authored by the player (the objective editor supports both `kind: metric` and `kind: check`);
+- `mode` — any of the six;
+- no `track` field — the sandbox is shared across all tracks (§ 2); allowed `blocks[].type` = core mode → categories (§ 6) ∪ the union of `palettes` of all loaded packs;
+- `parameters` are not limited by a level preset (the player declares their own);
+- `seed` MAY be set by the player; default is random-derived **from the UI**, but once a run starts the seed is fixed and the run is reproducible (engine § 3).
+
+---
+
+## 12. Track and Palette schema
+
+The closed lists of this document — 20 blocks (§ 3), 17 metrics (engine § 5.2), 2 check rules (§ 7), 18 profile terms (§ 9) — are the closed **core** set, not an engine limit. A new domain defines its entities in its namespace (§ 8) and groups them into **palettes**; a **track** is authored on top of palettes. Two authoring entities; all field ids below are fixed.
+
+### Palette
+
+A **palette of entities** — a named, reusable set of block types; the base unit of a new domain:
+
+```yaml
+apiVersion: praxis/v1
+kind: Palette
+metadata:
+  id: agent-lab/agent-workflow   # core: kebab-case; pack: <packId>/<paletteId>
+  title: "Agent workflow entities"
+  titleRu: "Сущности workflow агентов"
+  version: 1
+  requiresEngine: ">=1"
+blocks:                          # block types of the palette; core ids from § 3 or <packId>/<primitiveId>
+  - source
+  - queue
+  - timeout-retry
+  - agent-lab/graph
+  - agent-lab/crew
+```
+
+Rules: `blocks` — ≥ 1 id; every id MUST resolve (a core type of § 3, a primitive registered via the plugin API, or a preset of § 8); an unresolvable id → the palette is rejected. A palette MAY mix core and pack types; palettes are reused across tracks.
+
+### Track
+
+A **track** is authored on top of palettes:
+
+```yaml
+apiVersion: praxis/v1
+kind: Track
+metadata:
+  id: agent-lab/ai-agents        # kebab-case; core — no prefix, pack — <packId>/<trackId>
+  title: "AI Agents"
+  titleRu: "ИИ-агенты"
+  version: 1
+  requiresEngine: ">=1"
+palettes:                        # ≥ 1 palette ids; REQUIRED for tracks outside core
+  - agent-lab/llm-entities
+  - agent-lab/agent-workflow
+modes: [agent-lab/agent-loop]    # modes that levels of the track MAY declare
+levels: [agent-lab/agent-basics] # levels belonging to the track
+metrics: [agent-lab/token-cost]  # metrics the track adds (MetricRegistry or aggregates)
+terms: [agent-lab/agent, agent-lab/tool, agent-lab/graph, agent-lab/crew]  # profile term keys
+visualizers: [agent-lab/graph-view]  # UI-side view ids
+```
+
+Field rules: `palettes` — the union of the palettes is the set of block types allowed in the track's levels; for **core tracks the field is omitted** — their sets are derived from the mode → categories table (§ 6); this is the only special case of the model, fixed here. `modes` / `levels` / `metrics` / `terms` / `visualizers` — ids resolvable in loaded content/registries; any unresolvable id → the track is rejected by validation (the same rule as for packs, § 8).
+
+### Core tracks
+
+The three core Track manifests (`palettes` is omitted — per the rule above; the `terms` lists are the source of the glossary split, [glossary.md](glossary.md) § Concept matrix):
+
+```yaml
+# content/tracks/runtime.yaml
+apiVersion: praxis/v1
+kind: Track
+metadata: { id: runtime, title: "Concurrency & Async", titleRu: "Многопоточность и асинхронность", version: 1, requiresEngine: ">=1" }
+modes: [concurrency, async, queues]
+levels: [sequential-processing, worker-pool, races-and-locks, queues-backpressure, event-loop, deadlock-starvation, timeouts-retries-dlq]
+terms: [execution-unit, queue, channel, mutex, atomic, wait-select, timeout, backoff-retry, event-loop, future, backpressure]
+metrics: []
+visualizers: []
+```
+
+```yaml
+# content/tracks/system-design.yaml
+apiVersion: praxis/v1
+kind: Track
+metadata: { id: system-design, title: "System Design", titleRu: "Системный дизайн", version: 1, requiresEngine: ">=1" }
+modes: [system]
+levels: [load-balancing, caching, sharding-replication, cascading-failure, consistency-cap]
+terms: [circuit-breaker]
+metrics: []
+visualizers: []
+```
+
+```yaml
+# content/tracks/architecture.yaml
+apiVersion: praxis/v1
+kind: Track
+metadata: { id: architecture, title: "Architecture", titleRu: "Архитектура", version: 1, requiresEngine: ">=1" }
+modes: [ddd, clean]
+levels: [bounded-contexts, aggregates-invariants, ports-adapters, dependency-rule, anti-corruption-layer]
+terms: [aggregate, bounded-context, domain-event, port, adapter, dependency-rule]
+metrics: []
+visualizers: []
+```
+
+### Worked example: creating an AI-agents track (LangChain / LangGraph / CrewAI)
+
+A complete package `agent-lab` — the names in the example are freely renamable, the contents are fixed here. Narrative: (1) define the new entity types — `agent-lab/agent`, `agent-lab/tool-call`, `agent-lab/graph`, `agent-lab/crew` are registered as primitives through the plugin API (`onEvent(state, event, ctx)`, `PrimitiveRegistry`); simple entities can be assembled as declarative presets over core primitives; (2) group the entities into palettes — a new domain palette and a palette reusing core types; (3) author the track on top of the palettes; (4) write levels and a language profile; (5) distribute as an ExtensionPack. Note: term ids (`agent-lab/tool`) and block ids (`agent-lab/tool-call`) are independent namespaces — as in core (`execution-unit` vs `worker-pool`).
+
+`content/packs/agent-lab/pack.yaml`:
+
+```yaml
+apiVersion: praxis/v1
+kind: ExtensionPack
+metadata:
+  id: agent-lab
+  title: "Agent Lab — AI agents track"
+  version: 1
+  requiresEngine: ">=1"
+  requiresPack: []
+provides:
+  palettes:
+    - palettes/llm-entities.yaml
+    - palettes/agent-workflow.yaml
+  tracks:
+    - tracks/ai-agents.yaml
+  visualizers: [ui/graph-view.js]
+  primitives: [agent-lab/agent, agent-lab/tool-call, agent-lab/graph, agent-lab/crew]
+  metrics: [agent-lab/token-cost, agent-lab/tool-success]
+  levels:
+    - levels/agent-basics.yaml
+  profiles:
+    - profiles/python-ai.yaml
+  presets: []
+```
+
+`content/packs/agent-lab/palettes/llm-entities.yaml` — a new domain palette:
+
+```yaml
+apiVersion: praxis/v1
+kind: Palette
+metadata:
+  id: agent-lab/llm-entities
+  title: "LLM entities"
+  titleRu: "LLM-сущности"
+  version: 1
+  requiresEngine: ">=1"
+blocks: [agent-lab/agent, agent-lab/tool-call]
+```
+
+`content/packs/agent-lab/palettes/agent-workflow.yaml` — a palette mixing core types and new ones (semantics per the Palette rules above):
+
+```yaml
+apiVersion: praxis/v1
+kind: Palette
+metadata:
+  id: agent-lab/agent-workflow
+  title: "Agent workflow entities"
+  titleRu: "Сущности workflow агентов"
+  version: 1
+  requiresEngine: ">=1"
+blocks: [source, queue, timeout-retry, agent-lab/graph, agent-lab/crew]
+```
+
+`content/packs/agent-lab/tracks/ai-agents.yaml`:
+
+```yaml
+apiVersion: praxis/v1
+kind: Track
+metadata:
+  id: agent-lab/ai-agents
+  title: "AI Agents"
+  titleRu: "ИИ-агенты"
+  version: 1
+  requiresEngine: ">=1"
+palettes: [agent-lab/llm-entities, agent-lab/agent-workflow]
+modes: [agent-lab/agent-loop]
+levels: [agent-lab/agent-basics]
+metrics: [agent-lab/token-cost, agent-lab/tool-success]
+terms: [agent-lab/agent, agent-lab/tool, agent-lab/graph, agent-lab/crew]
+visualizers: [agent-lab/graph-view]
+```
+
+`content/packs/agent-lab/profiles/python-ai.yaml` (no `apiVersion`/`kind` — the profile format of § 9):
+
+```yaml
+profile: python
+locale: en
+terms:
+  agent-lab/agent: { term: "AgentExecutor (LangChain) / Node (LangGraph) / Agent (CrewAI)", hint: "an LLM-driven unit that decides and acts", snippet: "Agent(tools=…, llm=…)" }
+  agent-lab/tool: { term: "Tool (LangChain) / ToolNode (LangGraph) / Tool (CrewAI)", hint: "a callable capability an agent may invoke", snippet: "@tool\ndef search(q: str) -> str: …" }
+  agent-lab/graph: { term: "StateGraph (LangGraph)", hint: "agent workflow as a state machine", snippet: "StateGraph(State)" }
+  agent-lab/crew: { term: "Crew (CrewAI)", hint: "a team of agents with roles", snippet: "Crew(agents=[…], tasks=[…])" }
+```
+
+Finally, a level fragment of the pack — an ordinary scenario per § 2: `metadata: { id: agent-basics, track: agent-lab/ai-agents, mode: agent-lab/agent-loop, … }`, `blocks: [{id: a1, type: agent-lab/agent, …}]`. The metric `agent-lab/token-cost` is an accumulator in the `MetricRegistry` ([simulation-engine.md](simulation-engine.md) § 9).
