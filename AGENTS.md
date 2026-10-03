@@ -6,6 +6,21 @@ Working rules for AI agents operating in this repository. Humans: see [CONTRIBUT
 
 Praxis — a no-code platform for learning concurrency and system design through deterministic visual simulation. **Phase 0: normative documentation only, no code.** The docs are the product; the 20/17/2/18/18 core contract (blocks / metrics / check rules / profile terms / levels) is the baseline tagged `v0.1.0`.
 
+## Documentation map
+
+| Document | What it is |
+|---|---|
+| [README.md](README.md) / [README.ru.md](README.ru.md) | product overview, principles, tracks, roadmap (EN/RU pair, edit both) |
+| [docs/architecture.md](docs/architecture.md) | platform architecture: layers, modules, tech stack, extensibility, roadmap |
+| [docs/simulation-engine.md](docs/simulation-engine.md) | normative spec of the simulation core: virtual time, determinism, primitives, metrics, run protocol, extension seams — **the source of metric names** |
+| [docs/data-model.md](docs/data-model.md) | scenario schema, core block catalog, palettes & track authoring, language profiles, extension packs — **the single source of ids** |
+| [docs/levels.md](docs/levels.md) | 18 levels across three core tracks: progression, win criteria, traps |
+| [docs/glossary.md](docs/glossary.md) | terminology translator: 18 abstractions in Go, Java, Python, Rust |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | human workflow: branching, PR policy, commit/tag conventions |
+| [CONTEXT.md](CONTEXT.md) | the original concept note (Russian), kept current with the spec |
+
+Authority relations: ids come from data-model (§ 3 catalog, § 12 Palette/Track manifests); metric names come from engine § 5.2; win criteria reference engine § 5.2 metrics and data-model § 7 rules. When two docs disagree, the normative one wins and the other gets fixed in the same change.
+
 ## Ground rules
 
 1. **Normative sections require a PR** (trunk-based, squash-merge): `docs/data-model.md` § 2, § 3, § 5, § 6, § 7, § 8, § 9, § 12; `docs/simulation-engine.md` § 3, § 4, § 5.2, § 8, § 9; track tables in `docs/levels.md` / `docs/glossary.md`. Direct commits to `main` are fine for typos, README, CONTEXT.md, tooling.
@@ -43,7 +58,7 @@ print('yaml OK')
 EOF
 
 # 2. All relative md links resolve
-grep -ohE '\]\((docs/[^)]*|README[^)]*|CONTRIBUTING[^)]*)\)' README.md README.ru.md CONTRIBUTING.md AGENTS.md docs/*.md | \
+grep -ohE '\]\((docs/[^)]*|README[^)]*|CONTRIBUTING[^)]*|AGENTS[^)]*|CONTEXT[^)]*)\)' README.md README.ru.md CONTRIBUTING.md AGENTS.md CONTEXT.md docs/*.md | \
   sed -E 's/^\]\((.*)\)$/\1/' | sort -u | while read -r p; do test -f "$p" || echo "MISSING $p"; done
 
 # 3. No stale numbered level references (must print nothing)
