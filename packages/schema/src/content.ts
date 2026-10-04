@@ -404,5 +404,5 @@ function presetAsBlockDecl(presetId: string, base: BlockDecl, preset: BlockPrese
     else if (Number.isInteger(value)) params[name] = { type: 'int', min: value, max: value, default: value };
     else params[name] = { type: 'float', min: value, max: value, default: value };
   }
-  return { ...base, id: presetId, params };
+  return { ...base, id: presetId, extendsType: preset.block.type, params };
 }

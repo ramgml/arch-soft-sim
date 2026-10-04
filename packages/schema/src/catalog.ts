@@ -37,6 +37,8 @@ export interface BlockDecl {
   /** Code primitive without a registered decl (engine § 9): any § 4 port, any param —
    *  range/port validation applies once the PrimitiveRegistry provides the decl. */
   opaque?: boolean;
+  /** § 8 preset: the core/pack type this preset builds on (runtime semantics + params). */
+  extendsType?: string;
 }
 
 const p = {
