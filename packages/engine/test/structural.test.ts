@@ -245,6 +245,8 @@ function handlerCtx(opts: { params?: Record<string, ParamValue>; records: Record
       unwaitForSlot: () => {},
       drainBlockedBy: () => {},
       successorOf: () => '',
+      outTargets: () => [],
+      inEdgeIndex: () => -1,
     },
   };
   return { ctx, clock, log, selfScheduled, otherScheduled, routes };

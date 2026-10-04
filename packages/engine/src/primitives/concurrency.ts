@@ -232,7 +232,7 @@ export function pullFromBuffers(ctx: PrimitiveCtx, blockId: string): void {
 
 interface MutexState extends PrimitiveState {
   holderTaskId: string | null;
-  waiters: { taskId: string; arrival: number }[];
+  waiters: { taskId: string; arrival: number; viaEdge?: string }[];
   starvedNotified: Set<string>;
 }
 
@@ -259,24 +259,29 @@ export const mutex: RegisteredPrimitive = {
     if (!task || isTerminal(task)) return;
 
     if (s.holderTaskId === null) {
-      acquire(ctx, s, task, holdTime);
+      acquire(ctx, s, task, holdTime, event.data?.viaEdge as string | undefined);
       return;
     }
     // wait: exclusive ownership is taken
     transition(task, 'waiting');
-    s.waiters.push({ taskId: task.id, arrival: ctx.now });
+    s.waiters.push({ taskId: task.id, arrival: ctx.now, viaEdge: event.data?.viaEdge as string | undefined });
     ctx.emit({ time: ctx.now, type: 'task-waiting', taskId: task.id, data: { waitedUs: 0 } });
     ctx.services.waitFor(task.id, s.holderTaskId, ctx.blockId);
   },
 };
 
-function acquire(ctx: PrimitiveCtx, s: MutexState, task: Task, holdTime: number): void {
+function acquire(ctx: PrimitiveCtx, s: MutexState, task: Task, holdTime: number, arrivedViaEdge: string | undefined): void {
   s.holderTaskId = task.id;
   if (task.state === 'waiting') ctx.services.unwaitFor(task.id);
   transition(task, 'running');
   ctx.emit({ time: ctx.now, type: 'lock-acquired', taskId: task.id });
   // the task passes through immediately; ownership is held for holdTime µs
-  ctx.services.route(ctx.blockId, 'out', task);
+  // multi-out routing (§ 4.6): in/out edges are paired by declaration order —
+  // the task entered by the k-th in edge and leaves by the k-th out edge
+  const targets = ctx.services.outTargets(ctx.blockId, 'out');
+  const k = arrivedViaEdge !== undefined ? ctx.services.inEdgeIndex(ctx.blockId, arrivedViaEdge) : 0;
+  const idx = targets.length === 0 ? 0 : Math.min(k, targets.length - 1);
+  ctx.services.route(ctx.blockId, 'out', task, () => idx);
   ctx.schedule(ctx.now + holdTime, { kind: 'release' });
 }
 
@@ -301,7 +306,7 @@ function admitNext(ctx: PrimitiveCtx, s: MutexState, holdTime: number, fairness:
   }
   const entry = s.waiters.splice(idx, 1)[0]!;
   const task = ctx.services.task(entry.taskId)!;
-  acquire(ctx, s, task, holdTime);
+  acquire(ctx, s, task, holdTime, entry.viaEdge);
 }
 
 // ---- § 4.5 channel ----------------------------------------------------------

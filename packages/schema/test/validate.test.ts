@@ -114,6 +114,33 @@ until: 1000000
     const src = MINIMAL.replace('- { id: src, type: source, x: 0, y: 0 }', '- { id: src, type: load-balancer, x: 0, y: 0 }');
     expect(rules(loadScenarioText(src).errors)).toContain('port-arity');
   });
+
+  it('allows mutex multi-out (§ 4 exception, engine § 4.6 routing)', () => {
+    const src = `
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: shared, track: runtime, title: "Shared locks", mode: concurrency, difficulty: 3, version: 1 }
+blocks:
+  - { id: src-a, type: source, x: 0, y: 0, params: { taskCount: 4 } }
+  - { id: src-b, type: source, x: 0, y: 10, params: { taskCount: 4 } }
+  - { id: lock-a, type: mutex, x: 10, y: 0, params: { holdTime: 100000 } }
+  - { id: lock-b, type: mutex, x: 10, y: 10, params: { holdTime: 100000 } }
+  - { id: out-a, type: sink, x: 20, y: 0 }
+  - { id: out-b, type: sink, x: 20, y: 10 }
+edges:
+  - { id: e1, from: { block: src-a, port: out }, to: { block: lock-a, port: in } }
+  - { id: e2, from: { block: src-b, port: out }, to: { block: lock-b, port: in } }
+  - { id: e3, from: { block: lock-a, port: out }, to: { block: lock-b, port: in } }
+  - { id: e4, from: { block: lock-a, port: out }, to: { block: out-b, port: in } }
+  - { id: e5, from: { block: lock-b, port: out }, to: { block: lock-a, port: in } }
+  - { id: e6, from: { block: lock-b, port: out }, to: { block: out-a, port: in } }
+objective:
+  - { kind: metric, metric: { metric: throughput, comparator: ">=", threshold: 1 } }
+until: 100000000
+`;
+    const res = loadScenarioText(src);
+    expect(res.errors.filter((f) => f.rule === 'port-arity')).toEqual([]);
+  });
 });
 
 describe('§ 6 rule 3 — params', () => {

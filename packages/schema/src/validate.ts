@@ -172,12 +172,21 @@ export function validateScenario(scenario: Scenario, ctx: ValidationContext): Fi
     for (const port of decl.ports) {
       const n = outgoing.filter((pt) => pt === port).length;
       if (port === 'out') {
-        const fanOut = decl.id === 'load-balancer' ? 2 : 1;
-        if (n < fanOut) {
-          findings.push(finding(pathSeg('blocks', scenario.blocks.indexOf(b)), 'port-arity',
-            decl.id === 'load-balancer' ? `load-balancer "${b.id}" fans out on ≥ 2 out edges, found ${n}` : `port "out" of "${b.id}" requires exactly one outgoing edge, found ${n}`));
-        } else if (decl.id !== 'load-balancer' && n > 1) {
-          findings.push(finding(pathSeg('blocks', scenario.blocks.indexOf(b)), 'port-arity', `port "out" of "${b.id}" has ${n} outgoing edges, exactly one allowed`));
+        if (decl.id === 'load-balancer') {
+          if (n < 2) {
+            findings.push(finding(pathSeg('blocks', scenario.blocks.indexOf(b)), 'port-arity', `load-balancer "${b.id}" fans out on ≥ 2 out edges, found ${n}`));
+          }
+        } else if (decl.id === 'mutex') {
+          // § 4 mutex exception: multi-out with first-unvisited-target routing (engine § 4.6)
+          if (n === 0) {
+            findings.push(finding(pathSeg('blocks', scenario.blocks.indexOf(b)), 'port-arity', `mutex "${b.id}" requires at least one outgoing "out" edge, found 0`));
+          }
+        } else {
+          if (n === 0) {
+            findings.push(finding(pathSeg('blocks', scenario.blocks.indexOf(b)), 'port-arity', `port "out" of "${b.id}" requires exactly one outgoing edge, found 0`));
+          } else if (n > 1) {
+            findings.push(finding(pathSeg('blocks', scenario.blocks.indexOf(b)), 'port-arity', `port "out" of "${b.id}" has ${n} outgoing edges, exactly one allowed`));
+          }
         }
       } else if ((port === 'fail' || port === 'miss' || port === 'dlq') && n > 1) {
         findings.push(finding(pathSeg('blocks', scenario.blocks.indexOf(b)), 'port-arity', `port "${port}" of "${b.id}" allows 0..1 outgoing edges, found ${n}`));

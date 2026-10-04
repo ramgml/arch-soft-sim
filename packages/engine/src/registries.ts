@@ -42,6 +42,10 @@ export interface CtxServices {
   blockType(blockId: string): string;
   /** first declared edge target of (blockId, port); '' when unconnected (§ 4 arity) */
   successorOf(blockId: string, port: string): string;
+  /** declared edge targets of (blockId, port) in declaration order (mutex multi-out routing, § 4.6) */
+  outTargets(blockId: string, port: string): string[];
+  /** 0-based declaration index of an in edge of blockId (mutex in/out pairing, § 4.6); -1 when unknown */
+  inEdgeIndex(blockId: string, edgeId: string): number;
   /** shared record store for database/aggregate write-conflict semantics (§ 4.12) */
   records: RecordStore;
   /** register that this task is waiting on a resource (for the wait-for graph, § 4.6) */

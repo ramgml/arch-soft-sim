@@ -231,6 +231,11 @@ export function runScenario(
     },
     blockType: (blockId) => blocks.get(blockId)?.type ?? '',
     successorOf: (blockId, port) => scenario.edges.find((e) => e.from.block === blockId && e.from.port === port)?.to.block ?? '',
+    outTargets: (blockId, port) => scenario.edges.filter((e) => e.from.block === blockId && e.from.port === port).map((e) => e.to.block),
+    inEdgeIndex: (blockId, edgeId) => {
+      const inEdges = scenario.edges.filter((e) => e.to.block === blockId);
+      return inEdges.findIndex((e) => e.id === edgeId);
+    },
     records,
     waitFor: (waiterTaskId, holderTaskId, blockId) => {
       waitFor.set(waiterTaskId, { holder: holderTaskId, blockId });
