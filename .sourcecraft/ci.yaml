@@ -1,0 +1,45 @@
+# Praxis CI contour (T402) — runs on every PR targeting main.
+# SourceCraft CI model: on → workflows → tasks → cubes (not GitHub Actions).
+# The cubes of one task share a worker and run sequentially: install once,
+# then the four checks in CONTRIBUTING.md order («CI (план с Phase 1)»).
+# Docker cubes do not persist changes outside /sourcecraft, so every cube
+# bootstraps pnpm itself; node_modules survive inside the workspace checkout.
+
+on:
+  pull_request:
+    - workflows: [ci]
+      filter:
+        target_branches: [main]
+
+workflows:
+  ci:
+    settings:
+      max_cube_duration: 15m
+    tasks:
+      - name: checks
+        cubes:
+          - name: install
+            image: node:22
+            script:
+              - npm install --global pnpm@12.4.2
+              - pnpm install
+          - name: validate-content
+            image: node:22
+            script:
+              - npm install --global pnpm@12.4.2
+              - pnpm -F @praxis/schema run validate-content
+          - name: check-links
+            image: node:22
+            script:
+              - npm install --global pnpm@12.4.2
+              - pnpm -F @praxis/schema run check-links
+          - name: yaml-guard
+            image: node:22
+            script:
+              - npm install --global pnpm@12.4.2
+              - pnpm -F @praxis/schema run validate-docs
+          - name: unit-tests
+            image: node:22
+            script:
+              - npm install --global pnpm@12.4.2
+              - pnpm -r test

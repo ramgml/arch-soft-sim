@@ -1,0 +1,605 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "apiVersion": {
+          "type": "string",
+          "const": "praxis/v1"
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/__schema0"
+            },
+            "track": {
+              "type": "string"
+            },
+            "title": {
+              "$ref": "#/definitions/__schema1"
+            },
+            "titleRu": {
+              "$ref": "#/definitions/__schema2"
+            },
+            "mode": {
+              "$ref": "#/definitions/__schema3"
+            },
+            "difficulty": {
+              "$ref": "#/definitions/__schema4"
+            },
+            "version": {
+              "$ref": "#/definitions/__schema5"
+            }
+          },
+          "required": [
+            "id",
+            "track",
+            "title",
+            "mode",
+            "difficulty",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/__schema0"
+              },
+              "type": {
+                "$ref": "#/definitions/__schema6"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "params": {
+                "default": {},
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/__schema7"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "edges": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/__schema9"
+          }
+        },
+        "parameters": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/__schema11"
+          }
+        },
+        "objective": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/__schema19"
+          }
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "until": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/__schema21"
+            }
+          ]
+        },
+        "deadline": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "faults": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/__schema22"
+          }
+        },
+        "kind": {
+          "type": "string",
+          "const": "Level"
+        }
+      },
+      "required": [
+        "apiVersion",
+        "metadata",
+        "blocks",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "apiVersion": {
+          "type": "string",
+          "const": "praxis/v1"
+        },
+        "metadata": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/definitions/__schema0"
+            },
+            "title": {
+              "$ref": "#/definitions/__schema1"
+            },
+            "titleRu": {
+              "$ref": "#/definitions/__schema2"
+            },
+            "mode": {
+              "$ref": "#/definitions/__schema3"
+            },
+            "difficulty": {
+              "$ref": "#/definitions/__schema4"
+            },
+            "version": {
+              "$ref": "#/definitions/__schema5"
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "mode",
+            "difficulty",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/__schema0"
+              },
+              "type": {
+                "$ref": "#/definitions/__schema6"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "params": {
+                "default": {},
+                "allOf": [
+                  {
+                    "$ref": "#/definitions/__schema7"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "type",
+              "x",
+              "y"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "edges": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/__schema9"
+          }
+        },
+        "parameters": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/__schema11"
+          }
+        },
+        "objective": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/__schema19"
+          }
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "until": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/__schema21"
+            }
+          ]
+        },
+        "deadline": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "faults": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/__schema22"
+          }
+        },
+        "kind": {
+          "type": "string",
+          "const": "SandboxScenario"
+        }
+      },
+      "required": [
+        "apiVersion",
+        "metadata",
+        "blocks",
+        "kind"
+      ],
+      "additionalProperties": false
+    }
+  ],
+  "definitions": {
+    "__schema0": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "__schema1": {
+      "type": "string",
+      "minLength": 1
+    },
+    "__schema2": {
+      "type": "string",
+      "minLength": 1
+    },
+    "__schema3": {
+      "type": "string"
+    },
+    "__schema4": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "__schema5": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "__schema6": {
+      "type": "string"
+    },
+    "__schema7": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/__schema8"
+      }
+    },
+    "__schema8": {
+      "type": [
+        "number",
+        "boolean",
+        "string"
+      ]
+    },
+    "__schema9": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/__schema0"
+        },
+        "from": {
+          "$ref": "#/definitions/__schema10"
+        },
+        "to": {
+          "$ref": "#/definitions/__schema10"
+        },
+        "delay": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "to"
+      ],
+      "additionalProperties": false
+    },
+    "__schema10": {
+      "type": "object",
+      "properties": {
+        "block": {
+          "$ref": "#/definitions/__schema0"
+        },
+        "port": {
+          "type": "string",
+          "enum": [
+            "in",
+            "out",
+            "fail",
+            "miss",
+            "dlq"
+          ]
+        }
+      },
+      "required": [
+        "block",
+        "port"
+      ],
+      "additionalProperties": false
+    },
+    "__schema11": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/__schema0"
+        },
+        "label": {
+          "$ref": "#/definitions/__schema12"
+        },
+        "type": {
+          "$ref": "#/definitions/__schema13"
+        },
+        "min": {
+          "$ref": "#/definitions/__schema14"
+        },
+        "max": {
+          "$ref": "#/definitions/__schema15"
+        },
+        "step": {
+          "$ref": "#/definitions/__schema16"
+        },
+        "enum": {
+          "$ref": "#/definitions/__schema17"
+        },
+        "default": {
+          "$ref": "#/definitions/__schema18"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "type",
+        "default"
+      ],
+      "additionalProperties": false
+    },
+    "__schema12": {
+      "type": "string",
+      "minLength": 1
+    },
+    "__schema13": {
+      "type": "string",
+      "enum": [
+        "int",
+        "float",
+        "bool",
+        "enum"
+      ]
+    },
+    "__schema14": {
+      "type": "number"
+    },
+    "__schema15": {
+      "type": "number"
+    },
+    "__schema16": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "__schema17": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "__schema18": {
+      "type": [
+        "number",
+        "boolean",
+        "string"
+      ]
+    },
+    "__schema19": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "metric"
+            },
+            "when": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/__schema20"
+                }
+              ]
+            },
+            "metric": {
+              "type": "object",
+              "properties": {
+                "metric": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "comparator": {
+                  "type": "string",
+                  "enum": [
+                    "<=",
+                    ">=",
+                    "=="
+                  ]
+                },
+                "threshold": {
+                  "type": "number"
+                },
+                "window": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "metric",
+                "comparator",
+                "threshold"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "kind",
+            "metric"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "check"
+            },
+            "when": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/__schema20"
+                }
+              ]
+            },
+            "rule": {
+              "type": "string",
+              "minLength": 1
+            },
+            "params": {
+              "allOf": [
+                {
+                  "$ref": "#/definitions/__schema7"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "rule"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "__schema20": {
+      "type": "object",
+      "properties": {
+        "param": {
+          "$ref": "#/definitions/__schema0"
+        },
+        "value": {
+          "$ref": "#/definitions/__schema8"
+        }
+      },
+      "required": [
+        "param",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "__schema21": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "string",
+          "const": "completion"
+        }
+      ]
+    },
+    "__schema22": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "partition-start",
+            "partition-end",
+            "replica-down",
+            "replica-up",
+            "service-down",
+            "service-up"
+          ]
+        },
+        "target": {
+          "$ref": "#/definitions/__schema0"
+        },
+        "params": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/__schema8"
+          }
+        }
+      },
+      "required": [
+        "at",
+        "action",
+        "target"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

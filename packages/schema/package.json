@@ -9,9 +9,13 @@
   "scripts": {
     "test": "vitest run",
     "validate-docs": "tsx src/cli/validate-docs.ts",
+    "gen-schemas": "tsx src/cli/gen-schemas.ts",
+    "validate-content": "tsx src/cli/validate-content.ts",
+    "check-links": "tsx src/cli/check-links.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "ajv": "^8.17.0",
     "yaml": "^2.8.0",
     "zod": "^4.1.0"
   },

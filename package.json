@@ -6,6 +6,10 @@
   "scripts": {
     "build": "pnpm -r run build",
     "test": "pnpm -r run test",
-    "validate-docs": "pnpm -F @praxis/schema run validate-docs"
+    "validate-docs": "pnpm -F @praxis/schema run validate-docs",
+    "gen-schemas": "pnpm -F @praxis/schema run gen-schemas",
+    "validate-content": "pnpm -F @praxis/schema run validate-content",
+    "check-links": "pnpm -F @praxis/schema run check-links",
+    "ci": "pnpm run gen-schemas && pnpm run validate-content && pnpm run check-links && pnpm run validate-docs && pnpm -r test"
   }
 }
