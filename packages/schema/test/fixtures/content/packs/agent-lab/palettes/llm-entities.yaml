@@ -1,0 +1,9 @@
+apiVersion: praxis/v1
+kind: Palette
+metadata:
+  id: agent-lab/llm-entities
+  title: "LLM entities"
+  titleRu: "LLM-сущности"
+  version: 1
+  requiresEngine: ">=1"
+blocks: [agent-lab/agent, agent-lab/tool-call]

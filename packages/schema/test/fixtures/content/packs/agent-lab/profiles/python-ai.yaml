@@ -1,0 +1,7 @@
+profile: python
+locale: en
+terms:
+  agent-lab/agent: { term: "AgentExecutor (LangChain) / Node (LangGraph) / Agent (CrewAI)", hint: "an LLM-driven unit that decides and acts", snippet: "Agent(tools=…, llm=…)" }
+  agent-lab/tool: { term: "Tool (LangChain) / ToolNode (LangGraph) / Tool (CrewAI)", hint: "a callable capability an agent may invoke", snippet: "@tool\ndef search(q: str) -> str: …" }
+  agent-lab/graph: { term: "StateGraph (LangGraph)", hint: "agent workflow as a state machine", snippet: "StateGraph(State)" }
+  agent-lab/crew: { term: "Crew (CrewAI)", hint: "a team of agents with roles", snippet: "Crew(agents=[…], tasks=[…])" }

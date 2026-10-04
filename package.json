@@ -1,0 +1,11 @@
+{
+  "name": "praxis",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@12.4.2",
+  "scripts": {
+    "build": "pnpm -r run build",
+    "test": "pnpm -r run test",
+    "validate-docs": "pnpm -F @praxis/schema run validate-docs"
+  }
+}

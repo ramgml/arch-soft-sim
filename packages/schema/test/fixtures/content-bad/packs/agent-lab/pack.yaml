@@ -1,0 +1,10 @@
+apiVersion: praxis/v1
+kind: ExtensionPack
+metadata:
+  id: agent-lab
+  title: "Agent Lab — AI agents track"
+  version: 1
+  requiresEngine: ">=1"
+  requiresPack: []
+provides:
+  palettes: [palettes/dup.yaml]

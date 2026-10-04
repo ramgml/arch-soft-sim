@@ -1,0 +1,14 @@
+apiVersion: praxis/v1
+kind: Track
+metadata:
+  id: agent-lab/ai-agents
+  title: "AI Agents"
+  titleRu: "ИИ-агенты"
+  version: 1
+  requiresEngine: ">=1"
+palettes: [agent-lab/llm-entities, agent-lab/agent-workflow]
+modes: [agent-lab/agent-loop]
+levels: [agent-lab/agent-basics]
+metrics: [agent-lab/token-cost, agent-lab/tool-success]
+terms: [agent-lab/agent, agent-lab/tool, agent-lab/graph, agent-lab/crew]
+visualizers: [agent-lab/graph-view]

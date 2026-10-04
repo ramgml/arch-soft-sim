@@ -1,0 +1,118 @@
+// Content loader tests — § 1 layout, § 12 manifests, § 8 pack pipeline
+// (namespace, atomic rejection, dependency order, id resolution).
+
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { stringify } from 'yaml';
+import { ContentFile, loadContent } from '../src/content.js';
+import { CORE_TERMS } from '../src/catalog.js';
+
+const FIX = join(import.meta.dirname, 'fixtures');
+
+function fixtureFiles(root: string, prefix = ''): ContentFile[] {
+  const files: ContentFile[] = [];
+  for (const entry of readdirSync(root, { withFileTypes: true, recursive: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.yaml')) continue;
+    const full = join(entry.parentPath, entry.name);
+    const rel = full.slice(root.length + 1).replaceAll('\\', '/');
+    files.push({ path: rel, text: readFileSync(full, 'utf8') });
+  }
+  void prefix;
+  return files;
+}
+
+/** Minimal valid levels for the 17 core level ids referenced by the § 12 track manifests. */
+function coreLevels(): ContentFile[] {
+  const byTrack: Record<string, { track: string; modes: string[]; levels: string[] }> = {
+    runtime: { track: 'runtime', modes: ['concurrency', 'async', 'queues'], levels: ['sequential-processing', 'worker-pool', 'races-and-locks', 'queues-backpressure', 'event-loop', 'deadlock-starvation', 'timeouts-retries-dlq'] },
+    'system-design': { track: 'system-design', modes: ['system'], levels: ['load-balancing', 'caching', 'sharding-replication', 'cascading-failure', 'consistency-cap'] },
+    architecture: { track: 'architecture', modes: ['ddd', 'clean'], levels: ['bounded-contexts', 'aggregates-invariants', 'ports-adapters', 'dependency-rule', 'anti-corruption-layer'] },
+  };
+  const files: ContentFile[] = [];
+  for (const t of Object.values(byTrack)) {
+    for (const [i, id] of t.levels.entries()) {
+      files.push({
+        path: `levels/${id}.yaml`,
+        text: stringify({
+          apiVersion: 'praxis/v1',
+          kind: 'Level',
+          metadata: { id, track: t.track, title: id, mode: t.modes[i % t.modes.length], difficulty: 1, version: 1 },
+          blocks: [
+            { id: 'src', type: 'source', x: 0, y: 0 },
+            { id: 'out', type: 'sink', x: 10, y: 0 },
+          ],
+          edges: [{ id: 'e1', from: { block: 'src', port: 'out' }, to: { block: 'out', port: 'in' } }],
+          objective: [{ kind: 'metric', metric: { metric: 'completed_tasks', comparator: '>=', threshold: 1 } }],
+          until: 1000000,
+        }),
+      });
+    }
+  }
+  return files;
+}
+
+function coreProfiles(): ContentFile[] {
+  return ['go', 'java', 'python', 'rust'].map((lang) => ({
+    path: `profiles/${lang}.yaml`,
+    text: stringify({
+      profile: lang,
+      locale: 'en',
+      terms: Object.fromEntries(CORE_TERMS.map((k) => [k, { term: k, hint: `${lang} ${k}` }])),
+    }),
+  }));
+}
+
+describe('core content (§ 1)', () => {
+  it('loads § 12 core tracks, levels and profiles with zero findings', () => {
+    const files = [...fixtureFiles(join(FIX, 'content', 'tracks')).map((f) => ({ ...f, path: `tracks/${f.path}` })), ...coreLevels(), ...coreProfiles()];
+    const { findings, content } = loadContent(files);
+    expect(findings).toEqual([]);
+    expect(content?.tracks.size).toBe(3);
+    expect(content?.levels.size).toBe(17);
+    expect(content?.profiles.size).toBe(4);
+    expect(content?.ctx.tracks.get('runtime')?.modes).toEqual(['concurrency', 'async', 'queues']);
+  });
+
+  it('rejects a core profile missing one of the 18 terms (§ 9)', () => {
+    const profile = { profile: 'go', locale: 'en', terms: Object.fromEntries(CORE_TERMS.slice(1).map((k) => [k, { term: k, hint: 'h' }])) };
+    const files = [{ path: 'profiles/go.yaml', text: stringify(profile) }];
+    const { findings } = loadContent(files);
+    expect(findings.some((f) => f.message.includes('execution-unit'))).toBe(true);
+  });
+});
+
+describe('pack pipeline (§ 8)', () => {
+  it('loads the agent-lab pack from § 12: namespace, palette union, id resolution', () => {
+    const files = [
+      ...fixtureFiles(join(FIX, 'content', 'tracks')).map((f) => ({ ...f, path: `tracks/${f.path}` })),
+      ...coreLevels(),
+      ...fixtureFiles(join(FIX, 'content', 'packs')).map((f) => ({ ...f, path: `packs/${f.path}` })),
+    ];
+    const { findings, content } = loadContent(files);
+    expect(findings).toEqual([]);
+    expect(content?.packs.get('agent-lab')?.metadata.id).toBe('agent-lab');
+    expect(content?.tracks.get('agent-lab/ai-agents')?.modes).toEqual(['agent-lab/agent-loop']);
+    expect(content?.levels.get('agent-lab/agent-basics')).toBeDefined();
+    // pack block types registered: presets with decls, primitives opaque
+    expect(content?.ctx.blockTypes.get('agent-lab/tiny-queue')?.params.capacity).toMatchObject({ min: 16, max: 16 });
+    expect(content?.ctx.blockTypes.get('agent-lab/agent')?.opaque).toBe(true);
+    // track palette union gates level types
+    expect(content?.ctx.tracks.get('agent-lab/ai-agents')?.allowedTypes).toContain('agent-lab/agent');
+  });
+
+  it('rejects atomically: duplicate pack palette id kills the pack', () => {
+    const { findings, content } = loadContent(fixtureFiles(join(FIX, 'content-bad')).map((f) => ({ ...f, path: `packs/${f.path}` })));
+    expect(findings.length).toBeGreaterThan(0);
+    expect(content).toBeUndefined();
+  });
+
+  it('rejects cyclic requiresPack (§ 8)', () => {
+    const files: ContentFile[] = [
+      { path: 'packs/loop-a/pack.yaml', text: readFileSync(join(FIX, 'content-bad', 'packs/loop-a/pack.yaml'), 'utf8') },
+      { path: 'packs/loop-b/pack.yaml', text: readFileSync(join(FIX, 'content-bad', 'packs/loop-b/pack.yaml'), 'utf8') },
+    ];
+    const { findings } = loadContent(files);
+    expect(findings.some((f) => f.message.includes('cyclic'))).toBe(true);
+  });
+});

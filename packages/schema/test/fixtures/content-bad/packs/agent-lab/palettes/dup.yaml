@@ -1,0 +1,8 @@
+apiVersion: praxis/v1
+kind: Palette
+metadata:
+  id: agent-lab/llm-entities
+  title: "Duplicate palette id"
+  version: 1
+  requiresEngine: ">=1"
+blocks: [source]
