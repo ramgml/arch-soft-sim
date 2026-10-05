@@ -95,7 +95,7 @@ Core catalog: **exactly 20 core types**. New domains define additional types (`<
 
 | id | category | ports | params |
 |---|---|---|---|
-| `source` | concurrency | `out` | `rate: float 0.1..100000 tasks/s = 10`, `pattern: constant\|poisson\|burst\|ramp = constant`, `burstSize: int 1..10000 = 10`, `taskCount: int 0..10⁷ = 1000` |
+| `source` | concurrency | `out` | `rate: float 0.1..100000 tasks/s = 10`, `pattern: constant\|poisson\|burst\|ramp = constant`, `burstSize: int 1..10000 = 10`, `taskCount: int 0..10⁷ = 1000`, `key: string = ""`, `writeShare: float 0..1 = 0`, `blockingShare: float 0..1 = 0`, `blockingUs: int 1..10⁷ µs = 1000000` |
 | `sink` | concurrency | `in` | — |
 | `worker-pool` | concurrency | `in`, `out`, `fail` | `workers: int 1..1024 = 4`, `dist: constant\|uniform\|exponential\|bimodal = constant`, `mean: int µs = 100000`, `spread: int µs = 0` |
 | `queue` | queues | `in`, `out` | `capacity: int 0..1000000 = 64`, `overflow: block\|drop-new\|drop-tail\|fail = block` |

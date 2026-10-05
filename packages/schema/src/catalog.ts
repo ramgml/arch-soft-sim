@@ -54,6 +54,8 @@ export const CORE_BLOCKS: readonly BlockDecl[] = [
   { id: 'source', category: 'concurrency', ports: ['out'], params: {
     rate: p.float(0.1, 100000, 10), pattern: p.en(['constant', 'poisson', 'burst', 'ramp'], 'constant'),
     burstSize: p.int(1, 10000, 10), taskCount: p.int(0, 10_000_000, 1000),
+    key: p.str(''), writeShare: p.float(0, 1, 0),
+    blockingShare: p.float(0, 1, 0), blockingUs: p.int(1, 10_000_000, 1_000_000),
   } },
   { id: 'sink', category: 'concurrency', ports: ['in'], params: {} },
   { id: 'worker-pool', category: 'concurrency', ports: ['in', 'out', 'fail'], params: {

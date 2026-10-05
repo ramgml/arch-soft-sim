@@ -64,6 +64,7 @@ Semantics per block type. Block ids, ports and parameter names are literals from
 - Generates tasks on a schedule; each task is a record `{id, createdAt, kind, meta}` (§ 8.1) with creation time = virtual time of generation.
 - Patterns (`pattern`): `constant` — one task every `1e6 / rate` `µs`; `poisson` — exponential inter-arrival `exponential(1e6 / rate)`; `burst` — `burstSize` tasks simultaneously, then idle until the next burst tick (`1e6 / rate` between burst starts); `ramp` — rate grows linearly from `rate/2` to `rate` over the run.
 - Generation stops after `taskCount` tasks. A `source` MUST NOT be dropped by backpressure itself: if its egress cannot accept a task (see `queue` overflow `block`), the next generation event waits (the pending task holds the source; arrival times shift — this is the modeled backpressure effect).
+- Meta stamping: `key` ≠ "" puts `meta.key` on every task (a shared record, e.g. the counter of `races-and-locks`); `writeShare` marks the task `meta.write` with that probability; `blockingShare`/`blockingUs` stamp `meta.blockingUs` — the modeled synchronous call that occupies an `event-loop` for its full duration (§ 4.7). Draw order is scenario-fixed (DET-2): `writeShare` draw, then `blockingShare` draw.
 
 ### 4.2 `sink`
 
