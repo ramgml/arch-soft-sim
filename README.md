@@ -93,6 +93,6 @@ The main difference: a single environment where the same abstractions work acros
 
 ## Status
 
-**Phase 0: documentation. No code yet.**
+**Phase 1 — Core: in progress.** The deterministic engine core, schema/content loader, and the web app (canvas, inspector, run playback) exist; the full Concurrency & Async track (R1–R7) is playable end-to-end in the browser with golden-replay guarantees, and the sandbox is open. System Design, Architecture tracks and language profiles are next.
 
 License: TBD.
