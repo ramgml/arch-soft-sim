@@ -1,10 +1,19 @@
 // Objective evaluator tests — engine § 5.3 (trailing window), § 8.3
-// (objectives: [{kind, satisfied, value}]) and data-model.md § 7 check rules.
-// Graphs are constructed literally; no run needed.
+// (objectives: [{kind, satisfied, value, details?}]) and data-model.md § 7 check
+// rules. `details` must carry exactly the violating edges. Graphs are
+// constructed literally; no run needed (except the run:end pass-through leg).
 
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { scenarioSchema, type Scenario } from '@praxis/schema';
 import { registerObjectiveEvaluators } from '../src/objectives.js';
-import { ObjectiveEvaluatorRegistry, type ObjectiveEnv, type ObjectiveItemView } from '../src/registries.js';
+import { createRegistries, runScenario } from '../src/index.js';
+import {
+  ObjectiveEvaluatorRegistry,
+  type ObjectiveCheckDetail,
+  type ObjectiveEnv,
+  type ObjectiveItemView,
+} from '../src/registries.js';
 
 type BlockSpec = { id: string; type: string; params?: Record<string, number | boolean | string> };
 
@@ -47,7 +56,7 @@ function evalCheck(
   env: ObjectiveEnv,
   rule: string,
   params?: Record<string, number | boolean | string>,
-): { satisfied: boolean; value: number | boolean } {
+): { satisfied: boolean; value: number | boolean; details?: ObjectiveCheckDetail[] } {
   return registry.get('check')!.evaluate(params ? { kind: 'check', rule, params } : { kind: 'check', rule }, env);
 }
 
@@ -109,17 +118,25 @@ describe('metric evaluator — comparator table (§ 5, § 8.3)', () => {
 describe('dependency-rule (data-model § 7)', () => {
   it('adapter → port is legal (inward)', () => {
     const env = envOf([block('a', 'adapter'), block('p', 'port')], [{ id: 'e1', from: 'a', to: 'p' }]);
-    expect(evalCheck(env, 'dependency-rule')).toEqual({ satisfied: true, value: 0 });
+    expect(evalCheck(env, 'dependency-rule')).toEqual({ satisfied: true, value: 0, details: [] });
   });
 
   it('port → adapter is a violation', () => {
     const env = envOf([block('p', 'port'), block('a', 'adapter')], [{ id: 'e1', from: 'p', to: 'a' }]);
-    expect(evalCheck(env, 'dependency-rule')).toEqual({ satisfied: false, value: 1 });
+    expect(evalCheck(env, 'dependency-rule')).toEqual({
+      satisfied: false,
+      value: 1,
+      details: [{ edgeId: 'e1', from: 'p', to: 'a' }],
+    });
   });
 
   it('domain → port is a violation', () => {
     const env = envOf([block('agg', 'aggregate'), block('p', 'port')], [{ id: 'e1', from: 'agg', to: 'p' }]);
-    expect(evalCheck(env, 'dependency-rule')).toEqual({ satisfied: false, value: 1 });
+    expect(evalCheck(env, 'dependency-rule')).toEqual({
+      satisfied: false,
+      value: 1,
+      details: [{ edgeId: 'e1', from: 'agg', to: 'p' }],
+    });
   });
 
   it('layer level 2 → layer level 1 is legal (inward)', () => {
@@ -127,7 +144,7 @@ describe('dependency-rule (data-model § 7)', () => {
       [block('outer', 'layer', { level: 2 }), block('inner', 'layer', { level: 1 })],
       [{ id: 'e1', from: 'outer', to: 'inner' }],
     );
-    expect(evalCheck(env, 'dependency-rule')).toEqual({ satisfied: true, value: 0 });
+    expect(evalCheck(env, 'dependency-rule')).toEqual({ satisfied: true, value: 0, details: [] });
   });
 
   it('layer level 1 → layer level 2 is a violation', () => {
@@ -135,7 +152,11 @@ describe('dependency-rule (data-model § 7)', () => {
       [block('inner', 'layer', { level: 1 }), block('outer', 'layer', { level: 2 })],
       [{ id: 'e1', from: 'inner', to: 'outer' }],
     );
-    expect(evalCheck(env, 'dependency-rule')).toEqual({ satisfied: false, value: 1 });
+    expect(evalCheck(env, 'dependency-rule')).toEqual({
+      satisfied: false,
+      value: 1,
+      details: [{ edgeId: 'e1', from: 'inner', to: 'outer' }],
+    });
   });
 
   it('layer edges to the same level are violations (level ≥ L)', () => {
@@ -143,10 +164,14 @@ describe('dependency-rule (data-model § 7)', () => {
       [block('l1', 'layer', { level: 1 }), block('l1b', 'layer', { level: 1 })],
       [{ id: 'e1', from: 'l1', to: 'l1b' }],
     );
-    expect(evalCheck(env, 'dependency-rule')).toEqual({ satisfied: false, value: 1 });
+    expect(evalCheck(env, 'dependency-rule')).toEqual({
+      satisfied: false,
+      value: 1,
+      details: [{ edgeId: 'e1', from: 'l1', to: 'l1b' }],
+    });
   });
 
-  it('value counts every violating edge', () => {
+  it('details carry exactly the violating edges: value counts every one, legal edges stay out', () => {
     const env = envOf(
       [
         block('p', 'port'),
@@ -160,7 +185,14 @@ describe('dependency-rule (data-model § 7)', () => {
         { id: 'e3', from: 'outer', to: 'inner' }, // legal
       ],
     );
-    expect(evalCheck(env, 'dependency-rule')).toEqual({ satisfied: false, value: 2 });
+    expect(evalCheck(env, 'dependency-rule')).toEqual({
+      satisfied: false,
+      value: 2,
+      details: [
+        { edgeId: 'e1', from: 'p', to: 'a' },
+        { edgeId: 'e2', from: 'inner', to: 'outer' },
+      ],
+    });
   });
 
   it('unknown rule cannot hold', () => {
@@ -174,7 +206,11 @@ describe('context-isolation (data-model § 7)', () => {
       [namedContext('ctxA', 'Orders'), block('a1', 'aggregate'), namedContext('ctxB', 'Payments'), block('b1', 'aggregate')],
       [{ id: 'e1', from: 'a1', to: 'b1' }],
     );
-    expect(evalCheck(env, 'context-isolation')).toEqual({ satisfied: false, value: 1 });
+    expect(evalCheck(env, 'context-isolation')).toEqual({
+      satisfied: false,
+      value: 1,
+      details: [{ edgeId: 'e1', from: 'a1', to: 'b1' }],
+    });
   });
 
   it('a path through domain-event is legal', () => {
@@ -191,10 +227,10 @@ describe('context-isolation (data-model § 7)', () => {
         { id: 'e2', from: 'de', to: 'b1' }, // cross-context, bridged via domain-event
       ],
     );
-    expect(evalCheck(env, 'context-isolation')).toEqual({ satisfied: true, value: 0 });
+    expect(evalCheck(env, 'context-isolation')).toEqual({ satisfied: true, value: 0, details: [] });
   });
 
-  it('direct edges accumulate in value; 2 transitions stay within the default limit', () => {
+  it('direct edges accumulate in value and details; 2 transitions stay within the default limit', () => {
     const env = envOf(
       [
         namedContext('ctxA', 'A'),
@@ -210,10 +246,17 @@ describe('context-isolation (data-model § 7)', () => {
       ],
     );
     // two violating edges; the single a1→c1 path crosses 2 boundaries = limit, not over
-    expect(evalCheck(env, 'context-isolation')).toEqual({ satisfied: false, value: 2 });
+    expect(evalCheck(env, 'context-isolation')).toEqual({
+      satisfied: false,
+      value: 2,
+      details: [
+        { edgeId: 'e1', from: 'a1', to: 'b1' },
+        { edgeId: 'e2', from: 'b1', to: 'c1' },
+      ],
+    });
   });
 
-  it('a path crossing more than maxCrossCallsPerUseCase is a violation', () => {
+  it('a path crossing more than maxCrossCallsPerUseCase is a violation with no edge representation', () => {
     const blocks = [
       namedContext('ctxA', 'A'),
       block('a1', 'aggregate'),
@@ -229,24 +272,27 @@ describe('context-isolation (data-model § 7)', () => {
       { id: 'e2', from: 'deAB', to: 'deBC' }, // B → C, bridged
       { id: 'e3', from: 'deBC', to: 'd1' }, // C → D, bridged
     ];
-    // 3 boundary crossings over the default limit of 2
-    expect(evalCheck(envOf(blocks, edges), 'context-isolation')).toEqual({ satisfied: false, value: 1 });
+    // 3 boundary crossings over the default limit of 2 — a path violation is
+    // not an edge violation, so details stays empty
+    expect(evalCheck(envOf(blocks, edges), 'context-isolation')).toEqual({ satisfied: false, value: 1, details: [] });
     // raised limit → the same path holds
     expect(evalCheck(envOf(blocks, edges), 'context-isolation', { maxCrossCallsPerUseCase: 3 })).toEqual({
       satisfied: true,
       value: 0,
+      details: [],
     });
   });
 
   it('minContexts requires bounded-context blocks', () => {
     const oneCtx = envOf([namedContext('ctxA', 'Orders'), block('a1', 'aggregate')], []);
-    expect(evalCheck(oneCtx, 'context-isolation', { minContexts: 1 })).toEqual({ satisfied: true, value: 0 });
-    expect(evalCheck(oneCtx, 'context-isolation', { minContexts: 3 })).toEqual({ satisfied: false, value: 1 });
+    expect(evalCheck(oneCtx, 'context-isolation', { minContexts: 1 })).toEqual({ satisfied: true, value: 0, details: [] });
+    // the minContexts shortfall is not an edge violation either
+    expect(evalCheck(oneCtx, 'context-isolation', { minContexts: 3 })).toEqual({ satisfied: false, value: 1, details: [] });
   });
 
   it('a bounded-context without params.name opens no context and counts as none', () => {
     const env = envOf([block('anon', 'bounded-context'), block('a1', 'aggregate')], []);
-    expect(evalCheck(env, 'context-isolation', { minContexts: 1 })).toEqual({ satisfied: false, value: 1 });
+    expect(evalCheck(env, 'context-isolation', { minContexts: 1 })).toEqual({ satisfied: false, value: 1, details: [] });
   });
 
   it('blocks before the first context belong to no context, so their edges never cross', () => {
@@ -254,6 +300,57 @@ describe('context-isolation (data-model § 7)', () => {
       [block('x', 'aggregate'), block('y', 'aggregate'), namedContext('ctxA', 'Orders'), block('a1', 'aggregate')],
       [{ id: 'e1', from: 'x', to: 'y' }],
     );
-    expect(evalCheck(env, 'context-isolation')).toEqual({ satisfied: true, value: 0 });
+    expect(evalCheck(env, 'context-isolation')).toEqual({ satisfied: true, value: 0, details: [] });
+  });
+});
+
+describe('run:end objectives carry details (§ 8.3 pass-through)', () => {
+  const SCENARIO = (from: string, to: string): string => `
+apiVersion: praxis/v1
+kind: Level
+metadata:
+  id: dr-report
+  track: runtime
+  title: "Dependency report"
+  mode: clean
+  difficulty: 1
+  version: 1
+blocks:
+  - { id: p, type: port, x: 0, y: 0 }
+  - { id: a, type: adapter, x: 10, y: 0 }
+edges:
+  - { id: e1, from: { block: ${from}, port: out }, to: { block: ${to}, port: in } }
+objective:
+  - { kind: check, rule: dependency-rule }
+until: 1000000
+`;
+
+  function runDetails(yaml: string) {
+    const { primitives, metrics, evaluators } = createRegistries();
+    return runScenario(
+      {
+        runId: 'r',
+        scenario: scenarioSchema.parse(parse(yaml)) as Scenario,
+        params: {},
+        seed: 1,
+        until: 'completion',
+      },
+      primitives,
+      metrics,
+      evaluators,
+    ).objectives[0];
+  }
+
+  it('violating edge reaches run:end objectives[].details', () => {
+    expect(runDetails(SCENARIO('p', 'a'))).toEqual({
+      kind: 'check',
+      satisfied: false,
+      value: 1,
+      details: [{ edgeId: 'e1', from: 'p', to: 'a' }],
+    });
+  });
+
+  it('a legal graph reports an empty details list', () => {
+    expect(runDetails(SCENARIO('a', 'p'))).toEqual({ kind: 'check', satisfied: true, value: 0, details: [] });
   });
 });

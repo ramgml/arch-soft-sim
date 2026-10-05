@@ -151,10 +151,26 @@ export class MetricRegistry {
 
 export type ObjectiveValue = number | boolean;
 
+/** § 8.3 `run:end.objectives[].details` — one violating edge of a check rule
+ *  (data-model § 7: "the list of violating edges"); `from`/`to` are block ids. */
+export interface ObjectiveCheckDetail {
+  edgeId: string;
+  from: string;
+  to: string;
+}
+
+export interface ObjectiveEvalResult {
+  satisfied: boolean;
+  value: ObjectiveValue;
+  /** check rules: the violating edges — core rules always report the list
+   *  (empty = no violating edges, engine § 8.3); `metric` items omit it */
+  details?: ObjectiveCheckDetail[];
+}
+
 export interface ObjectiveEvaluator {
   kind: 'metric' | 'check';
   /** satisfied + observed value for one objective item (engine § 8.3) */
-  evaluate(item: ObjectiveItemView, env: ObjectiveEnv): { satisfied: boolean; value: ObjectiveValue };
+  evaluate(item: ObjectiveItemView, env: ObjectiveEnv): ObjectiveEvalResult;
 }
 
 export interface ObjectiveItemView {

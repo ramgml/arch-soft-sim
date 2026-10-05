@@ -1,7 +1,10 @@
 // Inspector — scenario.parameters in declaration order; control type per § 5
 // (number for int/float with min/max/step, checkbox for bool, select for enum).
+// After a run the check-rule report (engine § 8.3 details) lists the violating
+// edges here — mirroring the deadlock diagnostics of engine § 7.
 import { useStore } from '../store';
 import { blockTerm } from '../profiles';
+import { checkViolations } from '../violations';
 import type { ScenarioParam } from '@praxis/schema';
 
 /** Selected-block header (mc-20): type id + the active profile's term. */
@@ -63,8 +66,10 @@ export function Inspector() {
   const scenario = useStore((s) => s.scenario);
   const selection = useStore((s) => s.selection);
   const profileId = useStore((s) => s.profileId);
+  const objectives = useStore((s) => s.objectives);
   if (!scenario) return null;
   const selected = selection?.kind === 'block' ? scenario.blocks.find((b) => b.id === selection.id) : undefined;
+  const violations = checkViolations(objectives);
   return (
     <section className="inspector">
       <h2>Inspector</h2>
@@ -78,6 +83,22 @@ export function Inspector() {
           <ParamControl param={p} />
         </label>
       ))}
+      {objectives && (
+        <div className="check-violations" data-testid="check-violations">
+          <h3>Check violations</h3>
+          {violations.length === 0 ? (
+            <p className="muted">No violating edges.</p>
+          ) : (
+            <ul>
+              {violations.map((v) => (
+                <li key={v.edgeId} data-testid="check-violation-edge" data-edge-id={v.edgeId}>
+                  <code>{v.edgeId}</code>: {v.from} → {v.to}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </section>
   );
 }

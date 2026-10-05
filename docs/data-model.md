@@ -136,7 +136,7 @@ The **core** catalog is closed; new types arrive through the plugin API ([simula
 
 - A block param value MAY be the string `"$<paramId>"` — a live binding to a scenario parameter; otherwise it is a literal. Bindings are resolved from `parameters` before validation of ranges.
 - `parameters[]` are rendered in the Inspector in declaration order; `type`, `min/max/step`, `enum` drive the controls.
-- `objective` — ALL items must hold ([simulation-engine.md](simulation-engine.md) § 5, § 8.3 reports `objectives: [{kind, satisfied, value}]`). Metric items reference core metric ids (17) or namespaced pack metrics `<packId>/<metricId>` ([simulation-engine.md](simulation-engine.md) § 5.2); check items reference the core rules `dependency-rule` / `context-isolation` or namespaced pack rules `<packId>/<ruleId>` registered via `ObjectiveEvaluatorRegistry` (§ 7). No other objective forms exist.
+- `objective` — ALL items must hold ([simulation-engine.md](simulation-engine.md) § 5, § 8.3 reports `objectives: [{kind, satisfied, value, details?}]`, where a `check` item's `details` lists its violating edges `[{edgeId, from, to}]`). Metric items reference core metric ids (17) or namespaced pack metrics `<packId>/<metricId>` ([simulation-engine.md](simulation-engine.md) § 5.2); check items reference the core rules `dependency-rule` / `context-isolation` or namespaced pack rules `<packId>/<ruleId>` registered via `ObjectiveEvaluatorRegistry` (§ 7). No other objective forms exist.
 
 ---
 
