@@ -153,7 +153,7 @@ The `sandbox` has no number and is shared by all three tracks — see § 4.
 
 ### A3. `ports-adapters` — Ports and adapters
 
-**Topology:** `source` → `port` (`OrdersRepo`) → `adapter` (`name: PostgresAdapter`, `direction: driven`) → `database` → `sink`; the domain side references only the `port`. Level toggle: swap the adapter binding to `InMemoryAdapter` (same `port`, different `adapter` block).
+**Topology:** `source` → `port` (`OrdersRepo`) → `adapter` (`name: PostgresAdapter`, `direction: driven`) → `database` → `sink`; the domain side references only the `port`. Level toggle ([data-model.md](data-model.md) § Level toggles): swap the adapter binding to `InMemoryAdapter` (same `port`, different `adapter` block).
 **Win:** after the swap, run passes with check `dependency-rule` (0 violations) and `invariant_violations` == 0; domain blocks untouched.
 **Failure effect:** the level-start wiring contains a direct edge from a domain block to the `database` side, bypassing the `port` — `dependency-rule` lists it; after the swap that wiring breaks (the in-memory adapter has no database), showing what "the domain depends on infrastructure" costs.
 

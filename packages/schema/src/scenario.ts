@@ -1,5 +1,6 @@
 // Scenario schema — docs/data-model.md § 2 (Level), § 11 (SandboxScenario),
-// § 5 (parameters & objectives), engine § 6 (until/deadline/faults).
+// § 2 § Level toggles (named variants), § 5 (parameters & objectives),
+// engine § 6 (until/deadline/faults).
 // Shape-only rules live here (types, literals, exact fields); cross-field and
 // graph rules live in validate.ts (data-model § 6) so error codes stay per § 6.
 
@@ -122,6 +123,37 @@ const fault = z.strictObject({
   params: z.record(z.string().min(1), blockParamValue).optional(),
 });
 
+// ---- § 2 Level toggles ------------------------------------------------------
+
+/** Block upsert of a toggle patch: `id` matches a base block (patch) or is new
+ *  (append — then `type`/`x`/`y` are REQUIRED, § 6 rule 7; zod cannot know, so
+ *  the cross-field rule lives in validate.ts). `params` REPLACES the block's
+ *  params map wholesale; omitted fields keep their authored values. */
+const toggleBlockUpsert = z.strictObject({
+  id: kebab,
+  type: blockType.optional(),
+  label: z.string().min(1).optional(),
+  params: blockParams.optional(),
+  x: z.number().optional(),
+  y: z.number().optional(),
+});
+
+/** One named variant: a patch over the base snapshot (§ Level toggles).
+ *  At least one list must change something — an empty variant is meaningless. */
+export const levelToggle = z.strictObject({
+  id: kebab,
+  title: z.string().min(1),
+  titleRu: z.string().min(1).optional(),
+  blocks: z.array(toggleBlockUpsert).default([]),
+  edges: z.array(edge).default([]),
+  removeBlocks: z.array(kebab).default([]),
+  removeEdges: z.array(kebab).default([]),
+}).superRefine((t, ctx) => {
+  if (t.blocks.length + t.edges.length + t.removeBlocks.length + t.removeEdges.length === 0) {
+    ctx.addIssue({ code: 'custom', message: 'toggle must change at least one block or edge (§ Level toggles)', path: ['blocks'] });
+  }
+});
+
 // ---- § 2 / § 11 scenario root ----------------------------------------------
 
 const levelMetadata = z.strictObject({
@@ -160,11 +192,12 @@ function scenarioFields() {
   };
 }
 
-/** § 2 — `kind: Level`. */
+/** § 2 — `kind: Level`. `toggles` — named variants (§ Level toggles), Level only. */
 export const levelSchema = z.strictObject({
   ...scenarioFields(),
   metadata: levelMetadata,
   kind: z.literal('Level'),
+  toggles: z.array(levelToggle).default([]),
 });
 
 /** § 11 — `kind: SandboxScenario`: same format, no `track` (the sandbox is shared across tracks). */
@@ -184,6 +217,8 @@ export type ScenarioEdge = LevelScenario['edges'][number];
 export type ScenarioParam = z.infer<typeof scenarioParam>;
 export type ObjectiveItem = z.infer<typeof objectiveItem>;
 export type ScenarioFault = z.infer<typeof fault>;
+export type LevelToggle = z.infer<typeof levelToggle>;
+export type ToggleBlockUpsert = z.infer<typeof toggleBlockUpsert>;
 
 /** True when the string is a `$<paramId>` binding (§ 5). */
 export function isParamBinding(value: string): boolean {

@@ -17,6 +17,7 @@ import {
 } from './catalog.js';
 import { Finding, finding } from './errors.js';
 import { LevelScenario, Scenario, ScenarioParam, isParamBinding } from './scenario.js';
+import { applyToggle } from './toggle.js';
 
 /** Registries a scenario is validated against (§ 6 rule 5: resolvable track/mode/type). */
 export interface ValidationContext {
@@ -219,7 +220,72 @@ export function validateScenario(scenario: Scenario, ctx: ValidationContext): Fi
     findings.push(finding('deadline', 'deadline-required', 'deadline is REQUIRED when until: "completion" (§ 2, engine § 6.1)'));
   }
 
+  // -- rule 7: toggles (§ 2 § Level toggles) — anchored patches + variant snapshots
+  findings.push(...validateToggles(scenario, ctx));
+
   findings.push(...bufferedCycleWarnings(scenario, declById));
+  return findings;
+}
+
+// ---- § 6 rule 7: toggle patches over the base snapshot -----------------------
+
+/** Rule 7 (data-model § 6): toggle ids unique, patch targets anchored to the
+ *  base snapshot, patch lists disjoint, and every variant snapshot satisfies
+ *  rules 1–6 itself (checked recursively with the toggles stripped). */
+function validateToggles(scenario: Scenario, ctx: ValidationContext): Finding[] {
+  if (scenario.kind !== 'Level') return [];
+  const findings: Finding[] = [];
+  const baseBlockIds = new Set(scenario.blocks.map((b) => b.id));
+  const baseEdgeIds = new Set(scenario.edges.map((e) => e.id));
+  const toggleIds = new Set<string>();
+
+  scenario.toggles.forEach((t, i) => {
+    const at = pathSeg('toggles', i);
+    /** `toggles[i].<field>[j]` / `toggles[i].<field>[j].<leaf>` */
+    const entry = (field: string, j: number, leaf?: string): string => `${at}.${field}[${j}]${leaf === undefined ? '' : `.${leaf}`}`;
+    if (toggleIds.has(t.id)) findings.push(finding(at, 'id-uniqueness', `duplicate toggle id "${t.id}"`));
+    toggleIds.add(t.id);
+
+    const patched = new Set<string>();
+    t.blocks.forEach((p, j) => {
+      const pat = entry('blocks', j, 'id');
+      if (patched.has(p.id)) findings.push(finding(pat, 'id-uniqueness', `duplicate block upsert "${p.id}" in toggle "${t.id}"`));
+      patched.add(p.id);
+      if (!baseBlockIds.has(p.id) && (p.type === undefined || p.x === undefined || p.y === undefined)) {
+        findings.push(finding(pat, 'toggle-target', `block upsert "${p.id}" of toggle "${t.id}" is a new block and MUST declare type, x, y (§ Level toggles)`));
+      }
+    });
+    const removedBlocks = new Set<string>();
+    t.removeBlocks.forEach((id, j) => {
+      const pat = entry('removeBlocks', j, 'id');
+      if (removedBlocks.has(id)) findings.push(finding(pat, 'id-uniqueness', `duplicate removeBlocks id "${id}" in toggle "${t.id}"`));
+      removedBlocks.add(id);
+      if (!baseBlockIds.has(id)) findings.push(finding(pat, 'toggle-target', `toggle "${t.id}" removes unknown block "${id}"`));
+      if (patched.has(id)) findings.push(finding(pat, 'toggle-target', `toggle "${t.id}" both patches and removes block "${id}"`));
+    });
+
+    const upserted = new Set<string>();
+    t.edges.forEach((e, j) => {
+      const pat = entry('edges', j, 'id');
+      if (upserted.has(e.id)) findings.push(finding(pat, 'id-uniqueness', `duplicate edge upsert "${e.id}" in toggle "${t.id}"`));
+      upserted.add(e.id);
+    });
+    const removedEdges = new Set<string>();
+    t.removeEdges.forEach((id, j) => {
+      const pat = entry('removeEdges', j, 'id');
+      if (removedEdges.has(id)) findings.push(finding(pat, 'id-uniqueness', `duplicate removeEdges id "${id}" in toggle "${t.id}"`));
+      removedEdges.add(id);
+      if (!baseEdgeIds.has(id)) findings.push(finding(pat, 'toggle-target', `toggle "${t.id}" removes unknown edge "${id}"`));
+      if (upserted.has(id)) findings.push(finding(pat, 'toggle-target', `toggle "${t.id}" both upserts and removes edge "${id}"`));
+    });
+
+    // the variant snapshot is a complete scenario: rules 1–6 must hold for it
+    // (toggles stripped — a variant is not re-patched recursively)
+    const variant = applyToggle(scenario, t);
+    for (const f of validateScenario({ ...variant, toggles: [] }, ctx)) {
+      findings.push({ ...f, path: f.path === '$' ? at : `${at}.${f.path}` });
+    }
+  });
   return findings;
 }
 

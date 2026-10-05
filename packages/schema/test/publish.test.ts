@@ -39,6 +39,7 @@ const level: LevelScenario = {
   parameters: [],
   objective: [{ kind: 'check', rule: 'dependency-rule' }],
   faults: [],
+  toggles: [],
 };
 
 describe('buildPublishRequest', () => {

@@ -42,7 +42,7 @@ Fixed vocabulary. These terms and no synonyms are used across all Praxis documen
 
 ## 3. Determinism contract
 
-- **DET-1** — a run is the triple **(scenario snapshot, parameter overrides, `seed`)**. The same triple MUST produce an identical event log and identical final metrics on any machine, at any time. Fault injection (`faults`) is part of the scenario snapshot and therefore deterministic.
+- **DET-1** — a run is the triple **(scenario snapshot, parameter overrides, `seed`)**. The same triple MUST produce an identical event log and identical final metrics on any machine, at any time. Fault injection (`faults`) is part of the scenario snapshot and therefore deterministic. A level `toggles` choice ([data-model.md](data-model.md) § Level toggles) resolves to a snapshot **before** the run starts — the run triple carries the applied variant like any other scenario snapshot, so replay is unaffected.
 - **DET-2** — all randomness comes from **one PCG32 PRNG** per run, seeded by `seed`. The order of value draws MUST equal the order of handler execution. Derived draws (fixed order, fixed formulas):
   - `u32()` — raw 32-bit draw;
   - `unit()` = `u32() / 2³²` — uniform in `[0, 1)`;

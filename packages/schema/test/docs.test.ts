@@ -17,23 +17,25 @@ describe('docs yaml guard (DoD)', () => {
   });
 });
 
-describe('worked example (§ 10) — full graph validation', () => {
+describe('worked examples — full graph validation', () => {
   const markdown = readFileSync(join(REPO, 'docs', 'data-model.md'), 'utf8');
-  // two Level examples exist: § 2 illustrates fields with deliberate dangling
-  // references (q, db-1, strat); § 10 is the complete valid scenario
+  // three Level examples exist: § 2 illustrates fields with deliberate dangling
+  // references (q, db-1, strat); § Level toggles (ports-adapters) and § 10
+  // (worker-pool) are complete valid scenarios
   const levelBlocks = extractYamlBlocks('data-model.md', markdown).filter((b) => /^kind:[ \t]*Level/m.test(b.yaml));
   const complete = levelBlocks.filter((b) => loadScenarioText(b.yaml, coreContext()).errors.length === 0);
 
-  it('exactly one complete Level example exists', () => {
-    expect(levelBlocks.length).toBe(2);
-    expect(complete).toHaveLength(1);
+  it('exactly two complete Level examples exist (§ Level toggles + § 10)', () => {
+    expect(levelBlocks.length).toBe(3);
+    expect(complete.map((b) => loadScenarioText(b.yaml, coreContext()).scenario?.metadata.id).sort()).toEqual(['ports-adapters', 'worker-pool']);
   });
 
-  it('passes § 6 validation against the core tracks with no findings', () => {
-    const res = loadScenarioText(complete[0]!.yaml, coreContext());
-    expect(res.errors).toEqual([]);
-    expect(res.warnings).toEqual([]);
-    expect(res.scenario?.metadata.id).toBe('worker-pool');
+  it('complete examples pass § 6 validation against the core tracks with no findings', () => {
+    for (const block of complete) {
+      const res = loadScenarioText(block.yaml, coreContext());
+      expect(res.errors, res.scenario?.metadata.id).toEqual([]);
+      expect(res.warnings, res.scenario?.metadata.id).toEqual([]);
+    }
   });
 
   it('§ 2 schema fragment is structurally valid (schema-level)', () => {

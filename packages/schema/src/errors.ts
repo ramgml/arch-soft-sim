@@ -22,6 +22,8 @@ export type Severity = 'error' | 'warning';
  * `mode-allowed` — § 6 rule 5: mode is one of the track's modes.
  * `block-type-allowed` — § 6 rule 5/6: block type allowed for the mode / track palettes.
  * `fault-target` — § 6: faults[].target references an existing block (action list is closed at schema level).
+ * `toggle-target` — § 6 rule 7: a toggle patch targets ids of the base snapshot; a new
+ *   block upsert declares type/x/y; patch and removal lists are disjoint.
  * `deadline-required` — § 2: deadline REQUIRED when `until: "completion"` (engine § 6.1).
  * `cycle-without-buffer` — WARNING (not § 6): a directed cycle with no `queue`/`channel` block.
  *   Deliberately non-invalidating: engine § 4.6/§ 7 treat wait-for cycles as a runtime
@@ -43,6 +45,7 @@ export type RuleCode =
   | 'mode-allowed'
   | 'block-type-allowed'
   | 'fault-target'
+  | 'toggle-target'
   | 'deadline-required'
   | 'cycle-without-buffer';
 

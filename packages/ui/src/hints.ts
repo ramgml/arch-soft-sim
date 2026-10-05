@@ -34,7 +34,7 @@ export const LEVEL_HINTS: Record<string, string> = {
   'aggregates-invariants':
     'The legacy edits bypass the Order aggregate and lose updates on the total (invariant_violations > 0). Route EVERY edit through the aggregate boundary so its invariant is protected: invariant_violations == 0.',
   'ports-adapters':
-    'The level-start wiring calls outward — `dependency-rule` lists the edges (domain → port, port → adapter). Swap PostgresAdapter for an InMemoryAdapter behind the same OrdersRepo port without touching the domain blocks: 0 violations and invariant_violations == 0.',
+    'The level-start wiring calls outward — `dependency-rule` lists the edges (domain → port, port → adapter). Flip the Variant toggle to `InMemoryAdapter`: the driven adapter moves in front of the same OrdersRepo port, the dependency turns inward and the database leaves with the old binding — 0 violations and invariant_violations == 0, domain blocks untouched.',
   'dependency-rule':
     'Three edges point against the allowed direction (a domain → port call, a port → adapter call, a layer depending upward). Re-route everything inward/downward — `dependency-rule` must report 0 violating edges.',
   'anti-corruption-layer':
