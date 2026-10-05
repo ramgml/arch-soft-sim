@@ -5,10 +5,11 @@
  *   - Zod schemas: ScenarioSchema, MetadataSchema, BlockSchema, EdgeSchema, etc.
  *   - TypeScript types: Scenario, Block, Edge, Parameter, ObjectiveItem, etc.
  *   - Catalog data: BLOCK_CATALOG, CORE_METRICS, CORE_CHECK_RULES, etc.
+ *   - Mode overlays: paletteForMode, modesForTrack, applyModeDefaults, EditorSession
  *   - Validator: validateScenario
  *   - Check rules: checkDependencyRule, checkContextIsolation, runCheckRule
  *   - Loader: loadScenario, loadPalette, loadTrack, loadContentDir
- *   - Dump: dumpScenario, structuralEqual
+ *   - Dump: dumpScenario, dumpScenarioYaml, structuralEqual
  */
 
 // ─── Schemas (Zod) ──────────────────────────────────────────────────────────
@@ -90,6 +91,23 @@ export type {
   CoreMode,
 } from './schema/catalog.js';
 
+// ─── Mode overlays (architecture § 3, data-model § 6) ───────────────────────
+
+export {
+  paletteForMode,
+  paletteDefaultsFor,
+  defaultParamsFor,
+  modesForTrack,
+  allowedModesFor,
+  resolveBlockParams,
+  applyModeDefaults,
+} from './mode.js';
+export type { PaletteItem, ParamValue, TrackModesSource } from './mode.js';
+
+// ─── Editor session / mode switcher ─────────────────────────────────────────
+
+export { EditorSession } from './session.js';
+
 // ─── Validator ──────────────────────────────────────────────────────────────
 
 export { validateScenario } from './validator.js';
@@ -116,4 +134,4 @@ export type { LoadResult, ContentIndex } from './loader.js';
 
 // ─── Dump / round-trip ──────────────────────────────────────────────────────
 
-export { dumpScenario, structuralEqual } from './dump.js';
+export { dumpScenario, dumpScenarioYaml, structuralEqual } from './dump.js';
