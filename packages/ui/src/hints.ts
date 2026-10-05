@@ -16,7 +16,11 @@ export const LEVEL_HINTS: Record<string, string> = {
   'timeouts-retries-dlq':
     'The backend fails ~10% of calls. Keep the retry loop wired (svc fail → timeout-retry in) so drop_rate == 0, and make sure exhausted tasks dead-letter: dlq_count ≥ 95.',
   'load-balancing':
-    'Four heterogeneous backends (10/50/100/200 ms) share 500 rps behind one balancer. As authored every request completes with latency_p95 ≤ 300000 — switch `strategy` between runs and read the log: round-robin splits evenly regardless of backend speed (the slowest dictates the tail), least-connections/ewma track in-flight load.',
+    'Four heterogeneous backends sit behind one balancer, each behind its own queue. At the authored 60 tasks/s even the 80 ms backend keeps up and queue depth stays bounded — raise `rate` and the round-robin hot spot shows up as queue depth and p95 latency (the S1 trap). Try `strategy: least-connections` or more `workers`.',
+  'cache-heat':
+    'One hot key at 200 reads/s. Cold-start misses pile up on the origin path until the cache heats; after that cache_hit_ratio → 1 and staleness stays under the write gap. Shrink `ttl` to watch the cache go cold and the miss queue fill again.',
+  'circuit-breaker-trip':
+    'The dependency goes down at 1 s and recovers at 2.5 s. The breaker trips on the failure window, fails fast while open, half-opens on cooldown and closes after three good probes — the trip and the recovery are visible as breaker state in the run inspector.',
   caching:
     'Writes served from the cache never reach the origin, so staleness grows past the ttl budget. Route the write stream to the Origin database (delete the `src-w → cache` edge, wire `src-w → Origin`) so every write commits at the origin: cache_hit_ratio stays ≥ 0.8, p95 ≤ 100000, staleness ≤ ttl. (A shorter `ttl` also bounds staleness — at the cost of the hit ratio.)',
   'sharding-replication':

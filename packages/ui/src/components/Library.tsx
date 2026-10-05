@@ -1,11 +1,49 @@
-// Library — one card per loaded track listing its levels, plus the Sandbox card.
+// Library — one card per track (Track manifests first, then any track a loaded
+// level belongs to), the level list filtered by the selected mode (switching
+// the mode swaps the available levels in place), plus the Sandbox card.
+import { CORE_MODES } from '@praxis/schema';
+import type { Scenario } from '@praxis/schema';
 import { CONTENT } from '../content';
 import { useStore } from '../store';
+
+const TRACK_ORDER = ['runtime', 'system-design', 'architecture'];
+
+/** Titles for core tracks without a loaded Track manifest (e.g. system demo scenarios). */
+const TRACK_TITLES: Record<string, { title: string; titleRu: string }> = {
+  'system-design': { title: 'System Design', titleRu: 'Системный дизайн' },
+  architecture: { title: 'Architecture', titleRu: 'Архитектура' },
+};
+
+function orderedTrackIds(): string[] {
+  const ids = new Set<string>(CONTENT.tracks.keys());
+  for (const level of CONTENT.levels.values()) {
+    if (level.kind === 'Level') ids.add(level.metadata.track);
+  }
+  return [...ids].sort((a, b) => {
+    const ra = TRACK_ORDER.indexOf(a);
+    const rb = TRACK_ORDER.indexOf(b);
+    return (ra < 0 ? TRACK_ORDER.length : ra) - (rb < 0 ? TRACK_ORDER.length : rb) || a.localeCompare(b);
+  });
+}
+
+/** Levels of one track: Track-manifest order first, the rest by id. */
+function levelsOfTrack(trackId: string): Scenario[] {
+  const declared = CONTENT.tracks.get(trackId)?.levels ?? [];
+  const rank = (id: string): number => {
+    const i = declared.indexOf(id);
+    return i < 0 ? declared.length : i;
+  };
+  return [...CONTENT.levels.values()]
+    .filter((l): l is Scenario & { kind: 'Level' } => l.kind === 'Level' && l.metadata.track === trackId)
+    .sort((a, b) => rank(a.metadata.id) - rank(b.metadata.id) || a.metadata.id.localeCompare(b.metadata.id));
+}
 
 export function Library() {
   const openLevel = useStore((s) => s.openLevel);
   const openSandbox = useStore((s) => s.openSandbox);
   const openGlossary = useStore((s) => s.openGlossary);
+  const modeFilter = useStore((s) => s.modeFilter);
+  const setModeFilter = useStore((s) => s.setModeFilter);
   return (
     <div className="library">
       <div className="toolbar">
@@ -15,24 +53,49 @@ export function Library() {
         </button>
       </div>
       <p className="muted">Build block graphs, run the deterministic simulation, hit the objectives.</p>
-      {[...CONTENT.tracks.values()].map((track) => (
-        <section key={track.metadata.id} className="card" data-testid={`track-${track.metadata.id}`}>
-          <h2>{track.metadata.title}</h2>
-          {track.metadata.titleRu && <p className="muted">{track.metadata.titleRu}</p>}
-          <ul className="level-list">
-            {track.levels.map((levelId) => {
-              const level = CONTENT.levels.get(levelId);
-              return (
-                <li key={levelId}>
-                  <button data-testid={`level-${levelId}`} onClick={() => openLevel(levelId)}>
-                    {level ? level.metadata.title : levelId}
+      <div className="row">
+        <label className="param-row">
+          <span>Mode</span>
+          <select
+            data-testid="mode-filter"
+            value={modeFilter}
+            onChange={(e) => setModeFilter(e.target.value)}
+            aria-label="Mode filter"
+          >
+            <option value="all">all modes</option>
+            {CORE_MODES.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {orderedTrackIds().map((trackId) => {
+        const levels = levelsOfTrack(trackId).filter(
+          (l) => modeFilter === 'all' || l.metadata.mode === modeFilter,
+        );
+        if (levels.length === 0) return null;
+        const manifest = CONTENT.tracks.get(trackId);
+        const fallback = TRACK_TITLES[trackId];
+        const title = manifest?.metadata.title ?? fallback?.title ?? trackId;
+        const titleRu = manifest?.metadata.titleRu ?? fallback?.titleRu;
+        return (
+          <section key={trackId} className="card" data-testid={`track-${trackId}`}>
+            <h2>{title}</h2>
+            {titleRu && <p className="muted">{titleRu}</p>}
+            <ul className="level-list">
+              {levels.map((level) => (
+                <li key={level.metadata.id}>
+                  <button data-testid={`level-${level.metadata.id}`} onClick={() => openLevel(level.metadata.id)}>
+                    {level.metadata.title}
                   </button>
                 </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+              ))}
+            </ul>
+          </section>
+        );
+      })}
       <section
         className="card clickable"
         data-testid="sandbox-card"

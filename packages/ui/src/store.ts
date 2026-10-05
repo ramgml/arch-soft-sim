@@ -48,12 +48,16 @@ interface EditorState {
   /** Abstraction highlighted from the glossary (mc-21) — palette shows the
    *  related block buttons; null when nothing is picked. */
   paletteHit: string | null;
+  /** Library level-list filter: 'all' or one of the six core modes */
+  modeFilter: string;
 
   openLibrary(): void;
   openLevel(levelId: string): void;
   openSandbox(): void;
   openGlossary(): void;
   openFromGlossary(abstraction: string): void;
+  setModeFilter(mode: string): void;
+  setMode(mode: string): void;
   addBlock(type: string): void;
   moveBlock(id: string, x: number, y: number): void;
   select(selection: Selection): void;
@@ -130,6 +134,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   speed: 1,
   profileId: null,
   paletteHit: null,
+  modeFilter: 'all',
 
   openLibrary: () => {
     playback.reset();
@@ -154,6 +159,9 @@ export const useStore = create<EditorState>()((set, get) => ({
 
   openSandbox: () => {
     let scenario: SandboxScenario = emptySandbox();
+    // a mode chosen in the Library carries into the fresh sandbox scenario
+    const { modeFilter } = get();
+    if (modeFilter !== 'all') scenario.metadata.mode = modeFilter;
     try {
       const raw = localStorage.getItem(SANDBOX_KEY);
       if (raw) {
@@ -190,6 +198,15 @@ export const useStore = create<EditorState>()((set, get) => ({
     const next = structuredClone(st.scenario);
     next.metadata.mode = modeOfAbstraction(abstraction);
     set({ scenario: next, paramValues: defaultsOf(next), paletteHit: abstraction });
+  },
+
+  setModeFilter: (mode) => set({ modeFilter: mode }),
+
+  setMode: (mode) => {
+    // mode selection is saved in the scenario (§ 2 metadata.mode)
+    set(withScenario(get(), (s) => {
+      s.metadata.mode = mode;
+    }));
   },
 
   addBlock: (type) => {
