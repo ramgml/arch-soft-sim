@@ -143,3 +143,61 @@ test.describe('R-track end-to-end', () => {
     expect(await metricValue(page, 'retries')).toBeGreaterThan(1000);
   });
 });
+
+test.describe('S-track end-to-end', () => {
+  test('S1 load-balancing wins across four heterogeneous backends', async ({ page }) => {
+    await openLevel(page, 'load-balancing');
+    await run(page);
+    await expectWin(page);
+    // the strategy lever is live: least-connections keeps the same bar
+    await page.selectOption('[data-testid="param-strategy"]', 'least-connections');
+    await run(page);
+    await expectWin(page);
+  });
+
+  test('S2 caching: writes served from the cache go stale — route them to the origin', async ({ page }) => {
+    await openLevel(page, 'caching');
+    await run(page);
+    // writes that hit the cache never reach the origin: staleness blows the ttl budget
+    await expect(page.locator('[data-testid="objective-2"]')).toHaveAttribute('data-satisfied', 'false');
+    // fix: the write stream goes to the origin, not through the cache
+    await deleteEdge(page, out(80, 320), inp(360, 120)); // e2 src-w → cache
+    await wire(page, out(80, 320), inp(640, 120)); // src-w → Origin db
+    await run(page);
+    await expectWin(page);
+  });
+
+  test('S3 sharding-replication: zipf keeps writing to the lost replica', async ({ page }) => {
+    await openLevel(page, 'sharding-replication');
+    await run(page);
+    // failover drops replica 1 of shard 0; zipf scatters the record writes onto it
+    await expect(page.locator('[data-testid="objective-1"]')).toHaveAttribute('data-satisfied', 'false');
+    await page.selectOption('[data-testid="param-key-distribution"]', 'uniform');
+    await run(page);
+    await expectWin(page);
+  });
+
+  test('S4 cascading-failure: size the bulkhead and open the breaker fast', async ({ page }) => {
+    await openLevel(page, 'cascading-failure');
+    await run(page);
+    // the pool is saturated and the slow breaker lets the outage cascade
+    await expect(page.locator('[data-testid="objective-0"]')).toHaveAttribute('data-satisfied', 'false');
+    await expect(page.locator('[data-testid="objective-1"]')).toHaveAttribute('data-satisfied', 'false');
+    await page.fill('[data-testid="param-workers"]', '2');
+    await page.fill('[data-testid="param-breaker-window"]', '500000');
+    await run(page);
+    await expectWin(page);
+  });
+
+  test('S5 consistency-cap: the chosen contract decides what you pay', async ({ page }) => {
+    await openLevel(page, 'consistency-cap');
+    await run(page);
+    await expectWin(page); // linearizable: staleness == 0 ...
+    // ... and the price is visible: the isolated minority rejects writes
+    expect(await metricValue(page, 'availability')).toBeLessThan(1);
+    await page.selectOption('[data-testid="param-strat"]', 'async');
+    await run(page);
+    await expectWin(page); // eventual: availability ≥ 0.99 inside the staleness budget
+    expect(await metricValue(page, 'availability')).toBeGreaterThanOrEqual(0.99);
+  });
+});
