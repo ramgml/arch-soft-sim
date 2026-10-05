@@ -1,2 +1,4 @@
 .omp
 .orenda
+node_modules
+dist
