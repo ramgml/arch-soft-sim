@@ -50,6 +50,12 @@ interface EditorState {
   paletteHit: string | null;
   /** Library level-list filter: 'all' or one of the six core modes */
   modeFilter: string;
+  /** Event-storming workbench (architecture § 2 Sandbox): when on, an empty
+   *  canvas click places a `domain-event` sticker; `stormGroup` is the
+   *  bounded-context block id whose declaration position new stickers join
+   *  (membership = declaration order, data-model § 2). */
+  storm: boolean;
+  stormGroup: string | null;
 
   openLibrary(): void;
   openLevel(levelId: string): void;
@@ -59,6 +65,9 @@ interface EditorState {
   setModeFilter(mode: string): void;
   setMode(mode: string): void;
   addBlock(type: string): void;
+  toggleStorm(): void;
+  setStormGroup(id: string | null): void;
+  stormPlace(x: number, y: number): void;
   moveBlock(id: string, x: number, y: number): void;
   select(selection: Selection): void;
   startWire(blockId: string): void;
@@ -135,6 +144,8 @@ export const useStore = create<EditorState>()((set, get) => ({
   profileId: null,
   paletteHit: null,
   modeFilter: 'all',
+  storm: false,
+  stormGroup: null,
 
   openLibrary: () => {
     playback.reset();
@@ -154,6 +165,8 @@ export const useStore = create<EditorState>()((set, get) => ({
       ...RESET_RUN,
       paletteHit: null,
       playing: false,
+      storm: false,
+      stormGroup: null,
     });
   },
 
@@ -180,6 +193,8 @@ export const useStore = create<EditorState>()((set, get) => ({
       ...RESET_RUN,
       paletteHit: null,
       playing: false,
+      storm: false,
+      stormGroup: null,
     });
   },
 
@@ -222,6 +237,36 @@ export const useStore = create<EditorState>()((set, get) => ({
           y: 440 + Math.floor(n / 6) * 90,
           params: catalogDefaults(type),
         });
+      }),
+      paletteHit: null,
+    });
+  },
+
+  toggleStorm: () => set((s) => ({ storm: !s.storm, stormGroup: s.storm ? null : s.stormGroup })),
+
+  setStormGroup: (id) => set({ stormGroup: id }),
+
+  // mc-24 storming: drop a domain-event sticker at the click point. Group
+  // membership is declaration order (data-model § 2): with an active group the
+  // sticker is spliced right after that bounded-context block, otherwise it is
+  // appended. paletteHit clears like addBlock (any block addition unhighlights).
+  stormPlace: (x, y) => {
+    const st = get();
+    if (!st.storm || !st.scenario || !blockDecl('domain-event')) return;
+    const gi = st.stormGroup
+      ? st.scenario.blocks.findIndex((b) => b.id === st.stormGroup && b.type === 'bounded-context')
+      : -1;
+    set({
+      ...withScenario(st, (s) => {
+        const block = {
+          id: uniqueBlockId('domain-event', s),
+          type: 'domain-event',
+          x: Math.max(0, Math.round(x)),
+          y: Math.max(0, Math.round(y)),
+          params: catalogDefaults('domain-event'),
+        };
+        if (gi >= 0) s.blocks.splice(gi + 1, 0, block);
+        else s.blocks.push(block);
       }),
       paletteHit: null,
     });
