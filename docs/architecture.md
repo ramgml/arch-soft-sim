@@ -1,7 +1,7 @@
 # Praxis — Platform Architecture
 
 **Status:** normative, Phase 0. Platform architecture: layers, modules, tech stack, extensibility, determinism, target repository layout, roadmap.
-Engine semantics: [simulation-engine.md](simulation-engine.md); content schemas and ids: [data-model.md](data-model.md); level content: [levels.md](levels.md); terminology: [glossary.md](glossary.md).
+Engine semantics: [simulation-engine.md](simulation-engine.md); content schemas and ids: [data-model.md](data-model.md); level content: [levels.md](levels.md); terminology: [glossary.md](glossary.md); community backend: [community-backend.md](community-backend.md).
 
 ---
 
@@ -83,6 +83,7 @@ Modes do not fork semantics: a `mutex` behaves identically in `concurrency` and 
 Fixed choices:
 
 - **TypeScript SPA**; no backend for Phases 1–3.
+- **Backend (Phase 4 only)** — one **Node.js + TypeScript** service (`packages/server/`), REST/JSON over HTTPS per [community-backend.md](community-backend.md): storage in **PostgreSQL** (items, ratings, progress, device tokens, moderation log) plus **S3-compatible object storage** for ExtensionPack blobs (content-addressed by sha256, [data-model.md](data-model.md) § Community entities). Community features are additive; the SPA stays self-sufficient without the backend.
 - **React** — UI chrome: inspector, panels, menus, modals.
 - **PixiJS** — rendering of the canvas scene graph and animation of thousands of tasks.
 - **Zustand** — editor state (selection, viewport, palette, inspector bindings).
@@ -131,12 +132,13 @@ A run is the triple (scenario snapshot, params, seed) → identical event log an
 packages/engine/     # pure TS simulation core + registries (Web Worker entry)
 packages/schema/     # content schemas (zod), graph validator, YAML loader — implementation of data-model.md § 2/§ 5/§ 6/§ 8/§ 9/§ 11/§ 12
 packages/ui/         # React + PixiJS SPA, modules of § 2
+packages/server/     # community backend service (Phase 4): REST/JSON API of community-backend.md
 content/             # blocks.yaml, levels/, profiles/
 content/packs/       # extension packs (§ 5)
 docs/                # this documentation package
 ```
 
-A backend is optional and arrives in Phase 4 (progress saving, scenario sharing, ratings). Until then the SPA is fully self-sufficient.
+A backend is optional and arrives in Phase 4 (progress saving, scenario sharing, ratings) as the `packages/server/` service — its normative contract is [community-backend.md](community-backend.md) (HTTP API, entities, identification, moderation, limits). Until then the SPA is fully self-sufficient.
 
 ---
 
@@ -147,4 +149,4 @@ Four phases (refined from the original concept):
 - **Phase 1 — Core:** engine (scheduler, determinism, metrics), canvas + inspector; modes `concurrency`, `async`, `queues`; the full Concurrency & Async track (R1–R7); content schemas generated from [data-model.md](data-model.md).
 - **Phase 2 — System design:** mode `system`, fault injection; System Design track (S1–S5); language profiles (Go, Java, Python, Rust); glossary module.
 - **Phase 3 — Architecture:** modes `ddd`, `clean`; event storming on the canvas; dependency-rule validator; Architecture track (A1–A5).
-- **Phase 4 — Community:** sandbox with sharing, user levels, ratings — user levels and new tracks (with new entity palettes) are distributed as ExtensionPacks (§ 5), a backend appears only here.
+- **Phase 4 — Community:** sandbox with sharing, user levels, ratings — user levels and new tracks (with new entity palettes) are distributed as ExtensionPacks (§ 5), a backend appears only here (its normative contract: [community-backend.md](community-backend.md)).

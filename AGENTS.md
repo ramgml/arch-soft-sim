@@ -14,6 +14,7 @@ Praxis — a no-code platform for learning concurrency and system design through
 | [docs/architecture.md](docs/architecture.md) | platform architecture: layers, modules, tech stack, extensibility, roadmap |
 | [docs/simulation-engine.md](docs/simulation-engine.md) | normative spec of the simulation core: virtual time, determinism, primitives, metrics, run protocol, extension seams — **the source of metric names** |
 | [docs/data-model.md](docs/data-model.md) | scenario schema, core block catalog, palettes & track authoring, language profiles, extension packs — **the single source of ids** |
+| [docs/community-backend.md](docs/community-backend.md) | normative community backend contract (Phase 4): HTTP API, published entities, device identity, moderation, limits |
 | [docs/levels.md](docs/levels.md) | 18 levels across three core tracks: progression, win criteria, traps |
 | [docs/glossary.md](docs/glossary.md) | terminology translator: 18 abstractions in Go, Java, Python, Rust |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | human workflow: branching, PR policy, commit/tag conventions |
@@ -23,7 +24,7 @@ Authority relations: ids come from data-model (§ 3 catalog, § 12 Palette/Track
 
 ## Ground rules
 
-1. **Normative sections require a PR** (trunk-based, squash-merge): `docs/data-model.md` § 2, § 3, § 5, § 6, § 7, § 8, § 9, § 12; `docs/simulation-engine.md` § 3, § 4, § 5.2, § 8, § 9; track tables in `docs/levels.md` / `docs/glossary.md`. Direct commits to `main` are fine for typos, README, CONTEXT.md, tooling.
+1. **Normative sections require a PR** (trunk-based, squash-merge): `docs/data-model.md` § 2, § 3, § 5, § 6, § 7, § 8, § 9, § 12, § 13 (Community entities); `docs/simulation-engine.md` § 3, § 4, § 5.2, § 8, § 9; all of `docs/community-backend.md`; track tables in `docs/levels.md` / `docs/glossary.md`. Direct commits to `main` are fine for typos, README, CONTEXT.md, tooling.
 2. **Never renumber doc sections** — cross-references go by section names (e.g. "§ Track and Palette schema"), never by new numbers.
 3. **Core ids are frozen**: 18 level ids (`sequential-processing` … `anti-corruption-layer`), 20 blocks, 17 metrics, 2 check rules (`dependency-rule`, `context-isolation`), 18 profile terms. Track numbering is per-track (`R1–R7`, `S1–S5`, `A1–A5`) + numberless shared `sandbox`. Stale numbered level references (the word "level"/"уровень" followed by digits) are bugs — convert to `R#/S#/A#` or delete.
 4. **Consistency contracts** (breaking any of these is a regression):

@@ -1,7 +1,7 @@
 # Praxis — Data Model, Block Catalog, Language Profiles
 
 **Status:** normative, Phase 0.
-**Scope:** the declarative content layer of Praxis — scenario schema, the core catalog of 20 block types, port conventions, parameters and objectives, language profiles, validation, check rules, extension packs, entity palettes and track manifests (§ 12). This document is the **single source of ids** for [levels.md](levels.md) and [glossary.md](glossary.md); metric names come from [simulation-engine.md](simulation-engine.md) § Metrics engine.
+**Scope:** the declarative content layer of Praxis — scenario schema, the core catalog of 20 block types, port conventions, parameters and objectives, language profiles, validation, check rules, extension packs, entity palettes and track manifests (§ 12); Phase 4 adds the community entities ([community-backend.md](community-backend.md) § Community entities). This document is the **single source of ids** for [levels.md](levels.md) and [glossary.md](glossary.md); metric names come from [simulation-engine.md](simulation-engine.md) § Metrics engine.
 
 The key words **MUST**, **MUST NOT**, **SHOULD**, **MAY** are per RFC 2119. Time literals use the unit `µs` (integer microseconds).
 
@@ -574,3 +574,66 @@ terms:
 ```
 
 Finally, a level fragment of the pack — an ordinary scenario per § 2: `metadata: { id: agent-basics, track: agent-lab/ai-agents, mode: agent-lab/agent-loop, … }`, `blocks: [{id: a1, type: agent-lab/agent, …}]`. The metric `agent-lab/token-cost` is an accumulator in the `MetricRegistry` ([simulation-engine.md](simulation-engine.md) § 9).
+
+---
+
+## 13. Community entities
+
+Phase 4: the entities the community backend persists ([community-backend.md](community-backend.md) § HTTP API) — a publishable scenario/level and its rating. Authors are anonymous devices ([community-backend.md](community-backend.md) § Identification); items carry no personal data; item ids are server-assigned ULIDs.
+
+A **PublishedItem** = **metadata + an ExtensionPack blob (§ Extension packs) + the published run**. The blob (`payload.pack`) is the importable form: a zip of `pack.yaml` and the pack's YAML files that enters a client through the pack pipeline of § Extension packs. The published run (`payload.run`) is the reproducible form: the **triple (scenario snapshot, parameter overrides, `seed`)** of [simulation-engine.md](simulation-engine.md) § Determinism contract — the same triple a shareable URL encodes ([architecture.md](architecture.md) § Determinism & sharing), so a published run reproduces bit-for-bit. The blob MUST contain the snapshot document among its files; the snapshot itself passes the § Validation rules and the pack files the § Extension packs pipeline.
+
+```yaml
+apiVersion: praxis/v1
+kind: PublishedItem
+metadata:
+  id: 01JA8ZK9N4T2QW7RXF0M3HVB6C    # ULID, server-assigned
+  kind: level                        # scenario | level
+  title: "Bounded contexts bootcamp" # en, ≤ 120 chars (community-backend § Limits)
+  titleRu: "Мастерская ограниченных контекстов"
+  createdAt: 2026-02-14T12:00:00Z    # RFC 3339, server clock
+author:
+  deviceId: dev_7f3c9a2e4b1d6053     # anonymous (community-backend § Identification)
+payload:
+  pack:                              # ExtensionPack blob (§ Extension packs) — opaque to the server
+    format: praxis/pack+zip          # zip of pack.yaml + the pack's YAML files
+    bytes: 18432                     # ≤ 262144 (community-backend § Limits)
+    sha256: 3f7a9c21d84b6e0f5a1c93b7d2e8f406a5c1b9d7e3f20418a6b5c4d3e2f10978
+    files:                           # pack-relative paths; the blob MUST contain the snapshot below
+      - pack.yaml
+      - levels/bounded-contexts-bootcamp.yaml
+  run:                               # the published run — the triple (simulation-engine § Determinism contract)
+    snapshot:                        # the scenario document (§ Scenario schema)
+      apiVersion: praxis/v1
+      kind: Level
+      metadata: { id: bounded-contexts-bootcamp, track: architecture, title: "Bounded contexts bootcamp", mode: ddd, difficulty: 2, version: 1 }
+      blocks:
+        - { id: evt, type: domain-event, x: 80, y: 120, params: { name: order-placed } }
+        - { id: agg, type: aggregate, x: 320, y: 120, params: { name: order } }
+      edges:
+        - { id: e1, from: { block: evt, port: out }, to: { block: agg, port: in } }
+      parameters:
+        - { id: rate, label: "Events per second", type: int, min: 1, max: 10, default: 3 }
+      objective:
+        - { kind: check, rule: context-isolation }
+    params: { rate: 5 }              # parameter overrides (§ Parameters & objectives)
+    seed: 12345                      # the run seed (simulation-engine § Determinism contract)
+moderation:
+  hidden: false                      # hiding only (community-backend § Moderation)
+```
+
+Field rules:
+
+- `metadata.kind` — `scenario` (the snapshot is `kind: SandboxScenario`) or `level` (the snapshot is `kind: Level`).
+- `payload.pack` — the ExtensionPack blob: `format` is fixed `praxis/pack+zip`; `bytes` — the blob size, within the [community-backend.md](community-backend.md) § Limits; `sha256` — the content address of the blob; `files` — the pack-relative paths of the blob's documents.
+- `payload.run` — the published run: `snapshot` — the scenario document of § Scenario schema; `params` — parameter overrides of § Parameters & objectives (keys are declared `parameters[].id`); `seed` — the run seed.
+- A **Rating** — one device's judgment of one item; at most one per (device, item): re-rating upserts the value. The aggregate (`average`, `count`) is derived by the backend and never authored.
+
+```yaml
+apiVersion: praxis/v1
+kind: Rating
+itemId: 01JA8ZK9N4T2QW7RXF0M3HVB6C  # the rated PublishedItem (ULID)
+deviceId: dev_7f3c9a2e4b1d6053       # anonymous author of the rating
+value: 4                             # 1..5; one rating per device per item (upsert)
+updatedAt: 2026-02-14T12:05:00Z
+```
