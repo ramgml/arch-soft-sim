@@ -1,8 +1,10 @@
 // Workspace — palette (left) + Pixi canvas (center) + right panel with run
-// controls, inspector, objectives, metrics, hint box and sandbox extras.
-// The toolbar hosts the language-profile switcher (data-model § 9, mc-20):
-// switching re-renders terms reactively — no page reload, no run restart.
+// controls, run inspector (mode metrics), inspector, objectives, metrics, hint
+// box and sandbox extras. The toolbar hosts the language-profile switcher
+// (data-model § 9, mc-20) and the mode selector, which re-filters the palette
+// and is saved in the scenario (§ 2 metadata.mode).
 import { useEffect } from 'react';
+import { CORE_MODES } from '@praxis/schema';
 import { useStore } from '../store';
 import { LEVEL_HINTS } from '../hints';
 import { PROFILE_IDS } from '../profiles';
@@ -10,6 +12,7 @@ import { Palette } from './Palette';
 import { CanvasHost } from './CanvasHost';
 import { RunControls } from './RunControls';
 import { FaultsPanel } from './FaultsPanel';
+import { RunInspector } from './RunInspector';
 import { Inspector } from './Inspector';
 import { ObjectivesPanel } from './ObjectivesPanel';
 import { MetricsPanel } from './MetricsPanel';
@@ -22,6 +25,7 @@ export function Workspace() {
   const profileId = useStore((s) => s.profileId);
   const setProfile = useStore((s) => s.setProfile);
   const openLibrary = useStore((s) => s.openLibrary);
+  const setMode = useStore((s) => s.setMode);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -67,9 +71,22 @@ export function Workspace() {
               ))}
             </select>
           </label>
+          <select
+            data-testid="mode-select"
+            value={scenario.metadata.mode}
+            onChange={(e) => setMode(e.target.value)}
+            aria-label="Mode"
+          >
+            {CORE_MODES.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
+          </select>
         </div>
         <RunControls />
         <FaultsPanel />
+        <RunInspector />
         <Inspector />
         <ObjectivesPanel />
         <MetricsPanel />

@@ -1,28 +1,43 @@
 apiVersion: praxis/v1
 kind: Level
-metadata: { id: load-balancing, track: system-design, title: 'Load balancing', titleRu: 'Балансировка нагрузки', mode: system, difficulty: 1, version: 1 }
+metadata: { id: load-balancing, track: system-design, title: 'Load balancing', titleRu: 'Балансировка нагрузки', mode: system, difficulty: 2, version: 1 }
+# Demo (Task 17): one balancer fans out over four heterogeneous backends, each
+# behind its own bounded queue (pull-drained by the pool). At the authored load
+# every backend — including the slowest — keeps up; raise `rate` and the slow
+# backend becomes a round-robin hot spot (the S1 trap), visible in queue depth.
 blocks:
-  - { id: src, type: source, label: 'Requests', x: 80, y: 200, params: { rate: '$rate', pattern: constant, burstSize: 1, taskCount: 3000 } }
-  - { id: lb, type: load-balancer, label: 'Balancer', x: 320, y: 200, params: { strategy: '$strategy' } }
-  - { id: b1, type: service, label: 'Backend 1 (10 ms)', x: 560, y: 40, params: { latency: 10000, errorRate: 0, dist: constant } }
-  - { id: b2, type: service, label: 'Backend 2 (50 ms)', x: 560, y: 160, params: { latency: 50000, errorRate: 0, dist: constant } }
-  - { id: b3, type: service, label: 'Backend 3 (100 ms)', x: 560, y: 280, params: { latency: 100000, errorRate: 0, dist: constant } }
-  - { id: b4, type: service, label: 'Backend 4 (200 ms)', x: 560, y: 400, params: { latency: 200000, errorRate: 0, dist: constant } }
-  - { id: snk, type: sink, label: 'Done', x: 800, y: 200, params: {} }
+  - { id: src, type: source, label: Requests, x: 80, y: 260, params: { rate: '$rate', pattern: constant, burstSize: 10, taskCount: 400 } }
+  - { id: lb, type: load-balancer, label: Balancer, x: 280, y: 260, params: { strategy: '$strategy' } }
+  - { id: q1, type: queue, label: 'Queue 10 ms', x: 480, y: 60, params: { capacity: 64, overflow: block } }
+  - { id: q2, type: queue, label: 'Queue 20 ms', x: 480, y: 200, params: { capacity: 64, overflow: block } }
+  - { id: q3, type: queue, label: 'Queue 40 ms', x: 480, y: 340, params: { capacity: 64, overflow: block } }
+  - { id: q4, type: queue, label: 'Queue 80 ms', x: 480, y: 480, params: { capacity: 64, overflow: block } }
+  - { id: b1, type: worker-pool, label: 'Backend 10 ms', x: 680, y: 60, params: { workers: '$workers', dist: constant, mean: 10000, spread: 0 } }
+  - { id: b2, type: worker-pool, label: 'Backend 20 ms', x: 680, y: 200, params: { workers: '$workers', dist: constant, mean: 20000, spread: 0 } }
+  - { id: b3, type: worker-pool, label: 'Backend 40 ms', x: 680, y: 340, params: { workers: '$workers', dist: constant, mean: 40000, spread: 0 } }
+  - { id: b4, type: worker-pool, label: 'Backend 80 ms', x: 680, y: 480, params: { workers: '$workers', dist: constant, mean: 80000, spread: 0 } }
+  - { id: snk, type: sink, label: Done, x: 920, y: 260, params: {} }
 edges:
   - { id: e1, from: { block: src, port: out }, to: { block: lb, port: in }, delay: 0 }
-  - { id: e2, from: { block: lb, port: out }, to: { block: b1, port: in }, delay: 0 }
-  - { id: e3, from: { block: lb, port: out }, to: { block: b2, port: in }, delay: 0 }
-  - { id: e4, from: { block: lb, port: out }, to: { block: b3, port: in }, delay: 0 }
-  - { id: e5, from: { block: lb, port: out }, to: { block: b4, port: in }, delay: 0 }
-  - { id: e6, from: { block: b1, port: out }, to: { block: snk, port: in }, delay: 0 }
-  - { id: e7, from: { block: b2, port: out }, to: { block: snk, port: in }, delay: 0 }
-  - { id: e8, from: { block: b3, port: out }, to: { block: snk, port: in }, delay: 0 }
-  - { id: e9, from: { block: b4, port: out }, to: { block: snk, port: in }, delay: 0 }
+  - { id: e2, from: { block: lb, port: out }, to: { block: q1, port: in }, delay: 0 }
+  - { id: e3, from: { block: lb, port: out }, to: { block: q2, port: in }, delay: 0 }
+  - { id: e4, from: { block: lb, port: out }, to: { block: q3, port: in }, delay: 0 }
+  - { id: e5, from: { block: lb, port: out }, to: { block: q4, port: in }, delay: 0 }
+  - { id: e6, from: { block: q1, port: out }, to: { block: b1, port: in }, delay: 0 }
+  - { id: e7, from: { block: q2, port: out }, to: { block: b2, port: in }, delay: 0 }
+  - { id: e8, from: { block: q3, port: out }, to: { block: b3, port: in }, delay: 0 }
+  - { id: e9, from: { block: q4, port: out }, to: { block: b4, port: in }, delay: 0 }
+  - { id: e10, from: { block: b1, port: out }, to: { block: snk, port: in }, delay: 0 }
+  - { id: e11, from: { block: b2, port: out }, to: { block: snk, port: in }, delay: 0 }
+  - { id: e12, from: { block: b3, port: out }, to: { block: snk, port: in }, delay: 0 }
+  - { id: e13, from: { block: b4, port: out }, to: { block: snk, port: in }, delay: 0 }
 parameters:
-  - { id: rate, label: 'Arrival rate, req/s', type: float, min: 1, max: 10000, default: 500, step: 10 }
+  - { id: rate, label: 'Arrival rate, tasks/s', type: float, min: 10, max: 1000, default: 60, step: 10 }
+  - { id: workers, label: 'Workers per backend', type: int, min: 1, max: 8, default: 2, step: 1 }
   - { id: strategy, label: 'Balancing strategy', type: enum, enum: [round-robin, random, least-connections, ewma], default: round-robin }
 objective:
-  - { kind: metric, metric: { metric: completed_tasks, comparator: '==', threshold: 3000 } }
-  - { kind: metric, metric: { metric: latency_p95, comparator: '<=', threshold: 300000 } }
+  - { kind: metric, metric: { metric: completed_tasks, comparator: '==', threshold: 400 } }
+  - { kind: metric, metric: { metric: latency_p95, comparator: '<=', threshold: 600000 } }
+  - { kind: metric, metric: { metric: queue_depth, comparator: '<=', threshold: 32 } }
 seed: 12345
+deadline: 60000000
