@@ -45,11 +45,14 @@ fix(levels): R4 win criterion threshold
 
 ## CI (план с Phase 1)
 
-На каждый PR:
+На каждый PR в `main` (`.sourcecraft/ci.yaml`) контент и ссылки проверяются машиной до слияния:
 
-1. валидация контентных YAML по схемам, выведенным из [docs/data-model.md](docs/data-model.md);
-2. проверка междокументных ссылок (`docs/*.md`, README×2);
-3. позже — детерминизм-тесты движка обязательны к зелёному.
+1. валидация контентных YAML (`content/**`) против JSON Schema, выведенных из [docs/data-model.md](docs/data-model.md): `npm run gen-schemas:check` (производные схемы в `content/schemas/` не разошлись со спекой) + `npm run validate-content` (Ajv); невалидный файл ломает PR;
+2. проверка междокументных ссылок — `npm run check-links` (`README.md`, `README.ru.md`, `docs/*.md`, `CONTRIBUTING.md`);
+3. YAML-lint — `npm run yaml-lint`: все fenced ```yaml блоки в доках парсятся (защита примеров спеки от регрессий);
+4. позже — детерминизм-тесты движка обязательны к зелёному.
+
+Схемы генерируются, а не пишутся руками: `npm run gen-schemas` выводит `content/schemas/*.schema.json` из нормативных таблиц спеки (сценарий § 2, каталог § 3, ExtensionPack/пресет § 8, профиль § 9, Palette/Track § 12); правка таблиц спеки без перегенерации делает CI красным.
 
 ## Языки
 

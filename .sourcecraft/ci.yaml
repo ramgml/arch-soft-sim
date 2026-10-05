@@ -1,0 +1,40 @@
+# Praxis CI contour — runs on every PR targeting main (CONTRIBUTING.md, «CI»).
+# SourceCraft CI model: on → workflows → tasks → cubes; the cubes of one task
+# share a worker and run sequentially. Three checks, in CONTRIBUTING order:
+#   1. validate-content — derived JSON Schemas in sync with docs/data-model.md
+#      (gen-schemas:check), then Ajv validation of every content/** YAML;
+#   2. check-links — relative md links in README x2, CONTRIBUTING, AGENTS,
+#      CONTEXT and docs/* resolve to files;
+#   3. yaml-lint — every fenced ```yaml block in the docs parses.
+# Engine determinism tests join this pipeline later (task roadmap).
+# Any red cube blocks the merge.
+
+on:
+  pull_request:
+    - workflows: [ci]
+      filter:
+        target_branches: [main]
+
+workflows:
+  ci:
+    settings:
+      max_cube_duration: 15m
+    tasks:
+      - name: checks
+        cubes:
+          - name: validate-content
+            image: node:22
+            script:
+              - npm ci
+              - npm run gen-schemas:check
+              - npm run validate-content
+          - name: check-links
+            image: node:22
+            script:
+              - npm ci
+              - npm run check-links
+          - name: yaml-lint
+            image: node:22
+            script:
+              - npm ci
+              - npm run yaml-lint
