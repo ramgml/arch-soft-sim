@@ -133,6 +133,61 @@ select {
   line-height: 1.5;
 }
 
+/* mc-21: glossary term pick — related palette blocks glow, the rest dim. */
+.palette button.palette-hit {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+  background: #eff6ff;
+}
+
+.palette button.palette-dim {
+  opacity: 0.35;
+}
+
+/* mc-21: glossary matrix view */
+.glossary-table {
+  border-collapse: collapse;
+  width: 100%;
+  max-width: 980px;
+  font-size: 13px;
+}
+
+.glossary-table th,
+.glossary-table td {
+  border: 1px solid #e2e8f0;
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.glossary-table thead th {
+  background: #f1f5f9;
+  font-size: 12px;
+}
+
+.glossary-table tbody th code {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.glossary-table .ru-name {
+  display: block;
+  font-weight: normal;
+  font-size: 11px;
+}
+
+.glossary-table td button {
+  font-size: 13px;
+  padding: 2px 6px;
+}
+
+.glossary input[type='search'] {
+  margin: 10px 0;
+  padding: 6px 10px;
+  width: 320px;
+  max-width: 100%;
+}
+
 .canvas-host {
   position: absolute;
   inset: 0;
