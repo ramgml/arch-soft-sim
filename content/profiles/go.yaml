@@ -1,0 +1,25 @@
+# Language profile (data-model.md § Language profile schema) — labels and hints
+# only, semantics are identical across profiles (simulation-engine.md § 3).
+# Term/hint pairs are the "Go" column of the glossary Concept matrix
+# (glossary.md § 2); all 18 core keys are required for a core profile.
+profile: go
+locale: en
+terms:
+  execution-unit: { term: "goroutine", hint: "lightweight, M:N-scheduled by the runtime" }
+  queue: { term: "buffered channel", hint: "bounded, sender blocks when full" }
+  channel: { term: "channel", hint: "rendezvous when unbuffered" }
+  mutex: { term: "sync.Mutex", hint: "blocks the OS thread" }
+  atomic: { term: "sync/atomic", hint: "atomic.Int64 CAS ops" }
+  wait-select: { term: "select", hint: "wait on several channels" }
+  timeout: { term: "context.WithTimeout", hint: "deadline propagation" }
+  backoff-retry: { term: "loop + time.Sleep", hint: "no stdlib helper" }
+  event-loop: { term: "none", hint: "the runtime scheduler is implicit and not exposed" }
+  future: { term: "<-chan T", hint: "single-shot receive as a future" }
+  backpressure: { term: "buffered channel", hint: "send blocks when full" }
+  circuit-breaker: { term: "none in stdlib", hint: "gobreaker is de-facto" }
+  aggregate: { term: "struct + repository idiom", hint: "DDD aggregate root by convention" }
+  bounded-context: { term: "package per context", hint: "import boundary" }
+  domain-event: { term: "struct + event bus", hint: "" }
+  port: { term: "interface", hint: "consumer-defined" }
+  adapter: { term: "struct implementing the interface", hint: "" }
+  dependency-rule: { term: "import direction", hint: "checked via the import graph" }

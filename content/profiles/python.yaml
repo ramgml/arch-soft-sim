@@ -1,0 +1,25 @@
+# Language profile (data-model.md § Language profile schema) — labels and hints
+# only, semantics are identical across profiles (simulation-engine.md § 3).
+# Term/hint pairs are the "Python" column of the glossary Concept matrix
+# (glossary.md § 2); all 18 core keys are required for a core profile.
+profile: python
+locale: en
+terms:
+  execution-unit: { term: "Task (asyncio)", hint: "coroutine driven by the event loop" }
+  queue: { term: "queue.Queue", hint: "thread-safe, blocking put/get" }
+  channel: { term: "asyncio.Queue", hint: "buffered, async API" }
+  mutex: { term: "asyncio.Lock", hint: "cooperative, yields to the loop" }
+  atomic: { term: "GIL-bounded ops", hint: "no user-level atomics; the GIL makes single ops safe, not your sequences" }
+  wait-select: { term: "await", hint: "wait on any awaitable" }
+  timeout: { term: "asyncio.wait_for", hint: "wrap any awaitable" }
+  backoff-retry: { term: "loop + asyncio.sleep", hint: "tenacity is the de-facto helper" }
+  event-loop: { term: "asyncio loop", hint: "asyncio.run()" }
+  future: { term: "asyncio.Future", hint: "awaited result holder" }
+  backpressure: { term: "bounded queue.Queue", hint: "put() blocks the producer" }
+  circuit-breaker: { term: "none in stdlib", hint: "aiobreaker and similar" }
+  aggregate: { term: "class + repository idiom", hint: "" }
+  bounded-context: { term: "subpackage", hint: "import boundary" }
+  domain-event: { term: "dataclass + event bus", hint: "" }
+  port: { term: "abc.ABC", hint: "consumer-defined" }
+  adapter: { term: "class implementing the ABC", hint: "" }
+  dependency-rule: { term: "import-linter", hint: "de-facto" }
