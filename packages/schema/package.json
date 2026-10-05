@@ -9,6 +9,7 @@
   "scripts": {
     "test": "vitest run",
     "validate-docs": "tsx src/cli/validate-docs.ts",
+    "check-links": "tsx src/cli/check-links.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
