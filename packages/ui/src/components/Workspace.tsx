@@ -19,6 +19,7 @@ import { Inspector } from './Inspector';
 import { ObjectivesPanel } from './ObjectivesPanel';
 import { MetricsPanel } from './MetricsPanel';
 import { RunLog } from './RunLog';
+import { SharePanel } from './SharePanel';
 import { SandboxPanel } from './SandboxPanel';
 
 export function Workspace() {
@@ -126,6 +127,7 @@ export function Workspace() {
         <ObjectivesPanel />
         <MetricsPanel />
         <RunLog />
+        <SharePanel />
         {isLevel && (
           <div className="hint" data-testid="level-hint">
             {LEVEL_HINTS[route.levelId] ?? ''}

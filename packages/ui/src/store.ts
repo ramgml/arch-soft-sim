@@ -1,8 +1,8 @@
 // Editor state (Zustand) — routing, scenario mutations, inspector values,
 // run assembly + engine message routing, sandbox persistence.
 import { create } from 'zustand';
-import { blockDecl, dumpScenario, sandboxScenarioSchema } from '@praxis/schema';
-import type { Scenario, ScenarioFault, SandboxScenario } from '@praxis/schema';
+import { blockDecl, dumpScenario, loadScenarioText, sandboxScenarioSchema } from '@praxis/schema';
+import type { Scenario, ScenarioFault, SandboxScenario, SharePayload, ValidationResult } from '@praxis/schema';
 import type { ObjectiveResult, RunConfig, RunStatus } from '@praxis/engine';
 import type { LogEvent } from '@praxis/engine';
 import { CONTENT } from './content';
@@ -15,7 +15,9 @@ export type Route =
   | { view: 'library' }
   | { view: 'glossary' }
   | { view: 'workspace'; kind: 'level'; levelId: string }
-  | { view: 'workspace'; kind: 'sandbox' };
+  | { view: 'workspace'; kind: 'sandbox' }
+  /** Snapshot restored from a share link or a YAML import (architecture § 6) — never autosaved to the sandbox slot. */
+  | { view: 'workspace'; kind: 'shared' };
 
 export type Selection = { kind: 'block'; id: string } | { kind: 'edge'; id: string } | null;
 
@@ -60,6 +62,7 @@ interface EditorState {
   openLibrary(): void;
   openLevel(levelId: string): void;
   openSandbox(): void;
+  openShared(payload: SharePayload): void;
   openGlossary(): void;
   openFromGlossary(abstraction: string): void;
   setModeFilter(mode: string): void;
@@ -83,6 +86,8 @@ interface EditorState {
   setSeed(seed: number): void;
   saveSandbox(): void;
   exportSandbox(): void;
+  importScenario(text: string): ValidationResult & { scenario?: Scenario };
+  sharePayload(): SharePayload | null;
   addMetricObjective(metric: string, comparator: string, threshold: number): void;
   addCheckObjective(rule: string): void;
   removeObjective(index: number): void;
@@ -201,6 +206,24 @@ export const useStore = create<EditorState>()((set, get) => ({
   openGlossary: () => {
     playback.reset();
     set({ route: { view: 'glossary' }, playing: false });
+  },
+
+  // architecture § 6: a share link restores the exact triple — scenario
+  // snapshot, parameter values and seed — in a dedicated workspace that does
+  // not touch the saved sandbox.
+  openShared: (payload) => {
+    playback.reset();
+    set({
+      route: { view: 'workspace', kind: 'shared' },
+      scenario: payload.scenario,
+      paramValues: { ...defaultsOf(payload.scenario), ...payload.params },
+      seed: payload.seed,
+      ...RESET_RUN,
+      paletteHit: null,
+      playing: false,
+      storm: false,
+      stormGroup: null,
+    });
   },
 
   // mc-21: a glossary term click opens the sandbox with the abstraction's
@@ -410,6 +433,28 @@ export const useStore = create<EditorState>()((set, get) => ({
     a.download = 'sandbox.yaml';
     a.click();
     URL.revokeObjectURL(url);
+  },
+
+  // YAML import (file/paste) — strict schema + graph validation (data-model
+  // § 6): findings go back to the caller for display and the scene is replaced
+  // only when the document is fully valid.
+  importScenario: (text) => {
+    const res = loadScenarioText(text, CONTENT.ctx);
+    if (res.ok && res.scenario) {
+      get().openShared({ scenario: res.scenario, params: {}, seed: res.scenario.seed ?? SANDBOX_DEFAULT_SEED });
+    }
+    return res;
+  },
+
+  // The triple a shareable URL carries (architecture § 6): snapshot = current
+  // scenario, params = the effective Inspector values (same resolution run()
+  // uses), seed = the effective run seed.
+  sharePayload: () => {
+    const { scenario, paramValues, seed } = get();
+    if (!scenario) return null;
+    const params: Record<string, ParamValue> = {};
+    for (const p of scenario.parameters) params[p.id] = paramValues[p.id] ?? p.default;
+    return { scenario, params, seed: scenario.seed ?? seed ?? SANDBOX_DEFAULT_SEED };
   },
 
   addMetricObjective: (metric, comparator, threshold) => {

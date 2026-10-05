@@ -10,6 +10,7 @@ export type Severity = 'error' | 'warning';
  *
  * `schema` — structural violation (zod), § 2/§ 5/§ 8/§ 9/§ 12 shapes.
  * `yaml` — document does not parse (reported with line/col).
+ * `share` — URL-fragment payload does not decode (architecture § 6 share codec).
  * `id-uniqueness` — § 6 rule 1.
  * `edge-endpoints` — § 6 rule 2: edge references existing blocks and declared ports; target port is `in` (§ 4).
  * `port-arity` — § 4/§ 6 rule 2: out has exactly one outgoing edge (load-balancer ≥ 2); fail/miss/dlq ≤ 1.
@@ -30,6 +31,7 @@ export type Severity = 'error' | 'warning';
 export type RuleCode =
   | 'schema'
   | 'yaml'
+  | 'share'
   | 'id-uniqueness'
   | 'edge-endpoints'
   | 'port-arity'
