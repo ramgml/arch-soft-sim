@@ -1,0 +1,25 @@
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: aggregates-invariants, track: architecture, title: 'Aggregates and invariants', titleRu: 'Агрегаты и инварианты', mode: ddd, difficulty: 3, version: 1 }
+# A2: 50 concurrent edits of one order (burst) drive the order total through the
+# aggregate (levels.md § A2). The level-start wiring lets legacy edits bypass the
+# aggregate boundary straight into the store — the bypass loses updates on the
+# shared record. Win: invariant_violations == 0 (re-route the bypass through the
+# aggregate; optimistic = false also zeroes it but serializes every edit).
+blocks:
+  - { id: src, type: source, label: 'Concurrent edits', x: 80, y: 160, params: { rate: 10, pattern: burst, burstSize: 50, taskCount: 250, key: order-1, writeShare: 1 } }
+  - { id: ag, type: aggregate, label: 'Order aggregate', x: 320, y: 160, params: { optimistic: '$optimistic', maxRetries: '$max-retries' } }
+  - { id: snk, type: sink, label: Done, x: 560, y: 160, params: {} }
+  - { id: legacy, type: source, label: 'Bypass edits', x: 80, y: 380, params: { rate: 25, pattern: constant, burstSize: 1, taskCount: 100, key: order-1, writeShare: 1 } }
+  - { id: db, type: database, label: 'Legacy store', x: 320, y: 380, params: { shards: 1, replicas: 1, replication: async, serviceTime: 50000 } }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: ag, port: in }, delay: 0 }
+  - { id: e2, from: { block: ag, port: out }, to: { block: snk, port: in }, delay: 0 }
+  - { id: e3, from: { block: legacy, port: out }, to: { block: db, port: in }, delay: 0 }
+  - { id: e4, from: { block: db, port: out }, to: { block: snk, port: in }, delay: 0 }
+parameters:
+  - { id: optimistic, label: 'Optimistic locking', type: bool, default: true }
+  - { id: max-retries, label: 'Max conflict retries', type: int, min: 0, max: 5, default: 3, step: 1 }
+objective:
+  - { kind: metric, metric: { metric: invariant_violations, comparator: '==', threshold: 0 } }
+seed: 12345

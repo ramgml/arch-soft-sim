@@ -1,0 +1,36 @@
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: anti-corruption-layer, track: architecture, title: 'Anti-corruption layer', titleRu: 'Антикоррупционный слой', mode: ddd, difficulty: 5, version: 1 }
+# A5: Orders ↔ Payments integration at 200 rps (levels.md § A5): each side is its
+# own bounded context with its own aggregate; the call goes through the
+# PaymentsApi port and the ACL adapter, wrapped in a timeout-retry. The
+# level-start wiring connects the contexts directly — the ACL adapter feeds the
+# Payments aggregate without the published-language domain-event, so
+# context-isolation lists the edge. Win: check context-isolation passes and
+# invariant_violations == 0 (totals converge, no double charge).
+blocks:
+  - { id: src, type: source, label: 'Orders traffic', x: 80, y: 120, params: { rate: 200, pattern: constant, burstSize: 1, taskCount: 2000 } }
+  - { id: ctx-orders, type: bounded-context, label: Orders, x: 80, y: 340, params: { name: Orders } }
+  - { id: order, type: aggregate, label: Order, x: 320, y: 120, params: { optimistic: true, maxRetries: 3 } }
+  - { id: tr, type: timeout-retry, label: 'Resilient call', x: 560, y: 120, params: { timeout: 200000, retries: 3 } }
+  - { id: pay-api, type: port, label: PaymentsApi, x: 800, y: 120, params: { name: PaymentsApi } }
+  - { id: acl, type: adapter, label: AntiCorruptionLayer, x: 1040, y: 120, params: { name: AntiCorruptionLayer, direction: driven } }
+  - { id: ctx-payments, type: bounded-context, label: Payments, x: 800, y: 340, params: { name: Payments } }
+  - { id: payment-requested, type: domain-event, label: PaymentRequested, x: 1040, y: 340, params: { name: PaymentRequested } }
+  - { id: payment, type: aggregate, label: Payment, x: 1280, y: 120, params: { optimistic: true, maxRetries: 3 } }
+  - { id: gw, type: service, label: 'Payment gateway', x: 1520, y: 120, params: { latency: 50000, errorRate: 0.05, dist: constant } }
+  - { id: snk, type: sink, label: Done, x: 1760, y: 120, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: order, port: in }, delay: 0 }
+  - { id: e2, from: { block: order, port: out }, to: { block: tr, port: in }, delay: 0 }
+  - { id: e3, from: { block: tr, port: out }, to: { block: pay-api, port: in }, delay: 0 }
+  - { id: e4, from: { block: pay-api, port: out }, to: { block: acl, port: in }, delay: 0 }
+  - { id: e5, from: { block: acl, port: out }, to: { block: payment, port: in }, delay: 0 }
+  - { id: e6, from: { block: payment-requested, port: out }, to: { block: payment, port: in }, delay: 0 }
+  - { id: e7, from: { block: payment, port: out }, to: { block: gw, port: in }, delay: 0 }
+  - { id: e8, from: { block: gw, port: out }, to: { block: snk, port: in }, delay: 0 }
+parameters: []
+objective:
+  - { kind: check, rule: context-isolation }
+  - { kind: metric, metric: { metric: invariant_violations, comparator: '==', threshold: 0 } }
+seed: 12345

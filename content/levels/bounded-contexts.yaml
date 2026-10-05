@@ -1,0 +1,58 @@
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: bounded-contexts, track: architecture, title: 'Bounded contexts', titleRu: 'Границы контекстов', mode: ddd, difficulty: 3, version: 1 }
+# A1: 20 domain events of an e-commerce checkout flow pre-placed in one shared
+# kernel (levels.md § A1 — the naive layout puts everything in one context).
+# Win: check context-isolation with maxCrossCallsPerUseCase = 2, minContexts = 3.
+# Trap: shared-kernel sprawl — one context (minContexts fails) or chatty
+# contexts (a use-case path crossing more than 2 context boundaries).
+blocks:
+  - { id: src, type: source, label: Checkout, x: 80, y: 240, params: { rate: 10, pattern: constant, burstSize: 1, taskCount: 200 } }
+  - { id: kernel, type: bounded-context, label: 'Shared kernel', x: 80, y: 60, params: { name: EcommerceSharedKernel } }
+  - { id: order-placed, type: domain-event, label: OrderPlaced, x: 280, y: 120, params: { name: OrderPlaced } }
+  - { id: order-confirmed, type: domain-event, label: OrderConfirmed, x: 430, y: 120, params: { name: OrderConfirmed } }
+  - { id: order-cancelled, type: domain-event, label: OrderCancelled, x: 580, y: 120, params: { name: OrderCancelled } }
+  - { id: order-reopened, type: domain-event, label: OrderReopened, x: 730, y: 120, params: { name: OrderReopened } }
+  - { id: payment-requested, type: domain-event, label: PaymentRequested, x: 880, y: 120, params: { name: PaymentRequested } }
+  - { id: payment-authorized, type: domain-event, label: PaymentAuthorized, x: 1030, y: 120, params: { name: PaymentAuthorized } }
+  - { id: payment-captured, type: domain-event, label: PaymentCaptured, x: 1180, y: 120, params: { name: PaymentCaptured } }
+  - { id: refund-issued, type: domain-event, label: RefundIssued, x: 1330, y: 120, params: { name: RefundIssued } }
+  - { id: shipment-requested, type: domain-event, label: ShipmentRequested, x: 1480, y: 120, params: { name: ShipmentRequested } }
+  - { id: shipment-dispatched, type: domain-event, label: ShipmentDispatched, x: 280, y: 360, params: { name: ShipmentDispatched } }
+  - { id: shipment-delivered, type: domain-event, label: ShipmentDelivered, x: 430, y: 360, params: { name: ShipmentDelivered } }
+  - { id: shipment-returned, type: domain-event, label: ShipmentReturned, x: 580, y: 360, params: { name: ShipmentReturned } }
+  - { id: stock-reserved, type: domain-event, label: StockReserved, x: 730, y: 360, params: { name: StockReserved } }
+  - { id: stock-released, type: domain-event, label: StockReleased, x: 880, y: 360, params: { name: StockReleased } }
+  - { id: stock-adjusted, type: domain-event, label: StockAdjusted, x: 1030, y: 360, params: { name: StockAdjusted } }
+  - { id: stock-depleted, type: domain-event, label: StockDepleted, x: 1180, y: 360, params: { name: StockDepleted } }
+  - { id: customer-notified, type: domain-event, label: CustomerNotified, x: 1330, y: 360, params: { name: CustomerNotified } }
+  - { id: invoice-generated, type: domain-event, label: InvoiceGenerated, x: 1480, y: 360, params: { name: InvoiceGenerated } }
+  - { id: receipt-sent, type: domain-event, label: ReceiptSent, x: 280, y: 500, params: { name: ReceiptSent } }
+  - { id: reminder-scheduled, type: domain-event, label: ReminderScheduled, x: 430, y: 500, params: { name: ReminderScheduled } }
+  - { id: snk, type: sink, label: Done, x: 630, y: 500, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: order-placed, port: in }, delay: 0 }
+  - { id: e2, from: { block: order-placed, port: out }, to: { block: order-confirmed, port: in }, delay: 0 }
+  - { id: e3, from: { block: order-confirmed, port: out }, to: { block: order-cancelled, port: in }, delay: 0 }
+  - { id: e4, from: { block: order-cancelled, port: out }, to: { block: order-reopened, port: in }, delay: 0 }
+  - { id: e5, from: { block: order-reopened, port: out }, to: { block: payment-requested, port: in }, delay: 0 }
+  - { id: e6, from: { block: payment-requested, port: out }, to: { block: payment-authorized, port: in }, delay: 0 }
+  - { id: e7, from: { block: payment-authorized, port: out }, to: { block: payment-captured, port: in }, delay: 0 }
+  - { id: e8, from: { block: payment-captured, port: out }, to: { block: refund-issued, port: in }, delay: 0 }
+  - { id: e9, from: { block: refund-issued, port: out }, to: { block: shipment-requested, port: in }, delay: 0 }
+  - { id: e10, from: { block: shipment-requested, port: out }, to: { block: shipment-dispatched, port: in }, delay: 0 }
+  - { id: e11, from: { block: shipment-dispatched, port: out }, to: { block: shipment-delivered, port: in }, delay: 0 }
+  - { id: e12, from: { block: shipment-delivered, port: out }, to: { block: shipment-returned, port: in }, delay: 0 }
+  - { id: e13, from: { block: shipment-returned, port: out }, to: { block: stock-reserved, port: in }, delay: 0 }
+  - { id: e14, from: { block: stock-reserved, port: out }, to: { block: stock-released, port: in }, delay: 0 }
+  - { id: e15, from: { block: stock-released, port: out }, to: { block: stock-adjusted, port: in }, delay: 0 }
+  - { id: e16, from: { block: stock-adjusted, port: out }, to: { block: stock-depleted, port: in }, delay: 0 }
+  - { id: e17, from: { block: stock-depleted, port: out }, to: { block: customer-notified, port: in }, delay: 0 }
+  - { id: e18, from: { block: customer-notified, port: out }, to: { block: invoice-generated, port: in }, delay: 0 }
+  - { id: e19, from: { block: invoice-generated, port: out }, to: { block: receipt-sent, port: in }, delay: 0 }
+  - { id: e20, from: { block: receipt-sent, port: out }, to: { block: reminder-scheduled, port: in }, delay: 0 }
+  - { id: e21, from: { block: reminder-scheduled, port: out }, to: { block: snk, port: in }, delay: 0 }
+parameters: []
+objective:
+  - { kind: check, rule: context-isolation, params: { maxCrossCallsPerUseCase: 2, minContexts: 3 } }
+seed: 12345
