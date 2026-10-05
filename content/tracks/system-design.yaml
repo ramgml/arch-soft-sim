@@ -1,0 +1,13 @@
+apiVersion: praxis/v1
+kind: Track
+metadata:
+  id: system-design
+  title: "System Design"
+  titleRu: "Системный дизайн"
+  version: 1
+  requiresEngine: ">=1"
+modes: [system]
+levels: [load-balancing, caching, sharding-replication, cascading-failure, consistency-cap]
+terms: [circuit-breaker]
+metrics: []
+visualizers: []
