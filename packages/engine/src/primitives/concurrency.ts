@@ -297,6 +297,17 @@ function acquire(ctx: PrimitiveCtx, s: MutexState, task: Task, holdTime: number,
 
 function admitNext(ctx: PrimitiveCtx, s: MutexState, holdTime: number, fairness: string): void {
   if (s.waiters.length === 0) return;
+  // § 7.4: purge entries superseded while waiting (timeout-retry re-sent the
+  // task, or it woke stranded) — a task appears at most once, freshest entry.
+  const seen = new Set<string>();
+  s.waiters = s.waiters.filter((w) => {
+    if (seen.has(w.taskId)) return false;
+    const t = ctx.services.task(w.taskId);
+    if (!t || isTerminal(t) || t.state !== 'waiting') return false;
+    seen.add(w.taskId);
+    return true;
+  });
+  if (s.waiters.length === 0) return;
   // starvation flag: waiting longer than 10 × holdTime (§ 4.6)
   for (const w of s.waiters) {
     const waited = ctx.now - w.arrival;
@@ -318,7 +329,6 @@ function admitNext(ctx: PrimitiveCtx, s: MutexState, holdTime: number, fairness:
   const task = ctx.services.task(entry.taskId)!;
   acquire(ctx, s, task, holdTime, entry.viaEdge);
 }
-
 // ---- § 4.5 channel ----------------------------------------------------------
 
 interface ChannelEntry {

@@ -56,6 +56,10 @@ export interface CtxServices {
   unwaitForSlot(taskId: string): void;
   /** buffer's drain is blocked by a parked task (pool worker held): buffer → task edge */
   drainBlockedBy(bufferId: string, taskId: string): void;
+  /** § 7.4: clears a task's wait-for registrations (holder + slot edges) when a
+   *  timeout wrapper supersedes the waiting task; primitive-internal waiter
+   *  lists purge the stale entries by state checks on wake. */
+  cancelWaits(taskId: string): void;
   /** run is aborting (deadlock) — handlers can stop scheduling */
   isAborted(): boolean;
   task(taskId: string): Task | undefined;
