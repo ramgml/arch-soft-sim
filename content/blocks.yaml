@@ -1,134 +1,25 @@
-# Block catalog — generated from data-model § 3 (20 core types)
+# Generated mirror of the § 3 core block catalog (data-model.md) — validated
+# against @praxis/schema CORE_BLOCKS on load; param ranges live in the catalog.
 apiVersion: praxis/v1
-kind: BlockCatalog
+kind: BlocksMirror
 blocks:
-  source:
-    category: concurrency
-    ports: [out]
-    params:
-      rate: { type: float, range: [0.1, 100000], default: 10 }
-      pattern: { type: enum, range: [constant, poisson, burst, ramp], default: constant }
-      burstSize: { type: int, range: [1, 10000], default: 10 }
-      taskCount: { type: int, range: [0, 10000000], default: 1000 }
-  sink:
-    category: concurrency
-    ports: [in]
-    params: {}
-  worker-pool:
-    category: concurrency
-    ports: [in, out, fail]
-    params:
-      workers: { type: int, range: [1, 1024], default: 4 }
-      dist: { type: enum, range: [constant, uniform, exponential, bimodal], default: constant }
-      mean: { type: int, range: [0, Infinity], default: 100000 }
-      spread: { type: int, range: [0, Infinity], default: 0 }
-  queue:
-    category: queues
-    ports: [in, out]
-    params:
-      capacity: { type: int, range: [0, 1000000], default: 64 }
-      overflow: { type: enum, range: [block, drop-new, drop-tail, fail], default: block }
-  channel:
-    category: concurrency
-    ports: [in, out]
-    params:
-      capacity: { type: int, range: [0, 1000000], default: 0 }
-  mutex:
-    category: concurrency
-    ports: [in, out]
-    params:
-      holdTime: { type: int, range: [0, Infinity], default: 50000 }
-      fairness: { type: enum, range: [fifo, priority], default: fifo }
-  event-loop:
-    category: async
-    ports: [in, out]
-    params:
-      sliceLimit: { type: int, range: [0, Infinity], default: 4000 }
-      lagWarning: { type: int, range: [0, Infinity], default: 50000 }
-  timeout-retry:
-    category: queues
-    ports: [in, out, dlq]
-    params:
-      timeout: { type: int, range: [0, Infinity], default: 200000 }
-      retries: { type: int, range: [0, 20], default: 3 }
-      backoff: { type: enum, range: [fixed, exponential], default: exponential }
-      backoffBase: { type: int, range: [0, Infinity], default: 50000 }
-      jitter: { type: float, range: [0, 1], default: 0.2 }
-  load-balancer:
-    category: system
-    ports: [in, out]
-    params:
-      strategy: { type: enum, range: [round-robin, random, least-connections, ewma], default: round-robin }
-  rate-limiter:
-    category: queues
-    ports: [in, out]
-    params:
-      rps: { type: float, range: [0.1, 1000000], default: 100 }
-      burst: { type: int, range: [1, 1000000], default: 20 }
-      strategy: { type: enum, range: [token-bucket], default: token-bucket }
-  cache:
-    category: system
-    ports: [in, out, miss]
-    params:
-      capacity: { type: int, range: [1, 1000000], default: 1024 }
-      ttl: { type: int, range: [0, Infinity], default: 30000000 }
-      hitLatency: { type: int, range: [0, Infinity], default: 1000 }
-      missLatency: { type: int, range: [0, Infinity], default: 100000 }
-      invalidation: { type: enum, range: [ttl, explicit], default: ttl }
-  database:
-    category: system
-    ports: [in, out, fail]
-    params:
-      shards: { type: int, range: [1, 1024], default: 4 }
-      replicas: { type: int, range: [1, 5], default: 2 }
-      replication: { type: enum, range: [sync, async], default: async }
-      serviceTime: { type: int, range: [0, Infinity], default: 50000 }
-      keyDistribution: { type: enum, range: [uniform, zipf], default: uniform }
-  circuit-breaker:
-    category: system
-    ports: [in, out, fail]
-    params:
-      errorRateThreshold: { type: float, range: [0, 1], default: 0.5 }
-      window: { type: int, range: [0, Infinity], default: 10000000 }
-      cooldown: { type: int, range: [0, Infinity], default: 5000000 }
-      halfOpenProbes: { type: int, range: [1, 100], default: 3 }
-  service:
-    category: system
-    ports: [in, out, fail]
-    params:
-      latency: { type: int, range: [0, Infinity], default: 200000 }
-      errorRate: { type: float, range: [0, 1], default: 0.01 }
-      dist: { type: enum, range: [constant, exponential], default: exponential }
-  bounded-context:
-    category: ddd
-    ports: []
-    params:
-      name: { type: string, default: context }
-  aggregate:
-    category: ddd
-    ports: [in, out]
-    params:
-      optimistic: { type: bool, default: true }
-      maxRetries: { type: int, range: [0, 20], default: 3 }
-  domain-event:
-    category: ddd
-    ports: [in, out]
-    params:
-      name: { type: string, default: event }
-  port:
-    category: clean
-    ports: [in, out]
-    params:
-      name: { type: string, default: port }
-  adapter:
-    category: clean
-    ports: [in, out]
-    params:
-      name: { type: string, default: adapter }
-      direction: { type: enum, range: [driving, driven], default: driving }
-  layer:
-    category: clean
-    ports: [in, out]
-    params:
-      name: { type: string, default: layer }
-      level: { type: int, range: [0, 9], default: 0 }
+  - { id: source, category: concurrency, ports: [out] }
+  - { id: sink, category: concurrency, ports: [in] }
+  - { id: worker-pool, category: concurrency, ports: [in, out, fail] }
+  - { id: channel, category: concurrency, ports: [in, out] }
+  - { id: mutex, category: concurrency, ports: [in, out] }
+  - { id: queue, category: queues, ports: [in, out] }
+  - { id: timeout-retry, category: queues, ports: [in, out, dlq] }
+  - { id: rate-limiter, category: queues, ports: [in, out] }
+  - { id: event-loop, category: async, ports: [in, out] }
+  - { id: load-balancer, category: system, ports: [in, out] }
+  - { id: cache, category: system, ports: [in, out, miss] }
+  - { id: database, category: system, ports: [in, out, fail] }
+  - { id: circuit-breaker, category: system, ports: [in, out, fail] }
+  - { id: service, category: system, ports: [in, out, fail] }
+  - { id: bounded-context, category: ddd, ports: [] }
+  - { id: aggregate, category: ddd, ports: [in, out] }
+  - { id: domain-event, category: ddd, ports: [in, out] }
+  - { id: port, category: clean, ports: [in, out] }
+  - { id: adapter, category: clean, ports: [in, out] }
+  - { id: layer, category: clean, ports: [in, out] }

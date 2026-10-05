@@ -7,7 +7,7 @@
 // § 4.14-style service stub that speaks the task.meta.retryBy ack convention.
 
 import { describe, expect, it } from 'vitest';
-import type { Scenario } from '@praxis/schema';
+import type { SandboxScenario, Scenario } from '@praxis/schema';
 import { MetricRegistry, ObjectiveEvaluatorRegistry, PrimitiveRegistry, RegisteredPrimitive } from '../src/registries.js';
 import { runScenario, type RunResult } from '../src/run.js';
 import { registerAllMetrics } from '../src/metrics.js';
@@ -57,7 +57,7 @@ interface BlockSpec { id: string; type: string; params?: Record<string, ParamVal
 interface EdgeSpec { id: string; from: string; fromPort: PortName; to: string; toPort: PortName; delay?: number }
 
 function scenario(blocks: BlockSpec[], edges: EdgeSpec[], opts: { deadline?: number } = {}): Scenario {
-  const doc: Scenario = {
+  const doc: SandboxScenario = {
     apiVersion: 'praxis/v1',
     kind: 'SandboxScenario',
     metadata: { id: 'queues-test', title: 'Queueing primitives', mode: 'queues', difficulty: 1, version: 1 },
@@ -100,9 +100,9 @@ describe('§ 4.4 queue', () => {
   it('drop-tail evicts the oldest buffered task and enqueues the arrival', () => {
     const r = run(scenario(
       [
-        { id: 'src', type: 'source', params: { rate: 100000, pattern: 'constant', burstSize: 10, taskCount: 40 } },
+        { id: 'src', type: 'source', params: { rate: 200000, pattern: 'constant', burstSize: 10, taskCount: 40 } },
         { id: 'q', type: 'queue', params: { capacity: 2, overflow: 'drop-tail' } },
-        { id: 'pool', type: 'worker-pool', params: { workers: 1, dist: 'constant', mean: 20, spread: 0 } },
+        { id: 'pool', type: 'worker-pool', params: { workers: 1, dist: 'constant', mean: 10, spread: 0 } },
         { id: 'done', type: 'sink' },
       ],
       CHAIN('src', 'q', 'pool').concat({ id: 'e3', from: 'pool', fromPort: 'out', to: 'done', toPort: 'in' }),
@@ -124,7 +124,7 @@ describe('§ 4.4 queue', () => {
     // the arriving task is enqueued — every admission emits task-enqueued with occupancy
     const enqueued = ofType(r, 'task-enqueued');
     expect(enqueued).toHaveLength(created.length);
-    expect(enqueued.every((e) => typeof e.data?.occupancy === 'number')).toBe(true);
+    expect(enqueued.every((e) => typeof e.data?.totalOccupancy === 'number')).toBe(true);
     expect(ofType(r, 'task-dequeued')).toHaveLength(created.length - dropped.length);
     // the never-evicted first task flows through
     expect(completed).toContain('task-0');

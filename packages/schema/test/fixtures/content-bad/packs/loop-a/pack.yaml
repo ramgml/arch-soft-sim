@@ -1,0 +1,9 @@
+apiVersion: praxis/v1
+kind: ExtensionPack
+metadata:
+  id: loop-a
+  title: "Pack A"
+  version: 1
+  requiresEngine: ">=1"
+  requiresPack: [{ id: loop-b, version: ">=1" }]
+provides: {}

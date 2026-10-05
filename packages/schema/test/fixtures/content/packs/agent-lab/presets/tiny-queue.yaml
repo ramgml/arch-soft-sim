@@ -1,0 +1,9 @@
+apiVersion: praxis/v1
+kind: BlockPreset
+metadata:
+  id: tiny-queue
+  title: "Tiny queue (16)"
+block:
+  type: queue
+  label: "Tiny queue"
+  params: { capacity: 16, overflow: drop-tail }

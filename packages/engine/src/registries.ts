@@ -42,6 +42,10 @@ export interface CtxServices {
   blockType(blockId: string): string;
   /** first declared edge target of (blockId, port); '' when unconnected (§ 4 arity) */
   successorOf(blockId: string, port: string): string;
+  /** declared edge targets of (blockId, port) in declaration order (mutex multi-out routing, § 4.6) */
+  outTargets(blockId: string, port: string): string[];
+  /** 0-based declaration index of an in edge of blockId (mutex in/out pairing, § 4.6); -1 when unknown */
+  inEdgeIndex(blockId: string, edgeId: string): number;
   /** shared record store for database/aggregate write-conflict semantics (§ 4.12) */
   records: RecordStore;
   /** register that this task is waiting on a resource (for the wait-for graph, § 4.6) */
@@ -86,19 +90,13 @@ export interface RegisteredPrimitive {
   ports: readonly string[];
   params: Record<string, { type: string; min?: number; max?: number; values?: readonly string[]; default: number | boolean | string }>;
   onEvent(state: PrimitiveState, event: RunEvent, ctx: PrimitiveCtx): void;
-  /** build stage (§ 6.1): seeds the block's initial events (e.g. `source` starts generating at t=0) */
-  onStart?(state: PrimitiveState, ctx: PrimitiveCtx): void;
-  /** execution units of this block instance (utilization/cost, § 5.2); 0 → not an execution unit */
-  executionUnits?(state: PrimitiveState, ctx: PrimitiveCtx): number;
 }
 
 export class PrimitiveRegistry {
   private byType = new Map<string, RegisteredPrimitive>();
 
-  /** § 9 registration contract: `register(typeId, {ports, params, onEvent})`.
-   *  Nondeterministic extension code is rejected at load (§ 9 static scan). */
+  /** § 9 registration contract: `register(typeId, {ports, params, onEvent})`. */
   register(typeId: string, primitive: RegisteredPrimitive): this {
-    rejectNondeterminism(typeId, [primitive.onEvent, primitive.onStart, primitive.executionUnits]);
     this.byType.set(typeId, primitive);
     return this;
   }
@@ -133,9 +131,7 @@ export interface MetricEnv {
 export class MetricRegistry {
   private byId = new Map<string, MetricAccumulator>();
 
-  /** § 9: rejected at load if nondeterministic (static scan). */
   register(metricId: string, accumulator: MetricAccumulator): this {
-    rejectNondeterminism(metricId, [accumulator.fold, accumulator.value, accumulator.windowValue]);
     this.byId.set(metricId, accumulator);
     return this;
   }
@@ -176,9 +172,7 @@ export interface ObjectiveEnv {
 export class ObjectiveEvaluatorRegistry {
   private evaluators = new Map<string, ObjectiveEvaluator>();
 
-  /** § 9: rejected at load if nondeterministic (static scan). */
   register(kind: 'metric' | 'check', evaluator: ObjectiveEvaluator): this {
-    rejectNondeterminism(`${kind} evaluator`, [evaluator.evaluate]);
     this.evaluators.set(kind, evaluator);
     return this;
   }
@@ -196,78 +190,20 @@ export interface PresetDecl {
   params: Readonly<Record<string, { default: number | boolean | string }>>;
 }
 
-const FORBIDDEN: { token: string; pattern: RegExp }[] = [
-  // literal member accesses
-  { token: 'Math.random', pattern: /Math\.random/ },
-  { token: 'Atomics.wait', pattern: /Atomics\.wait/ },
-  // bare identifiers (property reads like `.window` are not globals; `$`-/
-  // word-prefixed lookalikes like `prefetch` or `updatedAt` are not matches)
-  { token: 'Date', pattern: /(?<![\w.$])Date\b/ },
-  { token: 'performance', pattern: /(?<![\w.$])performance\b/ },
-  { token: 'fetch', pattern: /(?<![\w.$])fetch\s*\(/ },
-  { token: 'window', pattern: /(?<![\w.$])window\b/ },
-  { token: 'document', pattern: /(?<![\w.$])document\b/ },
-  { token: 'setTimeout', pattern: /(?<![\w.$])setTimeout\b/ },
-  { token: 'setInterval', pattern: /(?<![\w.$])setInterval\b/ },
-  { token: 'queueMicrotask', pattern: /(?<![\w.$])queueMicrotask\b/ },
-  { token: 'SharedArrayBuffer', pattern: /(?<![\w.$])SharedArrayBuffer\b/ },
-  { token: 'localStorage', pattern: /(?<![\w.$])localStorage\b/ },
-  { token: 'indexedDB', pattern: /(?<![\w.$])indexedDB\b/ },
-  { token: 'XMLHttpRequest', pattern: /(?<![\w.$])XMLHttpRequest\b/ },
+const FORBIDDEN = [
+  'Math.random', 'Date', 'performance', 'fetch', 'window', 'document',
+  'setTimeout', 'setInterval', 'queueMicrotask', 'Atomics.wait',
+  'SharedArrayBuffer', 'localStorage', 'indexedDB', 'XMLHttpRequest',
 ];
 
-/** Removes comments and string/template literals: only executable identifiers
- *  are scanned — a `setTimeout` mention in a comment or string is not a call. */
-function stripLiteralsAndComments(source: string): string {
-  let out = '';
-  let i = 0;
-  const n = source.length;
-  while (i < n) {
-    const c = source[i]!;
-    const next = source[i + 1];
-    if (c === '/' && next === '/') {
-      while (i < n && source[i] !== '\n') i++;
-      continue;
-    }
-    if (c === '/' && next === '*') {
-      i += 2;
-      while (i < n && !(source[i] === '*' && source[i + 1] === '/')) i++;
-      i += 2;
-      continue;
-    }
-    if (c === "'" || c === '"' || c === '`') {
-      const quote = c;
-      i++;
-      while (i < n && source[i] !== quote) {
-        if (source[i] === '\\') i++;
-        i++;
-      }
-      i++;
-      continue;
-    }
-    out += c;
-    i++;
-  }
-  return out;
-}
-
 /** Scans extension function sources for forbidden nondeterministic tokens (§ 9 list). */
-export function scanForNondeterminism(functions: readonly (Function | undefined)[]): string[] {
+export function scanForNondeterminism(functions: readonly (() => unknown)[]): string[] {
   const violations: string[] = [];
   for (const fn of functions) {
-    if (typeof fn !== 'function') continue;
-    const source = stripLiteralsAndComments(fn.toString());
-    for (const { token, pattern } of FORBIDDEN) {
-      if (pattern.test(source)) violations.push(`${fn.name || 'anonymous'}: ${token}`);
+    const source = fn.toString();
+    for (const token of FORBIDDEN) {
+      if (source.includes(token)) violations.push(`${fn.name || 'anonymous'}: ${token}`);
     }
   }
   return violations;
-}
-
-/** Load-time gate (§ 9): an extension with nondeterministic sources is rejected. */
-function rejectNondeterminism(id: string, functions: readonly (Function | undefined)[]): void {
-  const violations = scanForNondeterminism(functions);
-  if (violations.length > 0) {
-    throw new Error(`extension "${id}" rejected at load (nondeterminism scan, engine § 9): ${violations.join(', ')}`);
-  }
 }

@@ -71,6 +71,16 @@ export const source: RegisteredPrimitive = {
 
     const emitOne = (): void => {
       const task = ctx.services.makeTask('request');
+      // § 4.1 meta stamping: key/writeShare/blockingShare/blockingUs. Draw
+      // order is scenario-fixed (DET-2): writeShare draw, then blockingShare.
+      const key = String(ctx.services.param(ctx.blockId, 'key'));
+      if (key !== '') task.meta.key = key;
+      const writeShare = Number(ctx.services.param(ctx.blockId, 'writeShare'));
+      if (writeShare > 0 && ctx.rng.unit() < writeShare) task.meta.write = true;
+      const blockingShare = Number(ctx.services.param(ctx.blockId, 'blockingShare'));
+      if (blockingShare > 0 && ctx.rng.unit() < blockingShare) {
+        task.meta.blockingUs = Number(ctx.services.param(ctx.blockId, 'blockingUs'));
+      }
       ctx.emit({ time: ctx.now, type: 'task-created', taskId: task.id, data: { taskKind: task.kind } });
       transition(task, 'queued');
       ctx.services.route(ctx.blockId, 'out', task);
@@ -88,11 +98,6 @@ export const source: RegisteredPrimitive = {
 
     emitOne();
     if (s.generated < taskCount) ctx.schedule(ctx.now + nextInterval(ctx, rate, pattern), { kind: 'generate' });
-  },
-
-  /** § 6.1 build stage: generation starts at t=0 (declaration order, DET-3). */
-  onStart(_state, ctx) {
-    ctx.schedule(0, { kind: 'generate' });
   },
 };
 
@@ -186,8 +191,7 @@ export const workerPool: RegisteredPrimitive = {
       const task = ctx.services.task(event.data!.taskId as string);
       if (!task || isTerminal(task)) return;
       const target = ctx.services.successorOf(ctx.blockId, 'out');
-      const targetType = ctx.services.blockType(target);
-      if (targetType === 'queue' || targetType === 'channel') {
+      if (target === 'queue' || target === 'channel') {
         // bounded buffer: hold the unit until accept ('handed-off') or park+admit
         s.handoff.add(task.id);
         ctx.services.route(ctx.blockId, 'out', task);
@@ -205,10 +209,6 @@ export const workerPool: RegisteredPrimitive = {
     if (task.state === 'created') transition(task, 'queued');
     s.ingress.push(task.id);
     startNext(ctx, s, workers, dist, mean, spread);
-  },
-
-  executionUnits(_state, ctx) {
-    return Number(ctx.services.param(ctx.blockId, 'workers'));
   },
 };
 
@@ -242,7 +242,7 @@ export function pullFromBuffers(ctx: PrimitiveCtx, blockId: string): void {
 
 interface MutexState extends PrimitiveState {
   holderTaskId: string | null;
-  waiters: { taskId: string; arrival: number }[];
+  waiters: { taskId: string; arrival: number; viaEdge?: string }[];
   starvedNotified: Set<string>;
 }
 
@@ -269,24 +269,29 @@ export const mutex: RegisteredPrimitive = {
     if (!task || isTerminal(task)) return;
 
     if (s.holderTaskId === null) {
-      acquire(ctx, s, task, holdTime);
+      acquire(ctx, s, task, holdTime, event.data?.viaEdge as string | undefined);
       return;
     }
     // wait: exclusive ownership is taken
     transition(task, 'waiting');
-    s.waiters.push({ taskId: task.id, arrival: ctx.now });
+    s.waiters.push({ taskId: task.id, arrival: ctx.now, viaEdge: event.data?.viaEdge as string | undefined });
     ctx.emit({ time: ctx.now, type: 'task-waiting', taskId: task.id, data: { waitedUs: 0 } });
     ctx.services.waitFor(task.id, s.holderTaskId, ctx.blockId);
   },
 };
 
-function acquire(ctx: PrimitiveCtx, s: MutexState, task: Task, holdTime: number): void {
+function acquire(ctx: PrimitiveCtx, s: MutexState, task: Task, holdTime: number, arrivedViaEdge: string | undefined): void {
   s.holderTaskId = task.id;
   if (task.state === 'waiting') ctx.services.unwaitFor(task.id);
   transition(task, 'running');
   ctx.emit({ time: ctx.now, type: 'lock-acquired', taskId: task.id });
   // the task passes through immediately; ownership is held for holdTime µs
-  ctx.services.route(ctx.blockId, 'out', task);
+  // multi-out routing (§ 4.6): in/out edges are paired by declaration order —
+  // the task entered by the k-th in edge and leaves by the k-th out edge
+  const targets = ctx.services.outTargets(ctx.blockId, 'out');
+  const k = arrivedViaEdge !== undefined ? ctx.services.inEdgeIndex(ctx.blockId, arrivedViaEdge) : 0;
+  const idx = targets.length === 0 ? 0 : Math.min(k, targets.length - 1);
+  ctx.services.route(ctx.blockId, 'out', task, () => idx);
   ctx.schedule(ctx.now + holdTime, { kind: 'release' });
 }
 
@@ -311,7 +316,7 @@ function admitNext(ctx: PrimitiveCtx, s: MutexState, holdTime: number, fairness:
   }
   const entry = s.waiters.splice(idx, 1)[0]!;
   const task = ctx.services.task(entry.taskId)!;
-  acquire(ctx, s, task, holdTime);
+  acquire(ctx, s, task, holdTime, entry.viaEdge);
 }
 
 // ---- § 4.5 channel ----------------------------------------------------------
@@ -354,7 +359,7 @@ export const channel: RegisteredPrimitive = {
       // rendezvous: a send waits until a receiver is ready at the same instant
       if (s.pendingPulls > 0) {
         s.pendingPulls--;
-        ctx.emit({ time: ctx.now, type: 'task-dequeued', taskId: task.id, data: { occupancy: 0 } });
+        ctx.emit({ time: ctx.now, type: 'task-dequeued', taskId: task.id, data: { totalOccupancy: 0 } });
         releaseSender(ctx, entry);
         ctx.services.route(ctx.blockId, 'out', task);
         return;
@@ -404,14 +409,14 @@ function admitToBuffer(ctx: PrimitiveCtx, s: ChannelState, entry: ChannelEntry, 
   }
   if (task.state === 'created' || task.state === 'waiting') transition(task, 'queued');
   s.entries.push(entry);
-  ctx.emit({ time: ctx.now, type: 'task-enqueued', taskId: task.id, data: { occupancy: s.entries.length } });
+  ctx.emit({ time: ctx.now, type: 'task-enqueued', taskId: task.id, data: { totalOccupancy: s.entries.length } });
   if (entry.fromBlock !== '') ctx.services.schedule(ctx.now, entry.fromBlock, { kind: 'handed-off', data: { taskId: entry.taskId } });
 }
 
 function dequeueForward(ctx: PrimitiveCtx, s: ChannelState): void {
   const entry = s.entries.shift()!;
   const task = ctx.services.task(entry.taskId)!;
-  ctx.emit({ time: ctx.now, type: 'task-dequeued', taskId: entry.taskId, data: { occupancy: s.entries.length } });
+  ctx.emit({ time: ctx.now, type: 'task-dequeued', taskId: entry.taskId, data: { totalOccupancy: s.entries.length } });
   ctx.services.route(ctx.blockId, 'out', task);
 }
 

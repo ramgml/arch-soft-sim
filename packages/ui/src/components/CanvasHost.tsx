@@ -1,0 +1,261 @@
+// PixiJS v8 canvas — blocks (120×48), ports (12 px hit radius), edges with
+// arrowheads, drag/wire/select/delete interactions, rubber band and playback
+// dots. Scene coords == CSS pixels, identity transform, no pan/zoom;
+// canvas 1280×800 at the host's top-left. Hit testing is geometric and
+// single-dispatch (port > edge > block > empty) so overlapping hit areas
+// resolve deterministically.
+import { useEffect, useRef } from 'react';
+import { Application, Container, Graphics, Text } from 'pixi.js';
+import type { FederatedPointerEvent } from 'pixi.js';
+import { blockDecl } from '@praxis/schema';
+import type { PortId } from '@praxis/schema';
+import { useStore } from '../store';
+import { playback } from '../playback';
+import { BLOCK_H, BLOCK_W, blockHit, edgeHit, portHit, portPos } from '../geometry';
+
+const CANVAS_W = 1280;
+const CANVAS_H = 800;
+
+const COLORS = {
+  bg: 0xf1f5f9,
+  blockFill: 0xffffff,
+  blockFillSelected: 0xdbeafe,
+  blockStroke: 0x334155,
+  blockStrokeSelected: 0x2563eb,
+  edge: 0x64748b,
+  edgeSelected: 0xdc2626,
+  dot: 0x2563eb,
+  wire: 0x2563eb,
+  label: 0x0f172a,
+  portStroke: 0x0f172a,
+};
+
+const PORT_FILL: Record<PortId, number> = {
+  in: 0x16a34a,
+  out: 0x2563eb,
+  fail: 0xdc2626,
+  miss: 0xd97706,
+  dlq: 0x7c3aed,
+};
+
+function edgeArrow(g: Graphics, x2: number, y2: number, angle: number, color: number): void {
+  const len = 10;
+  const spread = 0.45;
+  g.poly([
+    x2,
+    y2,
+    x2 - len * Math.cos(angle - spread),
+    y2 - len * Math.sin(angle - spread),
+    x2 - len * Math.cos(angle + spread),
+    y2 - len * Math.sin(angle + spread),
+  ]).fill(color);
+}
+
+export function CanvasHost() {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let disposed = false;
+    let teardown: (() => void) | null = null;
+
+    (async () => {
+      const app = new Application();
+      await app.init({ width: CANVAS_W, height: CANVAS_H, background: COLORS.bg, antialias: true });
+      if (disposed || !hostRef.current) {
+        app.destroy({ removeView: true }, { children: true });
+        return;
+      }
+
+      const canvas = app.canvas;
+      canvas.style.display = 'block';
+      canvas.setAttribute('data-testid', 'canvas');
+      hostRef.current.appendChild(canvas);
+
+      const edgeLayer = new Container();
+      const blockLayer = new Container();
+      const overlayLayer = new Container();
+      app.stage.addChild(edgeLayer, blockLayer, overlayLayer);
+      app.stage.eventMode = 'static';
+      app.stage.hitArea = app.screen;
+
+      const rubber = new Graphics();
+      const dots = new Graphics();
+      overlayLayer.addChild(rubber, dots);
+
+      let drag: { id: string; dx: number; dy: number } | null = null;
+      const cursor = { x: 0, y: 0 };
+
+      const render = () => {
+        for (const layer of [edgeLayer, blockLayer]) {
+          for (const child of layer.removeChildren()) child.destroy({ children: true });
+        }
+        const { scenario, selection } = useStore.getState();
+        if (!scenario) return;
+        const byId = new Map(scenario.blocks.map((b) => [b.id, b]));
+
+        // ---- edges: straight source-port → target-in lines + arrowhead
+        for (const edge of scenario.edges) {
+          const from = byId.get(edge.from.block);
+          const to = byId.get(edge.to.block);
+          if (!from || !to) continue;
+          const p1 = portPos(from, edge.from.port);
+          const p2 = portPos(to, edge.to.port);
+          const selected = selection?.kind === 'edge' && selection.id === edge.id;
+          const color = selected ? COLORS.edgeSelected : COLORS.edge;
+          const g = new Graphics();
+          g.moveTo(p1.x, p1.y).lineTo(p2.x, p2.y).stroke({ width: selected ? 3 : 1.5, color });
+          edgeArrow(g, p2.x, p2.y, Math.atan2(p2.y - p1.y, p2.x - p1.x), color);
+          edgeLayer.addChild(g);
+        }
+
+        // ---- blocks + ports (visual only; hits are resolved geometrically)
+        for (const b of scenario.blocks) {
+          const selected = selection?.kind === 'block' && selection.id === b.id;
+          const c = new Container();
+          c.position.set(b.x, b.y);
+
+          const rect = new Graphics();
+          rect
+            .rect(0, 0, BLOCK_W, BLOCK_H)
+            .fill(selected ? COLORS.blockFillSelected : COLORS.blockFill)
+            .stroke({ width: selected ? 2 : 1, color: selected ? COLORS.blockStrokeSelected : COLORS.blockStroke });
+          c.addChild(rect);
+
+          const label = new Text({
+            text: b.label ?? b.type,
+            style: {
+              fontFamily: 'system-ui, sans-serif',
+              fontSize: 11,
+              fill: COLORS.label,
+              align: 'center',
+              wordWrap: true,
+              wordWrapWidth: BLOCK_W - 12,
+              breakWords: true,
+            },
+          });
+          label.anchor.set(0.5);
+          label.position.set(BLOCK_W / 2, BLOCK_H / 2);
+          c.addChild(label);
+
+          const decl = blockDecl(b.type);
+          if (decl) {
+            for (const port of decl.ports) {
+              const abs = portPos(b, port);
+              const pg = new Graphics();
+              pg.circle(abs.x - b.x, abs.y - b.y, 5).fill(PORT_FILL[port]).stroke({ width: 1, color: COLORS.portStroke });
+              c.addChild(pg);
+            }
+          }
+          blockLayer.addChild(c);
+        }
+      };
+
+      // ---- single-dispatch pointer interactions (deterministic priority)
+      app.stage.on('pointerdown', (ev: FederatedPointerEvent) => {
+        const st = useStore.getState();
+        const sc = st.scenario;
+        if (!sc) return;
+        const pt = { x: ev.global.x, y: ev.global.y };
+        const hitPort = portHit(sc.blocks, pt, (type) => blockDecl(type)?.ports ?? []);
+        if (hitPort) {
+          if (hitPort.port === 'out') {
+            st.startWire(hitPort.blockId);
+          } else if (hitPort.port === 'in' && st.pendingWire && st.pendingWire.blockId !== hitPort.blockId) {
+            st.completeWire(hitPort.blockId);
+          } else {
+            st.select({ kind: 'block', id: hitPort.blockId });
+          }
+          return;
+        }
+        const byId = new Map(sc.blocks.map((b) => [b.id, b]));
+        const hitEdge = edgeHit(sc.edges, byId, pt);
+        if (hitEdge) {
+          st.select({ kind: 'edge', id: hitEdge });
+          return;
+        }
+        const blockId = blockHit(sc.blocks, pt);
+        if (blockId) {
+          const b = byId.get(blockId)!;
+          st.select({ kind: 'block', id: blockId });
+          drag = { id: blockId, dx: pt.x - b.x, dy: pt.y - b.y };
+          return;
+        }
+        st.select(null);
+        st.cancelWire();
+      });
+      app.stage.on('pointermove', (ev: FederatedPointerEvent) => {
+        cursor.x = ev.global.x;
+        cursor.y = ev.global.y;
+        if (drag) {
+          useStore
+            .getState()
+            .moveBlock(drag.id, Math.max(0, Math.round(ev.global.x - drag.dx)), Math.max(0, Math.round(ev.global.y - drag.dy)));
+        }
+      });
+      const endDrag = () => {
+        drag = null;
+      };
+      app.stage.on('pointerup', endDrag);
+      app.stage.on('pointerupoutside', endDrag);
+
+      // ---- per-frame: playback dots + pending-wire rubber band
+      app.ticker.add(() => {
+        playback.tick(app.ticker.deltaMS);
+        dots.clear();
+        for (const d of playback.dots()) {
+          dots.circle(d.x, d.y, 4).fill(COLORS.dot);
+        }
+        rubber.clear();
+        const { pendingWire, scenario } = useStore.getState();
+        if (pendingWire && scenario) {
+          const from = scenario.blocks.find((b) => b.id === pendingWire.blockId);
+          if (from) {
+            const p = portPos(from, 'out');
+            rubber.moveTo(p.x, p.y).lineTo(cursor.x, cursor.y).stroke({ width: 2, color: COLORS.wire });
+          }
+        }
+      });
+
+      // ---- re-render scene on state changes
+      let prevScenario: unknown;
+      let prevSelection: unknown;
+      let prevWire: unknown;
+      const sync = () => {
+        const s = useStore.getState();
+        if (s.scenario !== prevScenario || s.selection !== prevSelection || s.pendingWire !== prevWire) {
+          prevScenario = s.scenario;
+          prevSelection = s.selection;
+          prevWire = s.pendingWire;
+          render();
+        }
+      };
+      const unsubscribe = useStore.subscribe(sync);
+      render();
+
+      // debug/e2e helper: counts of rendered Pixi nodes vs scenario graph
+      (window as unknown as Record<string, unknown>).__praxis = {
+        renderedBlocks: () => blockLayer.children.length,
+        scenarioBlocks: () => useStore.getState().scenario?.blocks.length ?? 0,
+        scenarioEdges: () => useStore.getState().scenario?.edges.length ?? 0,
+        pendingWire: () => useStore.getState().pendingWire,
+        blockPos: (id: string) => {
+          const b = useStore.getState().scenario?.blocks.find((bl) => bl.id === id);
+          return b ? { x: b.x, y: b.y } : null;
+        },
+      };
+
+      teardown = () => {
+        unsubscribe();
+        app.destroy({ removeView: true }, { children: true });
+      };
+    })();
+
+    return () => {
+      disposed = true;
+      teardown?.();
+      teardown = null;
+    };
+  }, []);
+
+  return <div id="canvas-host" ref={hostRef} className="canvas-host" />;
+}

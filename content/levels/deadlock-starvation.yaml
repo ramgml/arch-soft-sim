@@ -1,0 +1,29 @@
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: deadlock-starvation, track: runtime, title: 'Deadlock and starvation', titleRu: 'Дедлок и голодание', mode: concurrency, difficulty: 4, version: 1 }
+blocks:
+  - { id: src-a, type: source, label: 'Stream A', x: 80, y: 80, params: { rate: 50, pattern: constant, burstSize: 10, taskCount: 500 } }
+  - { id: pool-a, type: worker-pool, label: 'Pool A', x: 320, y: 80, params: { workers: 4, dist: constant, mean: 20000, spread: 0 } }
+  - { id: snk-a, type: sink, label: 'Done A', x: 880, y: 80, params: {} }
+  - { id: src-b, type: source, label: 'Stream B', x: 80, y: 360, params: { rate: 50, pattern: constant, burstSize: 10, taskCount: 500 } }
+  - { id: pool-b, type: worker-pool, label: 'Pool B', x: 320, y: 360, params: { workers: 4, dist: constant, mean: 20000, spread: 0 } }
+  - { id: snk-b, type: sink, label: 'Done B', x: 880, y: 360, params: {} }
+  - { id: mutex-a, type: mutex, label: 'Mutex A', x: 560, y: 80, params: { holdTime: 5000, fairness: fifo } }
+  - { id: mutex-b, type: mutex, label: 'Mutex B', x: 560, y: 240, params: { holdTime: 5000, fairness: fifo } }
+edges:
+  # stream A takes A then B (mutex-a in#1 -> out#1, paired by declaration order)
+  - { id: ea1, from: { block: src-a, port: out }, to: { block: pool-a, port: in }, delay: 0 }
+  - { id: ea2, from: { block: pool-a, port: out }, to: { block: mutex-a, port: in }, delay: 0 }
+  - { id: ea3, from: { block: mutex-a, port: out }, to: { block: mutex-b, port: in }, delay: 0 }
+  - { id: ea4, from: { block: mutex-b, port: out }, to: { block: snk-a, port: in }, delay: 0 }
+  # stream B takes B then A — AB-BA (mutex-b in#2 -> out#2, mutex-a in#2 -> out#2)
+  - { id: eb1, from: { block: src-b, port: out }, to: { block: pool-b, port: in }, delay: 0 }
+  - { id: eb2, from: { block: pool-b, port: out }, to: { block: mutex-b, port: in }, delay: 0 }
+  - { id: eb3, from: { block: mutex-b, port: out }, to: { block: mutex-a, port: in }, delay: 0 }
+  - { id: eb4, from: { block: mutex-a, port: out }, to: { block: snk-b, port: in }, delay: 0 }
+parameters: []
+objective:
+  - { kind: metric, metric: { metric: latency_p99, comparator: '<=', threshold: 5000000 } }
+until: completion
+deadline: 60000000
+seed: 42

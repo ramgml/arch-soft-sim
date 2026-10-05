@@ -6,7 +6,7 @@
 // bit-for-bit (VT-2: real time only in transport throttling).
 
 import { RunConfig, RunResult, runScenario } from './run.js';
-import { createRegistries } from './core.js';
+import { createRegistries } from './index.js';
 
 export type ToEngine = { type: 'run:start'; payload: RunConfig };
 export type FromEngine =
@@ -38,8 +38,7 @@ export function serveRun(config: RunConfig, host: EngineHost): RunResult {
     },
   });
 
-  // the final authoritative metrics batch (simTime = end time) precedes run:end
-  host.post({ type: 'metrics:batch', runId: result.runId, simTime: result.simTime, metrics: result.metrics });
+  host.post({ type: 'metrics:batch', runId: result.runId, simTime: 0, metrics: result.metrics });
   host.post({ type: 'log:events', runId: result.runId, events: result.log.all() as unknown[] });
   host.post({
     type: 'run:end',

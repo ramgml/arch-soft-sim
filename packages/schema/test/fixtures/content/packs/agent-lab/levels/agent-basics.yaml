@@ -1,0 +1,20 @@
+apiVersion: praxis/v1
+kind: Level
+metadata:
+  id: agent-basics
+  track: agent-lab/ai-agents
+  title: "Agent basics"
+  mode: agent-lab/agent-loop
+  difficulty: 1
+  version: 1
+blocks:
+  - { id: src, type: source, x: 0, y: 0, params: { taskCount: 100 } }
+  - { id: q, type: agent-lab/tiny-queue, x: 10, y: 10, params: {} }
+  - { id: a, type: agent-lab/agent, x: 20, y: 20, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: q, port: in } }
+  - { id: e2, from: { block: q, port: out }, to: { block: a, port: in } }
+objective:
+  - { kind: metric, metric: { metric: completed_tasks, comparator: ">=", threshold: 100 } }
+until: 10000000
+seed: 1

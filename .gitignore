@@ -1,4 +1,7 @@
 .omp
 .orenda
-node_modules
-dist
+node_modules/
+dist/
+*.tsbuildinfo
+test-results/
+playwright-report/

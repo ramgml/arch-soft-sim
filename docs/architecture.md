@@ -129,6 +129,7 @@ A run is the triple (scenario snapshot, params, seed) → identical event log an
 
 ```text
 packages/engine/     # pure TS simulation core + registries (Web Worker entry)
+packages/schema/     # content schemas (zod), graph validator, YAML loader — implementation of data-model.md § 2/§ 5/§ 6/§ 8/§ 9/§ 11/§ 12
 packages/ui/         # React + PixiJS SPA, modules of § 2
 content/             # blocks.yaml, levels/, profiles/
 content/packs/       # extension packs (§ 5)

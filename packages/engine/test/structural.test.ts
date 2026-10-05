@@ -33,8 +33,8 @@ import type { Task } from '../src/task.js';
 
 type ParamValue = number | boolean | string;
 
-const SOURCE_ONCE = { rate: 100_000, pattern: 'constant', burstSize: 1, taskCount: 1 };
-const SOURCE_BURST3 = { rate: 100_000, pattern: 'burst', burstSize: 3, taskCount: 3 };
+const SOURCE_ONCE = { rate: 1_000_000, pattern: 'constant', burstSize: 1, taskCount: 1 };
+const SOURCE_BURST3 = { rate: 1_000_000, pattern: 'burst', burstSize: 3, taskCount: 3 };
 
 function block(id: string, type: string, params: Record<string, ParamValue> = {}): Scenario['blocks'][number] {
   return { id, type, x: 0, y: 0, params };
@@ -245,6 +245,8 @@ function handlerCtx(opts: { params?: Record<string, ParamValue>; records: Record
       unwaitForSlot: () => {},
       drainBlockedBy: () => {},
       successorOf: () => '',
+      outTargets: () => [],
+      inEdgeIndex: () => -1,
     },
   };
   return { ctx, clock, log, selfScheduled, otherScheduled, routes };

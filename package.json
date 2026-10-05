@@ -1,24 +1,14 @@
 {
-  "name": "@praxis/schema",
+  "name": "praxis",
+  "private": true,
   "version": "0.1.0",
-  "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+  "packageManager": "pnpm@12.4.2",
   "scripts": {
-    "build": "tsc",
-    "validate-docs": "tsx scripts/validate-docs.ts",
-    "test": "vitest run",
-    "test:watch": "vitest"
-  },
-  "dependencies": {
-    "zod": "^3.23.0",
-    "js-yaml": "^4.1.0"
+    "build": "pnpm -r run build",
+    "test": "pnpm -r run test",
+    "validate-docs": "pnpm -F @praxis/schema run validate-docs"
   },
   "devDependencies": {
-    "typescript": "^5.5.0",
-    "@types/js-yaml": "^4.0.9",
-    "tsx": "^4.16.0",
-    "vitest": "^2.0.0",
-    "@types/node": "^22.0.0"
+    "@playwright/test": "^1.63.0"
   }
 }

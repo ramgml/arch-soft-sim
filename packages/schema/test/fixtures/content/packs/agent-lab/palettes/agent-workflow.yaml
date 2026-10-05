@@ -1,0 +1,9 @@
+apiVersion: praxis/v1
+kind: Palette
+metadata:
+  id: agent-lab/agent-workflow
+  title: "Agent workflow entities"
+  titleRu: "Сущности workflow агентов"
+  version: 1
+  requiresEngine: ">=1"
+blocks: [source, queue, timeout-retry, agent-lab/graph, agent-lab/crew]

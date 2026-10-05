@@ -8,10 +8,9 @@
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "esModuleInterop": true,
     "types": ["node"],
     "paths": {
-      "@praxis/schema": ["../../src/index.ts"]
+      "@praxis/schema": ["../schema/src/index.ts"]
     }
   },
   "include": ["src", "test"]

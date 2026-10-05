@@ -95,7 +95,7 @@ Core catalog: **exactly 20 core types**. New domains define additional types (`<
 
 | id | category | ports | params |
 |---|---|---|---|
-| `source` | concurrency | `out` | `rate: float 0.1..100000 tasks/s = 10`, `pattern: constant\|poisson\|burst\|ramp = constant`, `burstSize: int 1..10000 = 10`, `taskCount: int 0..10⁷ = 1000` |
+| `source` | concurrency | `out` | `rate: float 0.1..100000 tasks/s = 10`, `pattern: constant\|poisson\|burst\|ramp = constant`, `burstSize: int 1..10000 = 10`, `taskCount: int 0..10⁷ = 1000`, `key: string = ""`, `writeShare: float 0..1 = 0`, `blockingShare: float 0..1 = 0`, `blockingUs: int 1..10⁷ µs = 1000000` |
 | `sink` | concurrency | `in` | — |
 | `worker-pool` | concurrency | `in`, `out`, `fail` | `workers: int 1..1024 = 4`, `dist: constant\|uniform\|exponential\|bimodal = constant`, `mean: int µs = 100000`, `spread: int µs = 0` |
 | `queue` | queues | `in`, `out` | `capacity: int 0..1000000 = 64`, `overflow: block\|drop-new\|drop-tail\|fail = block` |
@@ -123,7 +123,7 @@ The **core** catalog is closed; new types arrive through the plugin API ([simula
 ## 4. Port conventions
 
 - `in` — task ingress; accepts any number of incoming edges (merge order = `(time, seq)` of arrival).
-- `out` — successful egress. For every block except `load-balancer`: exactly one outgoing edge. For `load-balancer`: ≥ 2 edges, **fan-out on N edges** — each task is routed to exactly one backend by `strategy`.
+- `out` — successful egress. For every block except `load-balancer` and `mutex`: exactly one outgoing edge. For `load-balancer`: ≥ 2 edges, **fan-out on N edges** — each task is routed to exactly one backend by `strategy`. For `mutex`: MAY declare multiple `out` edges (shared-lock topologies, e.g. crossed lock ordering in level `deadlock-starvation`); the `in` and `out` edges are **paired by declaration order** — a task that entered by the k-th `in` edge leaves by the k-th `out` edge (the last one if k exceeds the out-degree). This returns each stream along its own path and lets two streams cross the same locks in opposite orders (AB-BA, levels R6) without violating the port conventions.
 - `fail` — error path; 0..1 outgoing edge; unconnected `fail` → terminal `failed`.
 - `miss` — cache miss path (`cache` only); 0..1 outgoing edge; unconnected `miss` → terminal `failed`.
 - `dlq` — dead-letter path (`timeout-retry` only); 0..1 outgoing edge; unconnected `dlq` → terminal `failed`.

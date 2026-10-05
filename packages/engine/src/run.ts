@@ -5,10 +5,10 @@
 // All mutable run state lives inside runScenario's closure: runs are isolated
 // and deterministic (DET-1).
 
-import { getBlockEntry, validateScenario, type Scenario, type ValidationError } from '@praxis/schema';
+import { Scenario, blockDecl } from '@praxis/schema';
 import { EventLog, LogEvent } from './events.js';
 import { MinHeap } from './heap.js';
-import { createMetricsState, recordEvent, MetricsState } from './metrics.js';
+import { createMetricsState, MetricsState } from './metrics.js';
 import {
   MetricRegistry,
   ObjectiveEvaluatorRegistry,
@@ -30,10 +30,8 @@ export interface RunConfig {
   /** parameter overrides for the Inspector (§ 5); defaults come from the scenario */
   params: Record<string, number | boolean | string>;
   seed: number;
-  /** integer µs bound or "completion"; defaults to the scenario `until` field,
-   *  which defaults to "completion" (§ 6.1: "completion" runs use `deadline`,
-   *  defaulting to the scenario `deadline` field and 3 600 000 000 µs) */
-  until?: number | 'completion';
+  /** integer µs bound or "completion" (§ 6.1 defaults: "completion" + 3 600 000 000 µs) */
+  until: number | 'completion';
   deadline?: number;
   /** § 8 presets loaded from content: block type → decl (extendsType + pinned params) */
   presets?: ReadonlyMap<string, PresetDecl>;
@@ -55,12 +53,10 @@ export interface ObjectiveResult {
 export interface RunResult {
   runId: string;
   status: RunStatus;
-  /** virtual time at run end (§ 8.3 final metrics:batch carries it as simTime) */
-  simTime: number;
   log: EventLog;
   metrics: Record<string, number>;
   objectives: ObjectiveResult[];
-  diagnostics?: { violations?: ValidationError[]; deadlock?: DeadlockDiagnostics; reachedBound?: number };
+  diagnostics?: { violations?: unknown[]; deadlock?: DeadlockDiagnostics; reachedBound?: number };
 }
 
 interface SchedEvent extends RunEvent {
@@ -88,21 +84,6 @@ export function runScenario(
   const metricState = createMetricsState();
   const runRng = createRng(config.seed);
 
-  // ---- validate (§ 6.1): schema and graph validation before the scheduler
-  // starts; violations end the run with status `invalid` + the violation list
-  const violations = validateScenario(scenario);
-  if (violations.length > 0) {
-    return {
-      runId: config.runId,
-      status: 'invalid',
-      simTime: 0,
-      log,
-      metrics: {},
-      objectives: [],
-      diagnostics: { violations },
-    };
-  }
-
   // ---- build (§ 6.1): blocks, resolved params, edge routing, faults
   const paramValues = new Map<string, number | boolean | string>();
   for (const p of scenario.parameters) paramValues.set(p.id, config.params[p.id] ?? p.default);
@@ -112,9 +93,9 @@ export function runScenario(
     const resolved: Record<string, number | boolean | string> = {};
     // § 3 catalog defaults first: an omitted param uses the catalog value at runtime
     const runtimeType = config.presets?.get(b.type)?.extendsType ?? b.type;
-    const catalog = getBlockEntry(runtimeType);
+    const catalog = blockDecl(runtimeType);
     if (catalog) {
-      for (const [name, spec] of Object.entries(catalog.params)) resolved[name] = spec.default;
+      for (const [name, decl] of Object.entries(catalog.params)) resolved[name] = decl.default;
     }
     for (const [name, value] of Object.entries(b.params)) {
       resolved[name] = typeof value === 'string' && value.startsWith('$') ? (paramValues.get(value.slice(1)) ?? value) : value;
@@ -134,6 +115,12 @@ export function runScenario(
     blocks.set(b.id, { type: config.presets?.get(b.type)?.extendsType ?? b.type, state: {} });
   }
 
+  // execution-unit capacity for utilization/cost (§ 5.2)
+  for (const b of scenario.blocks) {
+    if (b.type === 'worker-pool') metricState.units.set(b.id, Number(boundParams.get(b.id)?.workers ?? 4));
+    if (b.type === 'event-loop') metricState.units.set(b.id, 1);
+  }
+
   const records = createRecordStore();
   let aborted = false;
   let pendingDeadlock: DeadlockDiagnostics | undefined;
@@ -151,10 +138,9 @@ export function runScenario(
   };
 
   // ---- metrics are event-driven accumulators (§ 5.1): every emitted log event
-  // is folded through the core bookkeeping and all registered accumulators
+  // is folded through all registered accumulators immediately
   const emitLog = (event: Omit<LogEvent, 'seq'>): LogEvent => {
     const full = log.emit(event);
-    recordEvent(metricState, full);
     for (const id of metricRegistry.ids()) {
       const acc = metricRegistry.get(id)!;
       acc.fold(metricState, full, { simTime: 0, records });
@@ -219,24 +205,29 @@ export function runScenario(
     }
   }
 
-  const until = config.until ?? scenario.until ?? 'completion';
-  const deadlineUs = until === 'completion' ? (config.deadline ?? scenario.deadline ?? DEFAULT_DEADLINE_US) : until;
+  const deadlineUs = config.until === 'completion' ? (config.deadline ?? DEFAULT_DEADLINE_US) : config.until;
 
   const services: CtxServices = {
     route(blockId, port, task, pick) {
       const list = scenario.edges
         .filter((e) => e.from.block === blockId && e.from.port === port)
         .map((e) => ({ edgeId: e.id, to: e.to.block, delay: e.delay }));
+      // § 5.2 dlq_count counts dead-lettered tasks whether or not the dlq port
+      // is wired on: the dead-letter record is emitted at the transition point.
+      const deadLetter = (): void => {
+        if (!isTerminal(task)) transition(task, 'dead-lettered');
+        emitLog({ time: now, type: 'task-failed', taskId: task.id, blockId, data: { taskKind: task.kind, reason: 'dead-letter' } });
+      };
       if (list.length === 0) {
         // § 4: unconnected fail/miss/dlq → terminal failed; dlq provenance in data
         if (port === 'dlq' || port === 'fail' || port === 'miss') {
-          if (port === 'dlq' && !isTerminal(task)) transition(task, 'dead-lettered');
-          terminalFail(task, blockId, port === 'dlq' ? { reason: 'dead-letter' } : { reason: `unconnected-${port}` });
+          if (port === 'dlq') deadLetter();
+          else terminalFail(task, blockId, { reason: `unconnected-${port}` });
         }
         return;
       }
+      if (port === 'dlq') deadLetter();
       const chosen = list[pick ? Math.max(0, Math.min(list.length - 1, pick(list.length))) : 0]!;
-      if (port === 'dlq' && !isTerminal(task)) transition(task, 'dead-lettered');
       schedule(now + chosen.delay, chosen.to, { kind: 'deliver', taskId: task.id, data: { viaEdge: chosen.edgeId, viaPort: port, fromBlock: blockId } });
     },
     param: (blockId, name) => {
@@ -246,6 +237,11 @@ export function runScenario(
     },
     blockType: (blockId) => blocks.get(blockId)?.type ?? '',
     successorOf: (blockId, port) => scenario.edges.find((e) => e.from.block === blockId && e.from.port === port)?.to.block ?? '',
+    outTargets: (blockId, port) => scenario.edges.filter((e) => e.from.block === blockId && e.from.port === port).map((e) => e.to.block),
+    inEdgeIndex: (blockId, edgeId) => {
+      const inEdges = scenario.edges.filter((e) => e.to.block === blockId);
+      return inEdges.findIndex((e) => e.id === edgeId);
+    },
     records,
     waitFor: (waiterTaskId, holderTaskId, blockId) => {
       waitFor.set(waiterTaskId, { holder: holderTaskId, blockId });
@@ -294,18 +290,12 @@ export function runScenario(
     services,
   });
 
-  // build stage (§ 6.1): every registered primitive seeds its initial events
-  // (e.g. `source` starts generating at t=0; declaration order, DET-3) and
-  // declares its execution-unit capacity for utilization/cost (§ 5.2)
+  // seed initial events: sources start generating at t=0 (declaration order, DET-3)
   for (const b of scenario.blocks) {
-    const target = blocks.get(b.id)!;
-    const primitive = primitives.get(target.type);
-    primitive?.onStart?.(target.state as PrimitiveState, ctxFor(b.id));
-    const units = primitive?.executionUnits?.(target.state as PrimitiveState, ctxFor(b.id));
-    if (typeof units === 'number' && units > 0) metricState.units.set(b.id, units);
+    if (b.type === 'source') schedule(0, b.id, { kind: 'generate' });
   }
   // faults fire as ordinary scheduled events (§ 6.2)
-  for (const f of scenario.faults ?? []) {
+  for (const f of scenario.faults) {
     schedule(f.at, f.target, { kind: 'fault', data: { action: f.action, params: f.params } });
   }
 
@@ -388,7 +378,6 @@ export function runScenario(
   return {
     runId: config.runId,
     status,
-    simTime,
     log,
     metrics: metricValues,
     objectives,

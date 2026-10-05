@@ -1,0 +1,367 @@
+// Editor state (Zustand) — routing, scenario mutations, inspector values,
+// run assembly + engine message routing, sandbox persistence.
+import { create } from 'zustand';
+import { blockDecl, dumpScenario, sandboxScenarioSchema } from '@praxis/schema';
+import type { Scenario, SandboxScenario } from '@praxis/schema';
+import type { ObjectiveResult, RunConfig, RunStatus } from '@praxis/engine';
+import type { LogEvent } from '@praxis/engine';
+import { CONTENT } from './content';
+import { engine } from './engineClient';
+import { playback } from './playback';
+import { SANDBOX_DEFAULT_SEED, SANDBOX_KEY, emptySandbox } from './sandbox';
+
+export type Route =
+  | { view: 'library' }
+  | { view: 'workspace'; kind: 'level'; levelId: string }
+  | { view: 'workspace'; kind: 'sandbox' };
+
+export type Selection = { kind: 'block'; id: string } | { kind: 'edge'; id: string } | null;
+
+export type ParamValue = number | boolean | string;
+
+export interface NewParamInput {
+  id: string;
+  type: 'int' | 'float' | 'bool' | 'enum';
+  min?: number;
+  max?: number;
+  default: ParamValue;
+  enum?: string[];
+}
+
+interface EditorState {
+  route: Route;
+  scenario: Scenario | null;
+  paramValues: Record<string, ParamValue>;
+  selection: Selection;
+  pendingWire: { blockId: string } | null;
+  runStatus: RunStatus | 'running' | null;
+  metrics: Record<string, number>;
+  objectives: ObjectiveResult[] | null;
+  events: LogEvent[];
+  seed: number;
+  playing: boolean;
+  speed: number;
+
+  openLibrary(): void;
+  openLevel(levelId: string): void;
+  openSandbox(): void;
+  addBlock(type: string): void;
+  moveBlock(id: string, x: number, y: number): void;
+  select(selection: Selection): void;
+  startWire(blockId: string): void;
+  cancelWire(): void;
+  completeWire(toBlockId: string): void;
+  deleteSelection(): void;
+  setParam(id: string, value: ParamValue): void;
+  run(): void;
+  setSpeed(speed: number): void;
+  togglePlayback(): void;
+  stepPlayback(): void;
+  setSeed(seed: number): void;
+  saveSandbox(): void;
+  exportSandbox(): void;
+  addMetricObjective(metric: string, comparator: string, threshold: number): void;
+  addCheckObjective(rule: string): void;
+  removeObjective(index: number): void;
+  addParameter(input: NewParamInput): void;
+  removeParameter(index: number): void;
+}
+
+function defaultsOf(scenario: Scenario): Record<string, ParamValue> {
+  const values: Record<string, ParamValue> = {};
+  for (const p of scenario.parameters) values[p.id] = p.default;
+  return values;
+}
+
+function catalogDefaults(type: string): Record<string, ParamValue> {
+  const decl = blockDecl(type);
+  const params: Record<string, ParamValue> = {};
+  if (decl) for (const [name, p] of Object.entries(decl.params)) params[name] = p.default;
+  return params;
+}
+
+function uniqueBlockId(type: string, scenario: Scenario): string {
+  const taken = new Set(scenario.blocks.map((b) => b.id));
+  let n = scenario.blocks.length + 1;
+  while (taken.has(`${type}-${n}`)) n++;
+  return `${type}-${n}`;
+}
+
+function withScenario(state: EditorState, mutate: (s: Scenario) => void): Partial<EditorState> {
+  if (!state.scenario) return {};
+  const next = structuredClone(state.scenario);
+  mutate(next);
+  return { scenario: next };
+}
+
+const RESET_RUN: Partial<EditorState> = {
+  selection: null,
+  pendingWire: null,
+  runStatus: null,
+  metrics: {},
+  objectives: null,
+  events: [],
+};
+
+export const useStore = create<EditorState>()((set, get) => ({
+  route: { view: 'library' },
+  scenario: null,
+  paramValues: {},
+  selection: null,
+  pendingWire: null,
+  runStatus: null,
+  metrics: {},
+  objectives: null,
+  events: [],
+  seed: SANDBOX_DEFAULT_SEED,
+  playing: false,
+  speed: 1,
+
+  openLibrary: () => {
+    playback.reset();
+    set({ route: { view: 'library' }, playing: false });
+  },
+
+  openLevel: (levelId) => {
+    const src = CONTENT.levels.get(levelId);
+    if (!src) return;
+    const scenario = structuredClone(src);
+    playback.reset();
+    set({
+      route: { view: 'workspace', kind: 'level', levelId },
+      scenario,
+      paramValues: defaultsOf(scenario),
+      seed: scenario.seed ?? SANDBOX_DEFAULT_SEED,
+      ...RESET_RUN,
+      playing: false,
+    });
+  },
+
+  openSandbox: () => {
+    let scenario: SandboxScenario = emptySandbox();
+    try {
+      const raw = localStorage.getItem(SANDBOX_KEY);
+      if (raw) {
+        const parsed = sandboxScenarioSchema.safeParse(JSON.parse(raw));
+        if (parsed.success) scenario = parsed.data;
+      }
+    } catch {
+      // corrupted sandbox state → start fresh
+    }
+    playback.reset();
+    set({
+      route: { view: 'workspace', kind: 'sandbox' },
+      scenario,
+      paramValues: defaultsOf(scenario),
+      seed: scenario.seed ?? SANDBOX_DEFAULT_SEED,
+      ...RESET_RUN,
+      playing: false,
+    });
+  },
+
+  addBlock: (type) => {
+    const st = get();
+    if (!st.scenario || !blockDecl(type)) return;
+    const n = st.scenario.blocks.length;
+    set(
+      withScenario(st, (s) => {
+        s.blocks.push({
+          id: uniqueBlockId(type, s),
+          type,
+          x: 80 + (n % 6) * 150,
+          y: 440 + Math.floor(n / 6) * 90,
+          params: catalogDefaults(type),
+        });
+      }),
+    );
+  },
+
+  moveBlock: (id, x, y) => {
+    set(withScenario(get(), (s) => {
+      const b = s.blocks.find((bl) => bl.id === id);
+      if (b) {
+        b.x = x;
+        b.y = y;
+      }
+    }));
+  },
+
+  select: (selection) => set({ selection }),
+
+  startWire: (blockId) => set({ pendingWire: { blockId } }),
+
+  cancelWire: () => set({ pendingWire: null }),
+
+  completeWire: (toBlockId) => {
+    const st = get();
+    if (!st.pendingWire || !st.scenario || st.pendingWire.blockId === toBlockId) {
+      set({ pendingWire: null });
+      return;
+    }
+    const fromBlockId = st.pendingWire.blockId;
+    let maxCounter = 0;
+    for (const e of st.scenario.edges) {
+      const m = /^e(\d+)$/.exec(e.id);
+      if (m) maxCounter = Math.max(maxCounter, Number(m[1]));
+    }
+    set(
+      withScenario(st, (s) => {
+        s.edges.push({
+          id: `e${maxCounter + 1}`,
+          from: { block: fromBlockId, port: 'out' },
+          to: { block: toBlockId, port: 'in' },
+          delay: 0,
+        });
+      }),
+    );
+    set({ pendingWire: null });
+  },
+
+  deleteSelection: () => {
+    const { selection } = get();
+    if (!selection) return;
+    set(
+      withScenario(get(), (s) => {
+        if (selection.kind === 'edge') {
+          s.edges = s.edges.filter((e) => e.id !== selection.id);
+        } else {
+          s.blocks = s.blocks.filter((b) => b.id !== selection.id);
+          s.edges = s.edges.filter((e) => e.from.block !== selection.id && e.to.block !== selection.id);
+        }
+      }),
+    );
+    set({ selection: null });
+  },
+
+  setParam: (id, value) => set({ paramValues: { ...get().paramValues, [id]: value } }),
+
+  run: () => {
+    const { scenario, paramValues, seed } = get();
+    if (!scenario) return;
+    const params: Record<string, ParamValue> = {};
+    for (const p of scenario.parameters) params[p.id] = paramValues[p.id] ?? p.default;
+    const config: RunConfig = {
+      runId: `run-${Date.now()}`,
+      scenario: structuredClone(scenario),
+      params,
+      seed: scenario.seed ?? seed ?? SANDBOX_DEFAULT_SEED,
+      until: scenario.until ?? 'completion',
+      deadline: scenario.deadline,
+    };
+    playback.reset();
+    set({ runStatus: 'running', objectives: null, playing: false });
+    engine.run(config);
+  },
+
+  setSpeed: (speed) => {
+    playback.setSpeed(speed);
+    set({ speed });
+  },
+
+  togglePlayback: () => {
+    playback.toggle();
+    set({ playing: playback.playing });
+  },
+
+  stepPlayback: () => {
+    playback.pause();
+    playback.step();
+    set({ playing: false });
+  },
+
+  setSeed: (seed) => {
+    set({ seed });
+    const st = get();
+    if (st.route.view === 'workspace' && st.route.kind === 'sandbox' && st.scenario) {
+      set(withScenario(st, (s) => {
+        s.seed = seed;
+      }));
+    }
+  },
+
+  saveSandbox: () => {
+    const { scenario } = get();
+    if (!scenario) return;
+    try {
+      localStorage.setItem(SANDBOX_KEY, JSON.stringify(scenario));
+    } catch {
+      // storage full/unavailable — keep the session usable
+    }
+  },
+
+  exportSandbox: () => {
+    const { scenario } = get();
+    if (!scenario) return;
+    const blob = new Blob([dumpScenario(scenario)], { type: 'text/yaml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sandbox.yaml';
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  addMetricObjective: (metric, comparator, threshold) => {
+    set(withScenario(get(), (s) => {
+      s.objective.push({ kind: 'metric', metric: { metric, comparator, threshold } });
+    }));
+  },
+
+  addCheckObjective: (rule) => {
+    set(withScenario(get(), (s) => {
+      s.objective.push({ kind: 'check', rule });
+    }));
+  },
+
+  removeObjective: (index) => {
+    set(withScenario(get(), (s) => {
+      s.objective.splice(index, 1);
+    }));
+  },
+
+  addParameter: (input) => {
+    set(withScenario(get(), (s) => {
+      s.parameters.push({
+        id: input.id,
+        label: input.id,
+        type: input.type,
+        ...(input.min !== undefined ? { min: input.min } : {}),
+        ...(input.max !== undefined ? { max: input.max } : {}),
+        ...(input.type === 'enum' && input.enum?.length ? { enum: input.enum } : {}),
+        default: input.default,
+      });
+    }));
+  },
+
+  removeParameter: (index) => {
+    set(withScenario(get(), (s) => {
+      s.parameters.splice(index, 1);
+    }));
+  },
+}));
+
+// Engine message routing — status badge, objectives and metrics update on EVERY
+// run:end / metrics:batch (winning or not).
+engine.on({
+  batch: (m) => useStore.setState({ metrics: m.metrics }),
+  events: (m) => {
+    const st = useStore.getState();
+    const events = m.events as LogEvent[];
+    playback.load(events, st.scenario?.blocks ?? []);
+    playback.play();
+    useStore.setState({ events, playing: true });
+  },
+  end: (m) =>
+    useStore.setState({ runStatus: m.status as RunStatus, objectives: m.objectives as ObjectiveResult[] }),
+});
+
+// Sandbox autosave — every mutation while the sandbox workspace is open.
+useStore.subscribe((state) => {
+  if (state.route.view === 'workspace' && state.route.kind === 'sandbox' && state.scenario) {
+    try {
+      localStorage.setItem(SANDBOX_KEY, JSON.stringify(state.scenario));
+    } catch {
+      // ignore storage failures on the autosave path
+    }
+  }
+});

@@ -3,13 +3,13 @@
 // (§ 4.6) ends the run with diagnostics.
 
 import { describe, expect, it } from 'vitest';
-import { load } from 'js-yaml';
+import { parse } from 'yaml';
 import type { Scenario } from '@praxis/schema';
-import { ScenarioSchema } from '@praxis/schema';
+import { scenarioSchema } from '@praxis/schema';
 import { createRegistries, runScenario } from '../src/index.js';
 
 function parseScenario(yaml: string): Scenario {
-  return ScenarioSchema.parse(load(yaml)) as Scenario;
+  return scenarioSchema.parse(parse(yaml)) as Scenario;
 }
 
 function run(yaml: string, seed: number, until: number | 'completion' = 'completion', deadline?: number) {
@@ -104,45 +104,57 @@ describe('§ 2 scheduler invariants', () => {
 });
 
 describe('§ 4.6 deadlock detection', () => {
-  // Wait-for cycle via a re-acquired lock: the task holds lock-a (holdTime
-  // window) and arrives at lock-a again through lock-b — it waits on itself.
-  // Exercises the full pipeline: waitFor registration → cycle check →
-  // status deadlock + diagnostics (engine § 4.6, § 7).
-  //
-  // NOTE on levels.md R6: its literal topology (stream A: mutexA → mutexB →
-  // sink; stream B: mutexB → mutexA → sink) needs two outgoing edges on each
-  // mutex, which § 4 port arity forbids — raised to the reviewer on T401.
-  const ABBA = `
+  // levels.md R6 literal topology (failure case): two streams cross the same
+  // locks in opposite orders. Multi-out mutex routing (§ 4.6) sends each task
+  // along the first unvisited out edge: T_A passes A → B and exits; T_B passes
+  // B → A and exits — but when a stream's task arrives at the other stream's
+  // lock while it is still held, it waits holding its own lock → wait-for
+  // cycle → status deadlock with diagnostics.
+  const R6 = `
 apiVersion: praxis/v1
 kind: Level
 metadata:
   id: abba
   track: runtime
-  title: "Lock cycle deadlock"
+  title: "AB-BA deadlock"
   mode: concurrency
   difficulty: 3
   version: 1
 blocks:
-  - { id: src-a, type: source, x: 0, y: 0, params: { taskCount: 1 } }
+  - { id: src-a, type: source, x: 0, y: 0, params: { taskCount: 40 } }
+  - { id: src-b, type: source, x: 0, y: 10, params: { taskCount: 40 } }
   - { id: pool-a, type: worker-pool, x: 10, y: 0, params: { workers: 1, mean: 1000 } }
-  - { id: lock-a, type: mutex, x: 20, y: 0, params: { holdTime: 1000000 } }
-  - { id: lock-b, type: mutex, x: 20, y: 10, params: { holdTime: 1000000 } }
+  - { id: pool-b, type: worker-pool, x: 10, y: 10, params: { workers: 1, mean: 1000 } }
+  - { id: lock-a, type: mutex, x: 20, y: 0, params: { holdTime: 100000 } }
+  - { id: lock-b, type: mutex, x: 20, y: 10, params: { holdTime: 100000 } }
+  - { id: out-a, type: sink, x: 30, y: 0 }
+  - { id: out-b, type: sink, x: 30, y: 10 }
 edges:
   - { id: e1, from: { block: src-a, port: out }, to: { block: pool-a, port: in } }
+  - { id: e2, from: { block: src-b, port: out }, to: { block: pool-b, port: in } }
   - { id: e3, from: { block: pool-a, port: out }, to: { block: lock-a, port: in } }
   - { id: e4, from: { block: lock-a, port: out }, to: { block: lock-b, port: in } }
+  - { id: e6, from: { block: pool-b, port: out }, to: { block: lock-b, port: in } }
   - { id: e7, from: { block: lock-b, port: out }, to: { block: lock-a, port: in } }
+  - { id: e5, from: { block: lock-b, port: out }, to: { block: out-a, port: in } }
+  - { id: e8, from: { block: lock-a, port: out }, to: { block: out-b, port: in } }
 objective:
   - { kind: metric, metric: { metric: throughput, comparator: ">=", threshold: 1 } }
 until: 100000000
 `;
 
-  it('wait-for cycle ends the run with status deadlock and diagnostics', () => {
-    const res = run(ABBA, 9);
+  it('crossed lock orders end the run with status deadlock and diagnostics', () => {
+    const res = run(R6, 9);
     expect(res.status).toBe('deadlock');
     expect(res.diagnostics?.deadlock).toBeDefined();
-    expect(res.diagnostics?.deadlock?.participants.length).toBe(1);
-    expect(res.diagnostics?.deadlock?.waitForEdges.length).toBe(1);
+    expect(res.diagnostics?.deadlock?.participants.length).toBeGreaterThanOrEqual(2);
+    expect(res.diagnostics?.deadlock?.waitForEdges.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('determinism holds under the deadlock path: same seed → identical log', () => {
+    const a = run(R6, 9);
+    const b = run(R6, 9);
+    expect(a.log.serialize()).toBe(b.log.serialize());
   });
 });
 

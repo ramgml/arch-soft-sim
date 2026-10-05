@@ -1,15 +1,15 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import path from 'path';
 
 export default defineConfig({
   plugins: [react()],
+  worker: { format: 'es' },
+  build: { target: 'es2022' },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      // docs-yaml.ts (node-only) is unreachable in the browser; see schema-browser.ts
+      '@praxis/schema': fileURLToPath(new URL('./src/schema-browser.ts', import.meta.url)),
     },
-  },
-  server: {
-    port: 5173,
   },
 });

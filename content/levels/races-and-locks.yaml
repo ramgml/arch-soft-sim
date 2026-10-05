@@ -1,0 +1,17 @@
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: races-and-locks, track: runtime, title: 'Races and locks', titleRu: 'Гонки и блокировки', mode: concurrency, difficulty: 3, version: 1 }
+blocks:
+  - { id: src, type: source, label: Increments, x: 80, y: 200, params: { rate: 500, pattern: constant, burstSize: 10, taskCount: 1000, key: counter, writeShare: 1 } }
+  - { id: pool, type: worker-pool, label: '8 workers', x: 320, y: 200, params: { workers: 8, dist: constant, mean: 50000, spread: 0 } }
+  - { id: db, type: database, label: 'Counter record', x: 640, y: 200, params: { shards: 1, replicas: 1, replication: async, serviceTime: 50000 } }
+  - { id: snk, type: sink, label: Done, x: 880, y: 200, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: pool, port: in }, delay: 0 }
+  - { id: e2, from: { block: pool, port: out }, to: { block: db, port: in }, delay: 0 }
+  - { id: e3, from: { block: db, port: out }, to: { block: snk, port: in }, delay: 0 }
+parameters: []
+objective:
+  - { kind: metric, metric: { metric: completed_tasks, comparator: '==', threshold: 1000 } }
+  - { kind: metric, metric: { metric: invariant_violations, comparator: '==', threshold: 0 } }
+seed: 7
