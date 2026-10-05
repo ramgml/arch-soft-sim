@@ -1,0 +1,20 @@
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: queues-backpressure, track: runtime, title: 'Queues and backpressure', titleRu: 'Очереди и обратное давление', mode: queues, difficulty: 3, version: 1 }
+blocks:
+  - { id: src, type: source, label: Bursts, x: 80, y: 200, params: { rate: '$rate', pattern: burst, burstSize: 50, taskCount: 1000 } }
+  - { id: q, type: queue, label: Buffer, x: 320, y: 200, params: { capacity: '$capacity', overflow: '$overflow' } }
+  - { id: pool, type: worker-pool, label: Consumers, x: 560, y: 200, params: { workers: 2, dist: constant, mean: 50000, spread: 0 } }
+  - { id: snk, type: sink, label: Done, x: 800, y: 200, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: q, port: in }, delay: 0 }
+  - { id: e2, from: { block: q, port: out }, to: { block: pool, port: in }, delay: 0 }
+  - { id: e3, from: { block: pool, port: out }, to: { block: snk, port: in }, delay: 0 }
+parameters:
+  - { id: rate, label: 'Base rate, tasks/s', type: float, min: 1, max: 100000, default: 200, step: 10 }
+  - { id: capacity, label: 'Queue capacity', type: int, min: 1, max: 1000000, default: 64, step: 1 }
+  - { id: overflow, label: 'Overflow policy', type: enum, enum: [block, drop-new, drop-tail, fail], default: drop-tail }
+objective:
+  - { kind: metric, metric: { metric: drop_rate, comparator: '==', threshold: 0 } }
+  - { kind: metric, metric: { metric: queue_depth, comparator: '<=', threshold: 64 } }
+seed: 12345

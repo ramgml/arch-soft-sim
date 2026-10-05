@@ -1,0 +1,20 @@
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: timeouts-retries-dlq, track: runtime, title: 'Timeouts, retries, DLQ', titleRu: 'Таймауты, повторы, DLQ', mode: queues, difficulty: 4, version: 1 }
+blocks:
+  - { id: src, type: source, label: Requests, x: 80, y: 120, params: { rate: 1000, pattern: constant, burstSize: 10, taskCount: 1000 } }
+  - { id: tr, type: timeout-retry, label: 'Timeout + retry', x: 320, y: 120, params: { timeout: 200000, retries: 3, backoff: exponential, backoffBase: 50000, jitter: 0.2 } }
+  - { id: svc, type: service, label: 'Flaky backend', x: 560, y: 120, params: { latency: 1000000, errorRate: 0.1, dist: exponential } }
+  - { id: snk, type: sink, label: Done, x: 800, y: 120, params: {} }
+  - { id: snk-dlq, type: sink, label: DLQ, x: 560, y: 320, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: tr, port: in }, delay: 0 }
+  - { id: e2, from: { block: tr, port: out }, to: { block: svc, port: in }, delay: 0 }
+  - { id: e3, from: { block: svc, port: out }, to: { block: snk, port: in }, delay: 0 }
+  - { id: e4, from: { block: tr, port: dlq }, to: { block: snk-dlq, port: in }, delay: 0 }
+  - { id: e5, from: { block: svc, port: fail }, to: { block: tr, port: in }, delay: 0 }
+parameters: []
+objective:
+  - { kind: metric, metric: { metric: drop_rate, comparator: '==', threshold: 0 } }
+  - { kind: metric, metric: { metric: dlq_count, comparator: '>=', threshold: 95 } }
+seed: 12345
