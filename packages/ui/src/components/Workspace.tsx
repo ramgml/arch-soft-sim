@@ -6,9 +6,11 @@ import { LEVEL_HINTS } from '../hints';
 import { Palette } from './Palette';
 import { CanvasHost } from './CanvasHost';
 import { RunControls } from './RunControls';
+import { FaultsPanel } from './FaultsPanel';
 import { Inspector } from './Inspector';
 import { ObjectivesPanel } from './ObjectivesPanel';
 import { MetricsPanel } from './MetricsPanel';
+import { RunLog } from './RunLog';
 import { SandboxPanel } from './SandboxPanel';
 
 export function Workspace() {
@@ -46,9 +48,11 @@ export function Workspace() {
           <h1>{scenario.metadata.title}</h1>
         </div>
         <RunControls />
+        <FaultsPanel />
         <Inspector />
         <ObjectivesPanel />
         <MetricsPanel />
+        <RunLog />
         {isLevel && (
           <div className="hint" data-testid="level-hint">
             {LEVEL_HINTS[route.levelId] ?? ''}

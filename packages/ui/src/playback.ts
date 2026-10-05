@@ -79,6 +79,11 @@ class PlaybackController {
     this.speed = speed;
   }
 
+  /** Current virtual time in µs — fault highlights and log scrubbing read it. */
+  get virtualTime(): number {
+    return this.vt;
+  }
+
   /** One paused step advances a 60 fps frame worth of sim time at current speed. */
   step(): void {
     this.vt = Math.min(this.vt + FRAME_STEP_US * 1000 * this.speed, this.endT);

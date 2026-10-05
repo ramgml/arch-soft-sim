@@ -327,3 +327,28 @@ select {
 .editor input[data-testid='param-new-enum'] {
   width: 110px;
 }
+
+/* fault injection panel (mc-18) */
+.editor input[data-testid='fault-new-at-slider'] {
+  width: 150px;
+}
+
+.run-log ul {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0;
+  max-height: 220px;
+  overflow-y: auto;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.run-log li[data-fault='true'] {
+  color: #dc2626;
+  background: #fef2f2;
+}
+
+.run-log .log-t {
+  color: #64748b;
+}
