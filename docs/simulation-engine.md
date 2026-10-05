@@ -253,11 +253,12 @@ run:start     {runId, scenarioSnapshot, params, seed, until, deadline?}
 metrics:batch {runId, simTime, metrics: {<metricId>: value}}        // throttled to 10 Hz wall time
 log:events    {runId, events: [{seq, time, type, taskId?, blockId?, edgeId?, data?}]}
 run:end       {runId, status: completed | deadline | deadlock | invalid,
-               diagnostics?, objectives: [{kind, satisfied, value}]}
+               diagnostics?, objectives: [{kind, satisfied, value, details?}]}
 ```
 
 - Throttling of `metrics:batch` is **transport only**: it MUST NOT affect the event log or final metrics; the final authoritative metrics batch precedes `run:end`.
 - `run:end.diagnostics` carries: violation list (`invalid`), wait-for graph + participants (`deadlock`), reached bound (`deadline`).
+- `run:end.objectives[].details` (optional, `check` items only) — the violating edges of the rule as `[{edgeId, from, to}]` (`from`/`to` are block ids): the "list of violating edges" the check rules promise ([data-model.md](data-model.md) § Check rules). The core rules always report `details` (empty list = no violating edges); for `context-isolation` only direct cross-context edges are edge-level — over-limit cross-context paths and a `minContexts` shortfall have no edge representation and are counted in `value` only. `metric` items never carry `details`; pack rules MAY omit it.
 
 ### 8.4 Answers the protocol must make obvious
 

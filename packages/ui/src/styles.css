@@ -317,6 +317,24 @@ select {
   white-space: nowrap;
 }
 
+/* ---- check violations (engine § 8.3 details; red matches the canvas highlight) ---- */
+
+.check-violations h3 {
+  margin: 10px 0 4px;
+  font-size: 13px;
+}
+
+.check-violations ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.check-violations li {
+  color: #dc2626;
+  font-size: 12px;
+  margin-bottom: 2px;
+}
+
 /* ---- objectives ---- */
 
 .objective {

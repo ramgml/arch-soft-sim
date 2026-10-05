@@ -11,6 +11,7 @@ import { MinHeap } from './heap.js';
 import { createMetricsState, MetricsState } from './metrics.js';
 import {
   MetricRegistry,
+  ObjectiveCheckDetail,
   ObjectiveEvaluatorRegistry,
   ObjectiveItemView,
   PrimitiveCtx,
@@ -48,6 +49,9 @@ export interface ObjectiveResult {
   kind: 'metric' | 'check';
   satisfied: boolean;
   value: number | boolean;
+  /** § 8.3 details: the violating edges of a check item (`{edgeId, from, to}`,
+   *  from/to = block ids); core check rules always report the list */
+  details?: ObjectiveCheckDetail[];
 }
 
 export interface RunResult {
@@ -456,7 +460,12 @@ export function runScenario(
       continue;
     }
     const res = evaluator.evaluate(view, objectiveEnv);
-    objectives.push({ kind: view.kind, satisfied: res.satisfied, value: res.value });
+    objectives.push({
+      kind: view.kind,
+      satisfied: res.satisfied,
+      value: res.value,
+      ...(res.details ? { details: res.details } : {}),
+    });
   }
 
   return {

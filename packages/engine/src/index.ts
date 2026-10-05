@@ -31,4 +31,5 @@ export type { Task, TaskKind, TaskState } from './task.js';
 export { createRng } from './rng.js';
 export type { Rng } from './rng.js';
 export { scanForNondeterminism } from './registries.js';
+export type { ObjectiveCheckDetail, ObjectiveEvalResult } from './registries.js';
 export { createMetricsState } from './metrics.js';

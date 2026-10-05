@@ -2,12 +2,16 @@
 // end) and data-model.md § 7 (core check rules). Everything here is a pure,
 // deterministic function of the objective item and the graph/metric snapshot
 // (§ 9 static scan); `when` conditions are handled by the run loop, not here.
+// Check evaluators additionally report `details` — the violating edges
+// `[{edgeId, from, to}]` (engine § 8.3), the "list of violating edges" that
+// data-model § 7 promises.
 
 import type {
+  ObjectiveCheckDetail,
   ObjectiveEnv,
+  ObjectiveEvalResult,
   ObjectiveEvaluatorRegistry,
   ObjectiveItemView,
-  ObjectiveValue,
 } from './registries.js';
 
 type GraphEdge = ObjectiveEnv['graph']['edges'][number];
@@ -24,7 +28,7 @@ const COMPARATORS: Record<string, (value: number, threshold: number) => boolean>
   '==': (value, threshold) => value === threshold,
 };
 
-function evaluateMetricItem(item: ObjectiveItemView, env: ObjectiveEnv): { satisfied: boolean; value: ObjectiveValue } {
+function evaluateMetricItem(item: ObjectiveItemView, env: ObjectiveEnv): ObjectiveEvalResult {
   const spec = item.metric;
   if (!spec) return { satisfied: false, value: Number.NaN };
   const value = env.metricValue(spec.metric, spec.window);
@@ -59,22 +63,24 @@ function intParam(params: Record<string, number | boolean | string>, name: strin
 //   1. domain → port (a non-clean block calling a port)
 //   2. port → adapter
 //   3. layer (level L) → layer with level ≥ L
-// value = number of violating edges; satisfied = value === 0.
+// The violating edges are the report (§ 8.3 details); value = number of
+// violating edges; satisfied = value === 0.
 
-function dependencyViolations(graph: ObjectiveEnv['graph']): number {
+function dependencyViolatingEdges(graph: ObjectiveEnv['graph']): GraphEdge[] {
   const byId = new Map(graph.blocks.map((b) => [b.id, b]));
-  let violations = 0;
+  const violating: GraphEdge[] = [];
   for (const edge of graph.edges) {
     const from = byId.get(edge.from.block);
     const to = byId.get(edge.to.block);
     if (!from || !to) continue; // dangling endpoints are a § 6 rule 2 finding, not a check violation
-    if (to.type === PORT && from.type !== PORT && from.type !== ADAPTER && from.type !== LAYER) violations += 1; // domain → port
-    if (from.type === PORT && to.type === ADAPTER) violations += 1; // port → adapter
-    if (from.type === LAYER && to.type === LAYER && intParam(to.params, 'level', 0) >= intParam(from.params, 'level', 0)) {
-      violations += 1; // level ≥ L
+    // the three classes are mutually exclusive → at most one entry per edge
+    if (to.type === PORT && from.type !== PORT && from.type !== ADAPTER && from.type !== LAYER) violating.push(edge); // domain → port
+    else if (from.type === PORT && to.type === ADAPTER) violating.push(edge); // port → adapter
+    else if (from.type === LAYER && to.type === LAYER && intParam(to.params, 'level', 0) >= intParam(from.params, 'level', 0)) {
+      violating.push(edge); // level ≥ L
     }
   }
-  return violations;
+  return violating;
 }
 
 // ---- check: context-isolation (data-model § 7) ---------------------------------
@@ -96,7 +102,9 @@ function dependencyViolations(graph: ObjectiveEnv['graph']): number {
 // is bridged, i.e. u or v is a `domain-event` / `port`.
 //
 // value = violating edges + violating paths (crossings > limit) + (context
-// count < minContexts ? 1 : 0); satisfied = value === 0.
+// count < minContexts ? 1 : 0); satisfied = value === 0. `details` carries the
+// edge-level violations only (the direct cross-context edges); paths and the
+// minContexts shortfall have no edge representation.
 
 interface ContextInfo {
   /** block id → context name (undefined = belongs to no context) */
@@ -122,13 +130,17 @@ function contextInfo(graph: ObjectiveEnv['graph']): ContextInfo {
   return { membership, contextCount };
 }
 
-function contextIsolation(graph: ObjectiveEnv['graph'], params: Record<string, number | boolean | string>): number {
+function contextIsolation(
+  graph: ObjectiveEnv['graph'],
+  params: Record<string, number | boolean | string>,
+): { violations: number; edges: GraphEdge[] } {
   const maxCross = intParam(params, 'maxCrossCallsPerUseCase', 2);
   const minContexts = intParam(params, 'minContexts', 0);
   const { membership, contextCount } = contextInfo(graph);
   const byId = new Map(graph.blocks.map((b) => [b.id, b]));
 
   let violations = 0;
+  const edges: GraphEdge[] = [];
   for (const edge of graph.edges) {
     const from = byId.get(edge.from.block);
     const to = byId.get(edge.to.block);
@@ -136,7 +148,10 @@ function contextIsolation(graph: ObjectiveEnv['graph'], params: Record<string, n
     const cf = membership.get(from.id);
     const ct = membership.get(to.id);
     if (cf === undefined || ct === undefined || cf === ct) continue;
-    if (!BRIDGES[from.type] && !BRIDGES[to.type]) violations += 1; // direct cross-context edge
+    if (!BRIDGES[from.type] && !BRIDGES[to.type]) {
+      violations += 1; // direct cross-context edge
+      edges.push(edge);
+    }
   }
   if (contextCount < minContexts) violations += 1;
 
@@ -173,20 +188,25 @@ function contextIsolation(graph: ObjectiveEnv['graph'], params: Record<string, n
   }
   violations += violatingPaths;
 
-  return violations;
+  return { violations, edges };
 }
 
 // ---- kind: check dispatch ------------------------------------------------------
 
-function evaluateCheckItem(item: ObjectiveItemView, env: ObjectiveEnv): { satisfied: boolean; value: ObjectiveValue } {
+/** § 8.3 details entry for one violating edge (`from`/`to` = block ids). */
+function edgeDetail(edge: GraphEdge): ObjectiveCheckDetail {
+  return { edgeId: edge.id, from: edge.from.block, to: edge.to.block };
+}
+
+function evaluateCheckItem(item: ObjectiveItemView, env: ObjectiveEnv): ObjectiveEvalResult {
   switch (item.rule) {
     case 'dependency-rule': {
-      const violations = dependencyViolations(env.graph);
-      return { satisfied: violations === 0, value: violations };
+      const edges = dependencyViolatingEdges(env.graph);
+      return { satisfied: edges.length === 0, value: edges.length, details: edges.map(edgeDetail) };
     }
     case 'context-isolation': {
-      const violations = contextIsolation(env.graph, item.params ?? {});
-      return { satisfied: violations === 0, value: violations };
+      const { violations, edges } = contextIsolation(env.graph, item.params ?? {});
+      return { satisfied: violations === 0, value: violations, details: edges.map(edgeDetail) };
     }
     default:
       return { satisfied: false, value: 0 }; // unknown rule cannot hold (mirrors the missing-evaluator branch)

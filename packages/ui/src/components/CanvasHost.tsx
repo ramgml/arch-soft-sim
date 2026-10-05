@@ -12,6 +12,7 @@ import type { PortId } from '@praxis/schema';
 import { useStore } from '../store';
 import { playback } from '../playback';
 import { blockLabel, blockTooltip } from '../profiles';
+import { checkViolations } from '../violations';
 import { BLOCK_H, BLOCK_W, blockHit, edgeHit, portHit, portPos } from '../geometry';
 
 const CANVAS_W = 1280;
@@ -25,6 +26,8 @@ const COLORS = {
   blockStrokeSelected: 0x2563eb,
   edge: 0x64748b,
   edgeSelected: 0xdc2626,
+  /** violating edge highlight (engine § 8.3 details / data-model § 7) */
+  edgeViolation: 0xdc2626,
   dot: 0x2563eb,
   wire: 0x2563eb,
   faultStroke: 0xdc2626,
@@ -113,14 +116,18 @@ export function CanvasHost() {
 
       let drag: { id: string; dx: number; dy: number } | null = null;
       const cursor = { x: 0, y: 0 };
+      let renderedViolations = 0;
 
       const render = () => {
         for (const layer of [edgeLayer, blockLayer]) {
           for (const child of layer.removeChildren()) child.destroy({ children: true });
         }
-        const { scenario, selection, profileId } = useStore.getState();
+        renderedViolations = 0;
+        const { scenario, selection, profileId, objectives } = useStore.getState();
         if (!scenario) return;
         const byId = new Map(scenario.blocks.map((b) => [b.id, b]));
+        // check-rule report (§ 8.3 details): violating edges are highlighted
+        const violating = new Set(checkViolations(objectives).map((d) => d.edgeId));
 
         // ---- edges: straight source-port → target-in lines + arrowhead
         for (const edge of scenario.edges) {
@@ -130,9 +137,11 @@ export function CanvasHost() {
           const p1 = portPos(from, edge.from.port);
           const p2 = portPos(to, edge.to.port);
           const selected = selection?.kind === 'edge' && selection.id === edge.id;
-          const color = selected ? COLORS.edgeSelected : COLORS.edge;
+          const violated = violating.has(edge.id);
+          if (violated) renderedViolations += 1;
+          const color = selected ? COLORS.edgeSelected : violated ? COLORS.edgeViolation : COLORS.edge;
           const g = new Graphics();
-          g.moveTo(p1.x, p1.y).lineTo(p2.x, p2.y).stroke({ width: selected ? 3 : 1.5, color });
+          g.moveTo(p1.x, p1.y).lineTo(p2.x, p2.y).stroke({ width: selected || violated ? 3 : 1.5, color });
           edgeArrow(g, p2.x, p2.y, Math.atan2(p2.y - p1.y, p2.x - p1.x), color);
           edgeLayer.addChild(g);
         }
@@ -271,18 +280,26 @@ export function CanvasHost() {
         }
       });
 
-      // ---- re-render scene on state changes
+      // ---- re-render scene on state changes (run reports re-style edges)
       let prevScenario: unknown;
       let prevSelection: unknown;
       let prevWire: unknown;
       let prevProfile: unknown;
+      let prevObjectives: unknown;
       const sync = () => {
         const s = useStore.getState();
-        if (s.scenario !== prevScenario || s.selection !== prevSelection || s.pendingWire !== prevWire || s.profileId !== prevProfile) {
+        if (
+          s.scenario !== prevScenario ||
+          s.selection !== prevSelection ||
+          s.pendingWire !== prevWire ||
+          s.profileId !== prevProfile ||
+          s.objectives !== prevObjectives
+        ) {
           prevScenario = s.scenario;
           prevSelection = s.selection;
           prevWire = s.pendingWire;
           prevProfile = s.profileId;
+          prevObjectives = s.objectives;
           render();
         }
       };
@@ -302,6 +319,10 @@ export function CanvasHost() {
           const s = useStore.getState();
           return s.scenario ? activeFaultTargets(s.scenario.faults, playback.virtualTime) : [];
         },
+        // check-rule report (§ 8.3 details): violating edge ids from the store
+        // vs how many of them the canvas actually renders with the highlight
+        violatingEdges: () => checkViolations(useStore.getState().objectives).map((d) => d.edgeId),
+        renderedViolatingEdges: () => renderedViolations,
         blockPos: (id: string) => {
           const b = useStore.getState().scenario?.blocks.find((bl) => bl.id === id);
           return b ? { x: b.x, y: b.y } : null;
