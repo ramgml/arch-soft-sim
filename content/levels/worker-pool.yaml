@@ -1,0 +1,76 @@
+# R2: Worker pool — concurrency with multiple workers
+apiVersion: praxis/v1
+kind: Level
+metadata:
+  id: worker-pool
+  track: runtime
+  title: "Worker pool"
+  titleRu: "Пул воркеров"
+  mode: concurrency
+  difficulty: 2
+  version: 1
+
+blocks:
+  - id: src
+    type: source
+    label: "Task source"
+    x: 80
+    y: 160
+    params: { rate: 150, pattern: constant, burstSize: 10, taskCount: 1000 }
+  - id: q
+    type: queue
+    label: "Ingress queue"
+    x: 320
+    y: 160
+    params: { capacity: 256, overflow: block }
+  - id: pool
+    type: worker-pool
+    label: "Workers"
+    x: 560
+    y: 160
+    params: { workers: "$workers", dist: constant, mean: "$mean", spread: 0 }
+  - id: out
+    type: sink
+    label: "Done"
+    x: 800
+    y: 160
+    params: {}
+
+edges:
+  - id: e1
+    from: { block: src, port: out }
+    to: { block: q, port: in }
+    delay: 0
+  - id: e2
+    from: { block: q, port: out }
+    to: { block: pool, port: in }
+    delay: 0
+  - id: e3
+    from: { block: pool, port: out }
+    to: { block: out, port: in }
+    delay: 0
+
+parameters:
+  - id: workers
+    label: "Workers"
+    type: int
+    min: 1
+    max: 32
+    default: 4
+    step: 1
+  - id: mean
+    label: "Service time, µs"
+    type: int
+    min: 10000
+    max: 500000
+    default: 100000
+    step: 5000
+
+objective:
+  - kind: metric
+    metric: { metric: completed_tasks, comparator: ">=", threshold: 1000 }
+  - kind: metric
+    metric: { metric: throughput, comparator: ">=", threshold: 100 }
+
+until: 10000000
+seed: 12345
