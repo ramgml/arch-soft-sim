@@ -430,3 +430,10 @@ select {
 .run-log .log-t {
   color: #64748b;
 }
+
+/* mc-24: event-storming workbench toggle */
+.toolbar button.storm-on {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}

@@ -81,6 +81,7 @@ Field rules:
 - `metadata.track` — REQUIRED for `kind: Level`; MUST NOT be present for `kind: SandboxScenario` (the sandbox is shared across all tracks). An **open** id: one of the three core track ids or `<packId>/<trackId>` from a loaded Track manifest (§ 12); an unresolvable id → the scenario is `invalid`.
 - `metadata.mode` — one of the six core modes; for levels of new tracks — a mode declared in their Track manifest (§ 12).
 - `blocks[].id` — unique in the scenario; `type` — a core catalog id (§ 3) or a namespaced pack id `<packId>/<type>` (§ 8, § 12).
+- `blocks[]` declaration order is significant for `bounded-context` grouping — the rule the `context-isolation` check (§ 7) and the event-storming workflow (§ 11) share: every block except `bounded-context` markers belongs to the nearest `bounded-context` with a string `params.name` declared **before** it; markers are never members; blocks declared before the first named context belong to no context.
 - `edges[].delay` — integer `µs`, default 0.
 - `parameters[].type` — `int | float | bool | enum`; `min/max/step` for numeric, `enum` for enum; `default` required.
 - `objective` — a list; **all items must hold** for the objective to be satisfied. Item keys: `kind` (required), `when?`, `metric?` (`kind: metric`), `rule?`/`params?` (`kind: check`). Comparators live inside `metric`: `comparator: "<=" | ">=" | "=="`; `window` optional (`µs`). For `kind: check`: `rule` — a core rule (`dependency-rule` / `context-isolation`, § 7) or a namespaced pack rule `<packId>/<ruleId>` (§ 7), `params` optional.
@@ -358,6 +359,35 @@ Same format as `Level`, with differences:
 - no `track` field — the sandbox is shared across all tracks (§ 2); allowed `blocks[].type` = core mode → categories (§ 6) ∪ the union of `palettes` of all loaded packs;
 - `parameters` are not limited by a level preset (the player declares their own);
 - `seed` MAY be set by the player; default is random-derived **from the UI**, but once a run starts the seed is fixed and the run is reproducible (engine § 3).
+- **Event storming** (architecture.md § 2, Sandbox module): the player rapidly places `domain-event` stickers on the canvas and groups them — into an `aggregate` by an edge `domain-event.out → aggregate.in`, into a `bounded-context` by declaration order (§ 2). The storming result is an ordinary scenario — no extra storming fields exist; the engine needs no changes (placing and wiring are editor operations). `ev-created` and `ev-paid` belong to `Orders` (declared after it), and to no other context:
+
+```yaml
+apiVersion: praxis/v1
+kind: SandboxScenario
+metadata:
+  id: orders-storming
+  title: "Orders storming"
+  titleRu: "Сторминг заказов"
+  mode: ddd
+  difficulty: 1
+  version: 1
+blocks:
+  - { id: ctx-orders, type: bounded-context, x: 60, y: 120, params: { name: "Orders" } }
+  - { id: ev-created, type: domain-event, x: 260, y: 100, params: { name: "OrderCreated" } }
+  - { id: ev-paid, type: domain-event, x: 260, y: 200, params: { name: "OrderPaid" } }
+  - { id: agg-order, type: aggregate, x: 470, y: 150, params: {} }
+  - { id: sink-1, type: sink, x: 660, y: 150, params: {} }
+edges:
+  - { id: e1, from: { block: ev-created, port: out }, to: { block: agg-order, port: in } }
+  - { id: e2, from: { block: ev-paid, port: out }, to: { block: agg-order, port: in } }
+  - { id: e3, from: { block: agg-order, port: out }, to: { block: sink-1, port: in } }
+parameters: []
+objective:
+  - kind: check
+    rule: context-isolation
+    params: { minContexts: 1 }
+faults: []
+```
 
 ---
 

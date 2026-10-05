@@ -1,8 +1,10 @@
 // Workspace — palette (left) + Pixi canvas (center) + right panel with run
 // controls, run inspector (mode metrics), inspector, objectives, metrics, hint
 // box and sandbox extras. The toolbar hosts the language-profile switcher
-// (data-model § 9, mc-20) and the mode selector, which re-filters the palette
-// and is saved in the scenario (§ 2 metadata.mode).
+// (data-model § 9, mc-20), the mode selector, which re-filters the palette and
+// is saved in the scenario (§ 2 metadata.mode), and the event-storming
+// workbench (sandbox, ddd/clean: empty-canvas click = domain-event sticker,
+// group select = declaration-order bounded-context membership).
 import { useEffect } from 'react';
 import { CORE_MODES } from '@praxis/schema';
 import { useStore } from '../store';
@@ -26,6 +28,10 @@ export function Workspace() {
   const setProfile = useStore((s) => s.setProfile);
   const openLibrary = useStore((s) => s.openLibrary);
   const setMode = useStore((s) => s.setMode);
+  const storm = useStore((s) => s.storm);
+  const stormGroup = useStore((s) => s.stormGroup);
+  const toggleStorm = useStore((s) => s.toggleStorm);
+  const setStormGroup = useStore((s) => s.setStormGroup);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -83,6 +89,35 @@ export function Workspace() {
               </option>
             ))}
           </select>
+          {!isLevel && (scenario.metadata.mode === 'ddd' || scenario.metadata.mode === 'clean') && (
+            <>
+              <button
+                data-testid="storm-toggle"
+                className={storm ? 'storm-on' : ''}
+                onClick={toggleStorm}
+                title="Event storming: click an empty canvas spot to drop a domain-event sticker"
+              >
+                Storm
+              </button>
+              {storm && (
+                <select
+                  data-testid="storm-group"
+                  value={stormGroup ?? ''}
+                  onChange={(e) => setStormGroup(e.target.value === '' ? null : e.target.value)}
+                  aria-label="Storm group"
+                >
+                  <option value="">no group</option>
+                  {scenario.blocks
+                    .filter((b) => b.type === 'bounded-context')
+                    .map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {String(b.params['name'] ?? b.id)}
+                      </option>
+                    ))}
+                </select>
+              )}
+            </>
+          )}
         </div>
         <RunControls />
         <FaultsPanel />

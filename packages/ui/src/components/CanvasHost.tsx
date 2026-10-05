@@ -209,6 +209,11 @@ export function CanvasHost() {
           drag = { id: blockId, dx: pt.x - b.x, dy: pt.y - b.y };
           return;
         }
+        if (st.storm && !st.pendingWire) {
+          // storming: an empty-canvas click drops a domain-event sticker
+          st.stormPlace(pt.x, pt.y);
+          return;
+        }
         st.select(null);
         st.cancelWire();
       });
@@ -289,6 +294,8 @@ export function CanvasHost() {
         renderedBlocks: () => blockLayer.children.length,
         scenarioBlocks: () => useStore.getState().scenario?.blocks.length ?? 0,
         scenarioEdges: () => useStore.getState().scenario?.edges.length ?? 0,
+        blocksOrder: () => useStore.getState().scenario?.blocks.map((b) => b.id) ?? [],
+        edgeList: () => useStore.getState().scenario?.edges.map((e) => ({ from: e.from.block, to: e.to.block })) ?? [],
         pendingWire: () => useStore.getState().pendingWire,
         selection: () => useStore.getState().selection,
         faultActive: () => {

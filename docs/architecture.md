@@ -50,7 +50,7 @@ Nine modules; the first eight are from the original concept, the ninth is added 
 4. **Parameter inspector** — fields rendered from the scenario's `parameters` list; live `$param` bindings into block params ([data-model.md](data-model.md) § 2, § 5).
 5. **Metrics & visualization** — throughput/latency panels, animated tasks moving along the graph, Gantt, wait-for graph, bottleneck highlighting; all views are projections of the event log.
 6. **Level library** — three core track libraries (Runtime R1–R7, System Design S1–S5, Architecture A1–A5) of [levels.md](levels.md) plus levels of authored tracks; start state, objective display, completion flow.
-7. **Sandbox** — free building, shared across all tracks: player-defined parameters and objectives ([data-model.md](data-model.md) § SandboxScenario).
+7. **Sandbox** — free building, shared across all tracks: player-defined parameters and objectives ([data-model.md](data-model.md) § SandboxScenario). The workbench layer includes **event storming**: rapid `domain-event` sticker placement (an empty-canvas click) and grouping — into an `aggregate` by wiring `domain-event.out → aggregate.in`, into a `bounded-context` by declaration order ([data-model.md](data-model.md) § 2).
 8. **Glossary** — the interactive translator of [glossary.md](glossary.md); block tooltips reuse its matrix.
 9. **Extension packs** — `ExtensionPack` management (import, validation, namespace), plugin API surface, the three registries (§ 5), and Palette/Track manifests.
 
