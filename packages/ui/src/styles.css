@@ -429,6 +429,27 @@ select {
   width: 150px;
 }
 
+/* share & import (architecture § 6) */
+.editor input[data-testid='share-link'],
+.editor textarea[data-testid='import-text'] {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+}
+
+.import-errors {
+  list-style: none;
+  padding: 4px 6px;
+  margin: 4px 0;
+  border-radius: 6px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .run-log ul {
   list-style: none;
   padding: 0;

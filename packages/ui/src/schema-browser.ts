@@ -10,5 +10,6 @@ export * from '../../schema/src/manifests.js';
 export * from '../../schema/src/validate.js';
 export * from '../../schema/src/load.js';
 export * from '../../schema/src/dump.js';
+export * from '../../schema/src/share.js';
 export * from '../../schema/src/content.js';
 export * from '../../schema/src/positions.js';
