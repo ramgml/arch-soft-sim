@@ -111,7 +111,8 @@ describe('content/ zod validation (DoD)', () => {
   });
 
   it('the whole R-track is present: 7 levels, the runtime manifest, 4 core profiles', () => {
-    expect(levels.size).toBe(7);
+    expect(manifest.levels).toHaveLength(7);
+    for (const id of manifest.levels) expect(levels.has(id), `level ${id}`).toBe(true);
     expect(loaded.content?.tracks.get('runtime')).toBeDefined();
     expect(loaded.content?.profiles.size).toBe(4);
   });

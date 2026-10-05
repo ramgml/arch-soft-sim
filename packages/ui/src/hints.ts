@@ -15,4 +15,14 @@ export const LEVEL_HINTS: Record<string, string> = {
     'The two streams take the mutexes in opposite orders (AB-BA deadlock). Rewire stream B to cross them in the SAME order as A (pool-b → mutex-a → mutex-b → snk-b); the run must complete (not deadlock) with p99 ≤ 5 ms.',
   'timeouts-retries-dlq':
     'The backend fails ~10% of calls. Keep the retry loop wired (svc fail → timeout-retry in) so drop_rate == 0, and make sure exhausted tasks dead-letter: dlq_count ≥ 95.',
+  'load-balancing':
+    'Four heterogeneous backends (10/50/100/200 ms) share 500 rps behind one balancer. As authored every request completes with latency_p95 ≤ 300000 — switch `strategy` between runs and read the log: round-robin splits evenly regardless of backend speed (the slowest dictates the tail), least-connections/ewma track in-flight load.',
+  caching:
+    'Writes served from the cache never reach the origin, so staleness grows past the ttl budget. Route the write stream to the Origin database (delete the `src-w → cache` edge, wire `src-w → Origin`) so every write commits at the origin: cache_hit_ratio stays ≥ 0.8, p95 ≤ 100000, staleness ≤ ttl. (A shorter `ttl` also bounds staleness — at the cost of the hit ratio.)',
+  'sharding-replication':
+    'The failover drops replica 1 of shard 0 while the writes keep flowing. Under `zipf` each write draws its shard from the run — writes keep landing on the lost replica and every one is a lost write (invariant_violations > 0). Pin the shard key with `key-distribution: uniform` so the record writes stay off the failed shard: invariant_violations == 0 at throughput ≥ 3000.',
+  'cascading-failure':
+    'The dependency is down for 30 s; during the outage error_rate ≤ 0.05 and utilization ≤ 0.95 must hold. Size the bulkhead (`workers` ≥ 2) so the pool is not saturated, and shrink the breaker `window` so its trailing error rate actually sees the outage — a 60 s window dilutes it with pre-outage successes, the breaker stays closed, and every call burns a pool unit on the dead dependency.',
+  'consistency-cap':
+    'Pick the contract with `strat`. sync (linearizable): staleness == 0 — writes reject on the isolated minority during the partition and availability visibly drops. async (eventual): availability ≥ 0.99 with staleness ≤ 5000000 — the request stream survives the split at the price of a consistency window.',
 };

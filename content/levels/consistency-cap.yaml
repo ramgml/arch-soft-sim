@@ -1,0 +1,20 @@
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: consistency-cap, track: system-design, title: 'Consistency and CAP', titleRu: 'Согласованность и CAP', mode: system, difficulty: 5, version: 1 }
+blocks:
+  - { id: src, type: source, label: 'Reads + writes', x: 80, y: 200, params: { rate: 1000, pattern: constant, burstSize: 1, taskCount: 30000, writeShare: 0.5 } }
+  - { id: db, type: database, label: 'Replicated store', x: 420, y: 200, params: { shards: 1, replicas: 3, replication: '$strat', serviceTime: 10000, keyDistribution: uniform } }
+  - { id: snk, type: sink, label: 'Done', x: 740, y: 200, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: db, port: in }, delay: 0 }
+  - { id: e2, from: { block: db, port: out }, to: { block: snk, port: in }, delay: 0 }
+parameters:
+  - { id: strat, label: 'Replication contract', type: enum, enum: [sync, async], default: sync }
+objective:
+  - { kind: metric, when: { param: strat, value: sync }, metric: { metric: staleness, comparator: '==', threshold: 0 } }
+  - { kind: metric, when: { param: strat, value: async }, metric: { metric: availability, comparator: '>=', threshold: 0.99 } }
+  - { kind: metric, when: { param: strat, value: async }, metric: { metric: staleness, comparator: '<=', threshold: 5000000 } }
+faults:
+  - { at: 15000000, action: partition-start, target: db }
+  - { at: 35000000, action: partition-end, target: db }
+seed: 12345

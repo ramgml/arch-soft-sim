@@ -1,0 +1,25 @@
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: caching, track: system-design, title: 'Caching', titleRu: 'Кеширование', mode: system, difficulty: 2, version: 1 }
+blocks:
+  - { id: src-r, type: source, label: 'Reads (80%)', x: 80, y: 120, params: { rate: 40, pattern: constant, burstSize: 1, taskCount: 1200, key: 'order-42', writeShare: 0 } }
+  - { id: src-w, type: source, label: 'Writes (20%)', x: 80, y: 320, params: { rate: 10, pattern: constant, burstSize: 1, taskCount: 300, key: 'order-42', writeShare: 1 } }
+  - { id: cach, type: cache, label: 'Cache', x: 360, y: 120, params: { capacity: 1024, ttl: '$ttl', hitLatency: 1000, missLatency: 5000, invalidation: '$invalidation' } }
+  - { id: db, type: database, label: 'Origin', x: 640, y: 120, params: { shards: 1, replicas: 1, replication: async, serviceTime: 5000, keyDistribution: uniform } }
+  - { id: q, type: queue, label: 'Origin replies', x: 640, y: 320, params: { capacity: 256, overflow: block } }
+  - { id: snk, type: sink, label: 'Done', x: 880, y: 120, params: {} }
+edges:
+  - { id: e1, from: { block: src-r, port: out }, to: { block: cach, port: in }, delay: 0 }
+  - { id: e2, from: { block: src-w, port: out }, to: { block: cach, port: in }, delay: 0 }
+  - { id: e3, from: { block: cach, port: out }, to: { block: snk, port: in }, delay: 0 }
+  - { id: e4, from: { block: cach, port: miss }, to: { block: db, port: in }, delay: 0 }
+  - { id: e5, from: { block: db, port: out }, to: { block: q, port: in }, delay: 0 }
+  - { id: e6, from: { block: q, port: out }, to: { block: cach, port: in }, delay: 0 }
+parameters:
+  - { id: ttl, label: 'TTL, µs', type: int, min: 100000, max: 30000000, default: 5000000, step: 100000 }
+  - { id: invalidation, label: 'Invalidation', type: enum, enum: [ttl, explicit], default: ttl }
+objective:
+  - { kind: metric, metric: { metric: cache_hit_ratio, comparator: '>=', threshold: 0.8 } }
+  - { kind: metric, metric: { metric: latency_p95, comparator: '<=', threshold: 100000 } }
+  - { kind: metric, metric: { metric: staleness, comparator: '<=', threshold: 5000000 } }
+seed: 12345

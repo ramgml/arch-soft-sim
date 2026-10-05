@@ -1,0 +1,20 @@
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: sharding-replication, track: system-design, title: 'Sharding and replication', titleRu: 'Шардирование и репликация', mode: system, difficulty: 3, version: 1 }
+blocks:
+  - { id: src-r, type: source, label: 'Reads', x: 80, y: 120, params: { rate: 3100, pattern: constant, burstSize: 1, taskCount: 62000, key: 'orders-2024', writeShare: 0 } }
+  - { id: src-w, type: source, label: 'Writes', x: 80, y: 320, params: { rate: 40, pattern: constant, burstSize: 1, taskCount: 800, key: 'orders-2024', writeShare: 1 } }
+  - { id: db, type: database, label: 'Sharded store', x: 420, y: 120, params: { shards: 4, replicas: 2, replication: async, serviceTime: 20000, keyDistribution: '$key-distribution' } }
+  - { id: snk, type: sink, label: 'Done', x: 740, y: 120, params: {} }
+edges:
+  - { id: e1, from: { block: src-r, port: out }, to: { block: db, port: in }, delay: 0 }
+  - { id: e2, from: { block: src-w, port: out }, to: { block: db, port: in }, delay: 0 }
+  - { id: e3, from: { block: db, port: out }, to: { block: snk, port: in }, delay: 0 }
+parameters:
+  - { id: key-distribution, label: 'Shard key distribution', type: enum, enum: [zipf, uniform], default: zipf }
+objective:
+  - { kind: metric, metric: { metric: throughput, comparator: '>=', threshold: 3000 } }
+  - { kind: metric, metric: { metric: invariant_violations, comparator: '==', threshold: 0 } }
+faults:
+  - { at: 12000000, action: replica-down, target: db, params: { shard: 0, replica: 1 } }
+seed: 12345
