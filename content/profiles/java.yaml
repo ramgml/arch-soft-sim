@@ -19,7 +19,7 @@ terms:
   circuit-breaker: { term: "Resilience4j CircuitBreaker", hint: "de-facto" }
   aggregate: { term: "JPA entity / DDD aggregate root", hint: "boundary by convention" }
   bounded-context: { term: "Maven/Gradle module", hint: "build boundary" }
-  domain-event: { term: "record + ApplicationEventPublisher", hint: "Spring, de-facto" }
+  domain-event: { term: "record + ApplicationEventPublisher (Spring, de-facto)", hint: "" }
   port: { term: "interface", hint: "consumer-defined" }
   adapter: { term: "class implementing the interface", hint: "" }
   dependency-rule: { term: "ArchUnit rules", hint: "de-facto" }

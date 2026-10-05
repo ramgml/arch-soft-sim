@@ -3,6 +3,7 @@
 // прогона события помечены"): fault actions, breaker transitions, invariant
 // violations, and task failures with a fault-semantics reason (engine § 6.2).
 import { useStore } from '../store';
+import { blockTerm } from '../profiles';
 import type { LogEvent } from '@praxis/engine';
 
 /** Actions without a counterpart that closes the window stay sticky. */
@@ -43,7 +44,16 @@ function formatTime(us: number): string {
 export function RunLog() {
   const events = useStore((s) => s.events);
   const runStatus = useStore((s) => s.runStatus);
+  const scenario = useStore((s) => s.scenario);
+  const profileId = useStore((s) => s.profileId);
   if (events.length === 0) return null;
+
+  // block mentions get the profile term (mc-20): "@goroutine (worker-pool-1)"
+  const typeOf = new Map(scenario?.blocks.map((b) => [b.id, b.type]) ?? []);
+  const mention = (blockId: string): string => {
+    const t = blockTerm(profileId, typeOf.get(blockId) ?? '');
+    return t ? `${t.term} (${blockId})` : blockId;
+  };
 
   const faultCount = events.reduce((n, e) => n + (isFaultEvent(e) ? 1 : 0), 0);
   const rows = events.slice(-MAX_ROWS);
@@ -57,7 +67,7 @@ export function RunLog() {
         {rows.map((e) => (
           <li key={e.seq} data-fault={isFaultEvent(e) ? 'true' : undefined}>
             <span className="log-t">{formatTime(e.time)}</span> {e.type}
-            {e.blockId ? ` @${e.blockId}` : ''}
+            {e.blockId ? ` @${mention(e.blockId)}` : ''}
             {e.taskId ? ` #${e.taskId}` : ''}
             {e.data ? ` ${JSON.stringify(e.data)}` : ''}
           </li>

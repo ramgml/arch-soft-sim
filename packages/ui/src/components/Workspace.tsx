@@ -1,8 +1,11 @@
 // Workspace — palette (left) + Pixi canvas (center) + right panel with run
 // controls, inspector, objectives, metrics, hint box and sandbox extras.
+// The toolbar hosts the language-profile switcher (data-model § 9, mc-20):
+// switching re-renders terms reactively — no page reload, no run restart.
 import { useEffect } from 'react';
 import { useStore } from '../store';
 import { LEVEL_HINTS } from '../hints';
+import { PROFILE_IDS } from '../profiles';
 import { Palette } from './Palette';
 import { CanvasHost } from './CanvasHost';
 import { RunControls } from './RunControls';
@@ -16,6 +19,8 @@ import { SandboxPanel } from './SandboxPanel';
 export function Workspace() {
   const route = useStore((s) => s.route);
   const scenario = useStore((s) => s.scenario);
+  const profileId = useStore((s) => s.profileId);
+  const setProfile = useStore((s) => s.setProfile);
   const openLibrary = useStore((s) => s.openLibrary);
 
   useEffect(() => {
@@ -46,6 +51,22 @@ export function Workspace() {
             ← Library
           </button>
           <h1>{scenario.metadata.title}</h1>
+          <label className="profile-switch">
+            <span className="muted">Terms</span>
+            <select
+              data-testid="profile-switch"
+              value={profileId ?? ''}
+              onChange={(e) => setProfile(e.target.value === '' ? null : e.target.value)}
+              aria-label="Language profile"
+            >
+              <option value="">ids</option>
+              {PROFILE_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <RunControls />
         <FaultsPanel />
