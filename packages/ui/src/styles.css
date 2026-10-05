@@ -97,19 +97,19 @@ select {
 
 /* ---- workspace ---- */
 
+/* Flex row of three non-overlapping columns: palette (180) + canvas (1280) +
+   right panel (340). The palette must never cover the canvas — scene points
+   with x < 180 (grid slot 0) stay clickable. */
 .workspace {
-  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: 1800px;
   height: 100vh;
   overflow: hidden;
 }
 
 .palette {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 180px;
-  z-index: 10;
+  flex: 0 0 180px;
   overflow-y: auto;
   border-right: 1px solid #e2e8f0;
   padding: 10px;
@@ -188,9 +188,11 @@ select {
   max-width: 100%;
 }
 
+/* Scene is 1280×800 CSS px at the host's top-left: scene coords == CSS px
+   inside the canvas. `position: relative` anchors the hover tooltip. */
 .canvas-host {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 0 0 auto;
   overflow: hidden;
   background: #f1f5f9;
 }
@@ -222,12 +224,7 @@ select {
 }
 
 .right-panel {
-  position: absolute;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  width: 340px;
-  z-index: 10;
+  flex: 1 0 340px;
   border-left: 1px solid #e2e8f0;
   padding: 12px;
   overflow-y: auto;
