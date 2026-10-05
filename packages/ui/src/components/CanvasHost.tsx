@@ -26,6 +26,7 @@ const COLORS = {
   edgeSelected: 0xdc2626,
   dot: 0x2563eb,
   wire: 0x2563eb,
+  faultStroke: 0xdc2626,
   label: 0x0f172a,
   portStroke: 0x0f172a,
 };
@@ -37,6 +38,29 @@ const PORT_FILL: Record<PortId, number> = {
   miss: 0xd97706,
   dlq: 0x7c3aed,
 };
+
+/** Counterpart actions closing an outage window (down↔up, start↔end). */
+const FAULT_COUNTERPART: Partial<Record<string, string>> = {
+  'service-down': 'service-up',
+  'partition-start': 'partition-end',
+  'replica-down': 'replica-up',
+};
+
+/** Targets with a fault in effect at virtual time `vt`: a fault is active from
+ *  its `at` until the counterpart action on the same target (if any), then
+ *  sticky to the end of playback. Scenario-driven — independent of the log. */
+export function activeFaultTargets(faults: readonly { at: number; action: string; target: string }[], vt: number): string[] {
+  const active: string[] = [];
+  for (const f of faults) {
+    if (vt < f.at) continue;
+    const counterpart = FAULT_COUNTERPART[f.action];
+    const end = counterpart
+      ? faults.find((o) => o.target === f.target && o.action === counterpart && o.at > f.at)?.at
+      : undefined;
+    if (end === undefined || vt < end) active.push(f.target);
+  }
+  return active;
+}
 
 function edgeArrow(g: Graphics, x2: number, y2: number, angle: number, color: number): void {
   const len = 10;
@@ -80,7 +104,8 @@ export function CanvasHost() {
 
       const rubber = new Graphics();
       const dots = new Graphics();
-      overlayLayer.addChild(rubber, dots);
+      const faultG = new Graphics();
+      overlayLayer.addChild(rubber, dots, faultG);
 
       let drag: { id: string; dx: number; dy: number } | null = null;
       const cursor = { x: 0, y: 0 };
@@ -198,15 +223,23 @@ export function CanvasHost() {
       app.stage.on('pointerup', endDrag);
       app.stage.on('pointerupoutside', endDrag);
 
-      // ---- per-frame: playback dots + pending-wire rubber band
+      // ---- per-frame: playback dots + fault highlights + pending-wire rubber band
       app.ticker.add(() => {
         playback.tick(app.ticker.deltaMS);
         dots.clear();
         for (const d of playback.dots()) {
           dots.circle(d.x, d.y, 4).fill(COLORS.dot);
         }
-        rubber.clear();
+        faultG.clear();
         const { pendingWire, scenario } = useStore.getState();
+        if (scenario) {
+          for (const id of activeFaultTargets(scenario.faults, playback.virtualTime)) {
+            const b = scenario.blocks.find((bl) => bl.id === id);
+            if (!b) continue;
+            faultG.rect(b.x - 3, b.y - 3, BLOCK_W + 6, BLOCK_H + 6).stroke({ width: 2.5, color: COLORS.faultStroke, alpha: 0.9 });
+          }
+        }
+        rubber.clear();
         if (pendingWire && scenario) {
           const from = scenario.blocks.find((b) => b.id === pendingWire.blockId);
           if (from) {
@@ -238,6 +271,10 @@ export function CanvasHost() {
         scenarioBlocks: () => useStore.getState().scenario?.blocks.length ?? 0,
         scenarioEdges: () => useStore.getState().scenario?.edges.length ?? 0,
         pendingWire: () => useStore.getState().pendingWire,
+        faultActive: () => {
+          const s = useStore.getState();
+          return s.scenario ? activeFaultTargets(s.scenario.faults, playback.virtualTime) : [];
+        },
         blockPos: (id: string) => {
           const b = useStore.getState().scenario?.blocks.find((bl) => bl.id === id);
           return b ? { x: b.x, y: b.y } : null;

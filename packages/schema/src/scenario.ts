@@ -103,9 +103,21 @@ export const objectiveItem = z.discriminatedUnion('kind', [metricObjective, chec
 
 // ---- § 2 faults -------------------------------------------------------------
 
+/** Core fault actions (data-model § 2; engine semantics § 6.2). */
+export const FAULT_ACTIONS = [
+  'partition-start',
+  'partition-end',
+  'replica-down',
+  'replica-up',
+  'service-down',
+  'service-up',
+] as const;
+
+export type FaultAction = (typeof FAULT_ACTIONS)[number];
+
 const fault = z.strictObject({
   at: z.number().int().min(0),
-  action: z.enum(['partition-start', 'partition-end', 'replica-down', 'replica-up', 'service-down', 'service-up']),
+  action: z.enum(FAULT_ACTIONS),
   target: kebab,
   params: z.record(z.string().min(1), blockParamValue).optional(),
 });

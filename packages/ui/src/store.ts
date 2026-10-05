@@ -2,7 +2,7 @@
 // run assembly + engine message routing, sandbox persistence.
 import { create } from 'zustand';
 import { blockDecl, dumpScenario, sandboxScenarioSchema } from '@praxis/schema';
-import type { Scenario, SandboxScenario } from '@praxis/schema';
+import type { Scenario, ScenarioFault, SandboxScenario } from '@praxis/schema';
 import type { ObjectiveResult, RunConfig, RunStatus } from '@praxis/engine';
 import type { LogEvent } from '@praxis/engine';
 import { CONTENT } from './content';
@@ -65,6 +65,8 @@ interface EditorState {
   removeObjective(index: number): void;
   addParameter(input: NewParamInput): void;
   removeParameter(index: number): void;
+  addFault(fault: ScenarioFault): void;
+  removeFault(index: number): void;
 }
 
 function defaultsOf(scenario: Scenario): Record<string, ParamValue> {
@@ -227,6 +229,8 @@ export const useStore = create<EditorState>()((set, get) => ({
         } else {
           s.blocks = s.blocks.filter((b) => b.id !== selection.id);
           s.edges = s.edges.filter((e) => e.from.block !== selection.id && e.to.block !== selection.id);
+          // a fault with a dangling target would fail the fault-target rule (§ 6)
+          s.faults = s.faults.filter((f) => f.target !== selection.id);
         }
       }),
     );
@@ -336,6 +340,18 @@ export const useStore = create<EditorState>()((set, get) => ({
   removeParameter: (index) => {
     set(withScenario(get(), (s) => {
       s.parameters.splice(index, 1);
+    }));
+  },
+
+  addFault: (fault) => {
+    set(withScenario(get(), (s) => {
+      s.faults.push(fault);
+    }));
+  },
+
+  removeFault: (index) => {
+    set(withScenario(get(), (s) => {
+      s.faults.splice(index, 1);
     }));
   },
 }));
