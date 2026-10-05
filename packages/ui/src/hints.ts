@@ -29,4 +29,14 @@ export const LEVEL_HINTS: Record<string, string> = {
     'The dependency is down for 30 s; during the outage error_rate ≤ 0.05 and utilization ≤ 0.95 must hold. Size the bulkhead (`workers` ≥ 2) so the pool is not saturated, and shrink the breaker `window` so its trailing error rate actually sees the outage — a 60 s window dilutes it with pre-outage successes, the breaker stays closed, and every call burns a pool unit on the dead dependency.',
   'consistency-cap':
     'Pick the contract with `strat`. sync (linearizable): staleness == 0 — writes reject on the isolated minority during the partition and availability visibly drops. async (eventual): availability ≥ 0.99 with staleness ≤ 5000000 — the request stream survives the split at the price of a consistency window.',
+  'bounded-contexts':
+    'All 20 flow stickers sit in one shared kernel — `context-isolation` fails `minContexts` = 3. Group them into ≥ 3 bounded contexts and connect the contexts only through `domain-event` / `port` blocks (a use case may cross at most 2 context boundaries).',
+  'aggregates-invariants':
+    'The legacy edits bypass the Order aggregate and lose updates on the total (invariant_violations > 0). Route EVERY edit through the aggregate boundary so its invariant is protected: invariant_violations == 0.',
+  'ports-adapters':
+    'The level-start wiring calls outward — `dependency-rule` lists the edges (domain → port, port → adapter). Swap PostgresAdapter for an InMemoryAdapter behind the same OrdersRepo port without touching the domain blocks: 0 violations and invariant_violations == 0.',
+  'dependency-rule':
+    'Three edges point against the allowed direction (a domain → port call, a port → adapter call, a layer depending upward). Re-route everything inward/downward — `dependency-rule` must report 0 violating edges.',
+  'anti-corruption-layer':
+    'The ACL feeds the Payments aggregate directly — `context-isolation` lists the edge. Meet the other context through the published language: route the call via the PaymentRequested `domain-event` so invariant_violations == 0 at 200 rps.',
 };

@@ -93,6 +93,6 @@ The main difference: a single environment where the same abstractions work acros
 
 ## Status
 
-**Phase 1 — Core: in progress.** The deterministic engine core, schema/content loader, and the web app (canvas, inspector, run playback) exist; the full Concurrency & Async track (R1–R7) is playable end-to-end in the browser with golden-replay guarantees, and the sandbox is open. System Design, Architecture tracks and language profiles are next.
+**Phase 3 — Architecture: done.** Modes `ddd` and `clean`, event storming, the dependency-rule validator and the Architecture track (A1–A5) are in. With them the roadmap's phases 1–3 are complete: the deterministic engine core, the schema/content loader and the web app (canvas, inspector, run playback) exist, and all three core tracks — Concurrency & Async (R1–R7), System Design (S1–S5) and Architecture (A1–A5) — are playable end-to-end in the browser with golden-replay guarantees: every level opens, the simulation runs, and the win criterion is reachable by the player (check rules `dependency-rule` / `context-isolation`, metric `invariant_violations`). Language profiles (Go/Java/Python/Rust), the interactive glossary, fault injection and the open sandbox round it out. Next — Phase 4 (community): sandbox sharing, user levels, ratings.
 
 License: TBD.

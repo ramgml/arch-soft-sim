@@ -3,6 +3,9 @@ kind: Level
 metadata: { id: bounded-contexts, track: architecture, title: 'Bounded contexts', titleRu: 'Границы контекстов', mode: ddd, difficulty: 3, version: 1 }
 # A1: 20 domain events of an e-commerce checkout flow pre-placed in one shared
 # kernel (levels.md § A1 — the naive layout puts everything in one context).
+# Layout: a 5×4 sticker grid (x 280..880, rows y 120/320/520/720) — every block
+# stays inside the 1280×800 canvas so the player can reach, clear and regroup
+# all 20 events (membership is declaration order, data-model § 2).
 # Win: check context-isolation with maxCrossCallsPerUseCase = 2, minContexts = 3.
 # Trap: shared-kernel sprawl — one context (minContexts fails) or chatty
 # contexts (a use-case path crossing more than 2 context boundaries).
@@ -14,22 +17,22 @@ blocks:
   - { id: order-cancelled, type: domain-event, label: OrderCancelled, x: 580, y: 120, params: { name: OrderCancelled } }
   - { id: order-reopened, type: domain-event, label: OrderReopened, x: 730, y: 120, params: { name: OrderReopened } }
   - { id: payment-requested, type: domain-event, label: PaymentRequested, x: 880, y: 120, params: { name: PaymentRequested } }
-  - { id: payment-authorized, type: domain-event, label: PaymentAuthorized, x: 1030, y: 120, params: { name: PaymentAuthorized } }
-  - { id: payment-captured, type: domain-event, label: PaymentCaptured, x: 1180, y: 120, params: { name: PaymentCaptured } }
-  - { id: refund-issued, type: domain-event, label: RefundIssued, x: 1330, y: 120, params: { name: RefundIssued } }
-  - { id: shipment-requested, type: domain-event, label: ShipmentRequested, x: 1480, y: 120, params: { name: ShipmentRequested } }
-  - { id: shipment-dispatched, type: domain-event, label: ShipmentDispatched, x: 280, y: 360, params: { name: ShipmentDispatched } }
-  - { id: shipment-delivered, type: domain-event, label: ShipmentDelivered, x: 430, y: 360, params: { name: ShipmentDelivered } }
-  - { id: shipment-returned, type: domain-event, label: ShipmentReturned, x: 580, y: 360, params: { name: ShipmentReturned } }
-  - { id: stock-reserved, type: domain-event, label: StockReserved, x: 730, y: 360, params: { name: StockReserved } }
-  - { id: stock-released, type: domain-event, label: StockReleased, x: 880, y: 360, params: { name: StockReleased } }
-  - { id: stock-adjusted, type: domain-event, label: StockAdjusted, x: 1030, y: 360, params: { name: StockAdjusted } }
-  - { id: stock-depleted, type: domain-event, label: StockDepleted, x: 1180, y: 360, params: { name: StockDepleted } }
-  - { id: customer-notified, type: domain-event, label: CustomerNotified, x: 1330, y: 360, params: { name: CustomerNotified } }
-  - { id: invoice-generated, type: domain-event, label: InvoiceGenerated, x: 1480, y: 360, params: { name: InvoiceGenerated } }
-  - { id: receipt-sent, type: domain-event, label: ReceiptSent, x: 280, y: 500, params: { name: ReceiptSent } }
-  - { id: reminder-scheduled, type: domain-event, label: ReminderScheduled, x: 430, y: 500, params: { name: ReminderScheduled } }
-  - { id: snk, type: sink, label: Done, x: 630, y: 500, params: {} }
+  - { id: payment-authorized, type: domain-event, label: PaymentAuthorized, x: 280, y: 320, params: { name: PaymentAuthorized } }
+  - { id: payment-captured, type: domain-event, label: PaymentCaptured, x: 430, y: 320, params: { name: PaymentCaptured } }
+  - { id: refund-issued, type: domain-event, label: RefundIssued, x: 580, y: 320, params: { name: RefundIssued } }
+  - { id: shipment-requested, type: domain-event, label: ShipmentRequested, x: 730, y: 320, params: { name: ShipmentRequested } }
+  - { id: shipment-dispatched, type: domain-event, label: ShipmentDispatched, x: 880, y: 320, params: { name: ShipmentDispatched } }
+  - { id: shipment-delivered, type: domain-event, label: ShipmentDelivered, x: 280, y: 520, params: { name: ShipmentDelivered } }
+  - { id: shipment-returned, type: domain-event, label: ShipmentReturned, x: 430, y: 520, params: { name: ShipmentReturned } }
+  - { id: stock-reserved, type: domain-event, label: StockReserved, x: 580, y: 520, params: { name: StockReserved } }
+  - { id: stock-released, type: domain-event, label: StockReleased, x: 730, y: 520, params: { name: StockReleased } }
+  - { id: stock-adjusted, type: domain-event, label: StockAdjusted, x: 880, y: 520, params: { name: StockAdjusted } }
+  - { id: stock-depleted, type: domain-event, label: StockDepleted, x: 280, y: 720, params: { name: StockDepleted } }
+  - { id: customer-notified, type: domain-event, label: CustomerNotified, x: 430, y: 720, params: { name: CustomerNotified } }
+  - { id: invoice-generated, type: domain-event, label: InvoiceGenerated, x: 580, y: 720, params: { name: InvoiceGenerated } }
+  - { id: receipt-sent, type: domain-event, label: ReceiptSent, x: 730, y: 720, params: { name: ReceiptSent } }
+  - { id: reminder-scheduled, type: domain-event, label: ReminderScheduled, x: 880, y: 720, params: { name: ReminderScheduled } }
+  - { id: snk, type: sink, label: Done, x: 1030, y: 720, params: {} }
 edges:
   - { id: e1, from: { block: src, port: out }, to: { block: order-placed, port: in }, delay: 0 }
   - { id: e2, from: { block: order-placed, port: out }, to: { block: order-confirmed, port: in }, delay: 0 }
