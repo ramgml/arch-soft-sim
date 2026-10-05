@@ -1,0 +1,145 @@
+// mc-14 DoD: one Playwright scenario per R-track level — select track/level →
+// edit the build per the level hint → run → win criterion reached via the goal
+// estimator (run:end.objectives), never a screenshot check.
+//
+// Canvas geometry contract (packages/ui): block rect is 120×48 with top-left
+// at the scenario (x, y); port centers: in (x, y+24), out (x+120, y+24).
+// All clicks below are computed from the authored content coordinates.
+import { expect, test, type Page } from '@playwright/test';
+
+const canvas = '[data-testid="canvas"]';
+
+async function openLevel(page: Page, levelId: string): Promise<void> {
+  await page.goto('/');
+  await page.click(`[data-testid="level-${levelId}"]`);
+  await expect(page.locator(canvas)).toBeVisible();
+}
+
+async function run(page: Page): Promise<void> {
+  await page.click('[data-testid="run-btn"]');
+}
+
+async function expectWin(page: Page): Promise<void> {
+  await expect(page.locator('[data-testid="level-complete"]')).toBeVisible();
+  await expect(page.locator('[data-testid="run-status"]')).toHaveText('completed');
+  const objectives = page.locator('[data-testid^="objective-"]');
+  const count = await objectives.count();
+  expect(count).toBeGreaterThan(0);
+  for (let i = 0; i < count; i++) {
+    await expect(objectives.nth(i)).toHaveAttribute('data-satisfied', 'true');
+  }
+}
+
+/** Clicks the point at fraction t along the straight segment between two port centers. */
+function onSegment(from: { x: number; y: number }, to: { x: number; y: number }, t: number): { x: number; y: number } {
+  return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+}
+
+async function clickPoint(page: Page, x: number, y: number): Promise<void> {
+  await page.locator(canvas).click({ position: { x, y } });
+}
+
+/** The palette appends the block at the grid slot (80 + (n%6)*150, 440 + ⌊n/6⌋*90)
+ *  where n = current block count. Returns the new block's port centers. */
+async function addBlock(page: Page, type: string, blockCount: number): Promise<{ inPort: { x: number; y: number }; outPort: { x: number; y: number } }> {
+  await page.click(`[data-testid="palette-${type}"]`);
+  const x = 80 + (blockCount % 6) * 150;
+  const y = 440 + Math.floor(blockCount / 6) * 90;
+  return { inPort: { x, y: y + 24 }, outPort: { x: x + 120, y: y + 24 } };
+}
+
+async function metricValue(page: Page, id: string): Promise<number> {
+  const chip = page.locator(`[data-testid="metric-${id}"] .chip-value`);
+  await expect(chip, `metric ${id} renders a number`).toHaveText(/^-?[\d.]+$/, { timeout: 10_000 });
+  return Number(await chip.textContent());
+}
+
+async function deleteEdge(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  const p = onSegment(from, to, 0.25);
+  await clickPoint(page, p.x, p.y);
+  await page.keyboard.press('Delete');
+}
+
+/** Wires out-port of `from` block to in-port of `to` block by port-center clicks. */
+async function wire(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  await clickPoint(page, from.x, from.y);
+  await clickPoint(page, to.x, to.y);
+}
+
+const out = (x: number, y: number) => ({ x: x + 120, y: y + 24 });
+const inp = (x: number, y: number) => ({ x, y: y + 24 });
+
+test.describe('R-track end-to-end', () => {
+  test('R1 sequential-processing wins as authored', async ({ page }) => {
+    await openLevel(page, 'sequential-processing');
+    await run(page);
+    await expectWin(page);
+  });
+
+  test('R2 worker-pool: raise workers to clear the throughput bar', async ({ page }) => {
+    await openLevel(page, 'worker-pool');
+    await run(page);
+    // default 4 workers = 40 tasks/s: the until bound hits first — the loss is visible
+    await expect(page.locator('[data-testid="run-status"]')).toHaveText('deadline');
+    await page.fill('[data-testid="param-workers"]', '16');
+    await run(page);
+    await expectWin(page);
+  });
+
+  test('R3 races-and-locks: add a mutex to stop lost updates', async ({ page }) => {
+    await openLevel(page, 'races-and-locks');
+    // remove pool→db, then insert the mutex between them (it lands on the
+    // grid slot for the 5th block: (680, 440))
+    await deleteEdge(page, out(320, 200), inp(640, 200));
+    const mx = await addBlock(page, 'mutex', 4);
+    await wire(page, out(320, 200), mx.inPort);
+    await wire(page, mx.outPort, inp(640, 200));
+    await run(page);
+    await expectWin(page);
+  });
+
+  test('R4 queues-backpressure: block overflow instead of drop-tail', async ({ page }) => {
+    await openLevel(page, 'queues-backpressure');
+    await run(page);
+    await expect(page.locator('[data-testid="run-status"]')).toHaveText('completed');
+    await expect(page.locator('[data-testid="objective-0"]')).toHaveAttribute('data-satisfied', 'false');
+    await page.selectOption('[data-testid="param-overflow"]', 'block');
+    await run(page);
+    await expectWin(page);
+  });
+
+  test('R5 event-loop: make the sync call non-blocking', async ({ page }) => {
+    await openLevel(page, 'event-loop');
+    await run(page);
+    // 1% blocking calls × 1e6 µs saturate the loop: lag ≫ 50 000
+    await expect(page.locator('[data-testid="objective-0"]')).toHaveAttribute('data-satisfied', 'false');
+    await page.fill('[data-testid="param-blocking-share"]', '0');
+    await run(page);
+    await expectWin(page);
+  });
+
+  test('R6 deadlock-starvation: AB-BA deadlocks, consistent ordering completes', async ({ page }) => {
+    await openLevel(page, 'deadlock-starvation');
+    await run(page);
+    // the authored crossed ordering deadlocks: the run ends with the wait-for cycle
+    await expect(page.locator('[data-testid="run-status"]')).toHaveText('deadlock');
+    // rewire stream B to the same A→B order (mutex pairing is by declaration order:
+    // the new edges append, so stream B stays on the k=2 pair)
+    await deleteEdge(page, out(320, 360), inp(560, 240)); // eb2 pool-b → mutex-b
+    await deleteEdge(page, out(560, 240), inp(560, 80)); // eb3 mutex-b → mutex-a
+    await deleteEdge(page, out(560, 80), inp(880, 360)); // eb4 mutex-a → snk-b
+    await wire(page, out(320, 360), inp(560, 80)); // pool-b → mutex-a
+    await wire(page, out(560, 80), inp(560, 240)); // mutex-a → mutex-b
+    await wire(page, out(560, 240), inp(880, 360)); // mutex-b → snk-b
+    await run(page);
+    await expectWin(page);
+  });
+
+  test('R7 timeouts-retries-dlq: retries amplify, DLQ catches the exhausted', async ({ page }) => {
+    await openLevel(page, 'timeouts-retries-dlq');
+    await run(page);
+    await expectWin(page);
+    // the lesson is visible in metrics: backend saw ~×3+ traffic in retries
+    expect(await metricValue(page, 'retries')).toBeGreaterThan(1000);
+  });
+});

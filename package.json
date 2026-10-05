@@ -7,5 +7,8 @@
     "build": "pnpm -r run build",
     "test": "pnpm -r run test",
     "validate-docs": "pnpm -F @praxis/schema run validate-docs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0"
   }
 }
