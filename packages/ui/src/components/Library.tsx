@@ -26,16 +26,19 @@ function orderedTrackIds(): string[] {
   });
 }
 
-/** Levels of one track: Track-manifest order first, the rest by id. */
-function levelsOfTrack(trackId: string): Scenario[] {
+/** Levels of one track as (global id, scenario) pairs: Track-manifest order
+ *  first, the rest by id. Pack levels carry their § 8 global `<packId>/<id>`
+ *  (metadata.id inside a pack file is file-local — the loader derives the key). */
+function levelsOfTrack(trackId: string): { id: string; level: Scenario }[] {
   const declared = CONTENT.tracks.get(trackId)?.levels ?? [];
   const rank = (id: string): number => {
     const i = declared.indexOf(id);
     return i < 0 ? declared.length : i;
   };
-  return [...CONTENT.levels.values()]
-    .filter((l): l is Scenario & { kind: 'Level' } => l.kind === 'Level' && l.metadata.track === trackId)
-    .sort((a, b) => rank(a.metadata.id) - rank(b.metadata.id) || a.metadata.id.localeCompare(b.metadata.id));
+  return [...CONTENT.levels.entries()]
+    .filter(([, l]) => l.kind === 'Level' && l.metadata.track === trackId)
+    .map(([id, level]) => ({ id, level }))
+    .sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id));
 }
 
 export function Library() {
@@ -73,7 +76,7 @@ export function Library() {
       </div>
       {orderedTrackIds().map((trackId) => {
         const levels = levelsOfTrack(trackId).filter(
-          (l) => modeFilter === 'all' || l.metadata.mode === modeFilter,
+          ({ level }) => modeFilter === 'all' || level.metadata.mode === modeFilter,
         );
         if (levels.length === 0) return null;
         const manifest = CONTENT.tracks.get(trackId);
@@ -85,9 +88,9 @@ export function Library() {
             <h2>{title}</h2>
             {titleRu && <p className="muted">{titleRu}</p>}
             <ul className="level-list">
-              {levels.map((level) => (
-                <li key={level.metadata.id}>
-                  <button data-testid={`level-${level.metadata.id}`} onClick={() => openLevel(level.metadata.id)}>
+              {levels.map(({ id, level }) => (
+                <li key={id}>
+                  <button data-testid={`level-${id}`} onClick={() => openLevel(id)}>
                     {level.metadata.title}
                   </button>
                 </li>

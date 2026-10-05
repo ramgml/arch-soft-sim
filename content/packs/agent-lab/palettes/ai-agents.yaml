@@ -1,0 +1,18 @@
+# § 12 Palette `agent-lab/ai-agents` — the block universe of the AI-agents
+# track. Contract rule 4: every block id is a core § 3 type or `agent-lab/*`.
+apiVersion: praxis/v1
+kind: Palette
+metadata:
+  id: agent-lab/ai-agents
+  title: "AI Agents"
+  titleRu: "ИИ-агенты"
+  version: 1
+  requiresEngine: ">=1"
+blocks:
+  - source
+  - sink
+  - queue
+  - timeout-retry
+  - agent-lab/langchain-agent
+  - agent-lab/langgraph-flow
+  - agent-lab/crewai-crew

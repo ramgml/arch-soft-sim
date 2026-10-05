@@ -39,4 +39,13 @@ export const LEVEL_HINTS: Record<string, string> = {
     'Three edges point against the allowed direction (a domain → port call, a port → adapter call, a layer depending upward). Re-route everything inward/downward — `dependency-rule` must report 0 violating edges.',
   'anti-corruption-layer':
     'The ACL feeds the Payments aggregate directly — `context-isolation` lists the edge. Meet the other context through the published language: route the call via the PaymentRequested `domain-event` so invariant_violations == 0 at 200 rps.',
+  // agent-lab extension pack (§ 8) — keyed by the global level id
+  'agent-lab/agent-basics':
+    'One LangChain agent (a single AgentExecutor loop): keep utilization below 1 — rate × agent step time < 1 (10 tasks/s at 100 ms). All 1000 tasks then complete with p95 ≤ 60 s.',
+  'agent-lab/graph-flow':
+    'Blocking tool calls stall the LangGraph flow (1% × 1e6 µs saturates the loop: lag ≫ 50 ms). Set `blocking-share` to 0 so event_loop_lag stays ≤ 50 ms at 200 rps.',
+  'agent-lab/crew-scaling':
+    'Three role agents at 100 ms per LLM step cap the crew at 30 tasks/s — the 10 s bound hits first. Cut `step-time` (≤ 25 ms, a faster model tier) so the crew drains all 1000 tasks: throughput ≥ 100/s.',
+  'agent-lab/handoff-pipeline':
+    'Planner → handoff queue → crew. At the authored rates the single planner (10 steps/s) keeps up and the 200-task budget lands inside the 60 s p95. Raise `rate` past 10 to watch the planner become the bottleneck while the queue (overflow: block) absorbs the burst.',
 };

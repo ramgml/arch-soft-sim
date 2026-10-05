@@ -1,0 +1,10 @@
+# § 8 preset over the core `event-loop` (§ 3): a LangGraph flow — the agent
+# workflow as a state machine whose node steps run on one async loop.
+# Not a new primitive (§ 8): type + pinned params + label.
+apiVersion: praxis/v1
+kind: BlockPreset
+metadata: { id: langgraph-flow, title: 'LangGraph flow', version: 1 }
+block:
+  type: event-loop
+  label: 'LangGraph flow'
+  params: { sliceLimit: 4000 }
