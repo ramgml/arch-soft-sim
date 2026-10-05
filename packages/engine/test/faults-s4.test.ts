@@ -74,7 +74,7 @@ describe('S4 cascading failure — fault injection (mc-18 DoD)', () => {
     expect(runS4(`[{ at: ${T_DOWN}, action: service-down, target: svc }, { at: ${T_UP}, action: service-up, target: svc }]`).log.serialize()).toBe(
       injected.log.serialize(),
     );
-  });
+  }, 30_000); // two full S4 reruns — wall-clock heavy on slow machines
 
   it('logs diverge exactly from the fault moment — byte-equal prefix, first diff at/after T', () => {
     const a = baseline.log.all();

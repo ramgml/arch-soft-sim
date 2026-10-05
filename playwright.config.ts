@@ -8,7 +8,9 @@ export default defineConfig({
   workers: 1,
   use: {
     baseURL: 'http://localhost:4173',
-    viewport: { width: 1280, height: 800 },
+    // palette (180) + scene (1280) + right panel (340) fit side by side,
+    // nothing overlays the canvas (Task 23)
+    viewport: { width: 1800, height: 800 },
   },
   webServer: {
     command: 'pnpm -F @praxis/ui run build && pnpm -F @praxis/ui exec vite preview --port 4173 --strictPort',
