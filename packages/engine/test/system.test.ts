@@ -48,9 +48,10 @@ function ofType(result: RunResult, type: string) {
 }
 
 /** Test-only pass-through: tags tasks with a record key (and optionally the
- *  write mark) so cache/database semantics are exercisable without the ddd
+ *  write mark — `true` marks every task, a number marks only the task at that
+ *  arrival index) so cache/database semantics are exercisable without the ddd
  *  aggregate (runScenario only seeds `type: 'source'` blocks). */
-function keyMarker(write: boolean): RegisteredPrimitive {
+function keyMarker(write: boolean | number): RegisteredPrimitive {
   return {
     typeId: 'key-marker',
     ports: ['in', 'out'],
@@ -63,7 +64,7 @@ function keyMarker(write: boolean): RegisteredPrimitive {
       s.marked ??= 0;
       const keyCount = Number(ctx.services.param(ctx.blockId, 'keyCount'));
       task.meta.key = `k${s.marked % keyCount}`;
-      if (write) task.meta.write = true;
+      if (write === true || write === s.marked) task.meta.write = true;
       s.marked++;
       ctx.services.route(ctx.blockId, 'out', task);
     },
@@ -291,7 +292,7 @@ apiVersion: praxis/v1
 kind: SandboxScenario
 metadata: { id: det-sys, title: "det sys", mode: system, difficulty: 1, version: 1 }
 blocks:
-  - { id: src, type: source, x: 0, y: 0, params: { rate: 2, pattern: constant, burstSize: 1, taskCount: 30 } }
+  - { id: src, type: source, x: 0, y: 0, params: { rate: 2, pattern: constant, burstSize: 1, taskCount: 30, writeShare: 0.5 } }
   - { id: mark, type: key-marker, x: 5, y: 0, params: { keyCount: 4 } }
   - { id: brk, type: circuit-breaker, x: 7, y: 0, params: { errorRateThreshold: 0.5, window: 10000000, cooldown: 2000000, halfOpenProbes: 2 } }
   - { id: cach, type: cache, x: 10, y: 0, params: { capacity: 4, ttl: 30000000, hitLatency: 1000, missLatency: 100000, invalidation: ttl } }
@@ -310,10 +311,11 @@ edges:
 faults:
   - { at: 3000000, action: replica-down, target: db, params: { shard: 1, replica: 1 } }
 `;
-    const a = run(yaml, [keyMarker(true)], 11);
-    const b = run(yaml, [keyMarker(true)], 11);
+    const a = run(yaml, [keyMarker(false)], 11);
+    const b = run(yaml, [keyMarker(false)], 11);
     expect(b.log.serialize()).toBe(a.log.serialize());
-    // the composed pipeline actually exercised hits, misses, failures and replicas
+    // the composed pipeline actually exercised hits, misses, failures and
+    // replicas; writeShare stamps the write-through half of the stream
     expect(ofType(a, 'cache-hit').length).toBeGreaterThan(0);
     expect(ofType(a, 'cache-miss').length).toBeGreaterThan(0);
     expect(ofType(a, 'replica-down')).toHaveLength(1);
@@ -352,5 +354,42 @@ edges:
     // staleness of a served hit = serve time − last write at the origin (§ 4.11)
     expect(hits.every((e) => typeof e.data?.stalenessUs === 'number' && e.data.stalenessUs >= 500_000)).toBe(true);
     expect(result.metrics.completed_tasks).toBe(3);
+  });
+
+  it('write-through: a write through the cache reaches the origin and moves staleness (§ 4.11)', () => {
+    // one key, three tasks at 1 s intervals: read (miss), write, read (hit)
+    const result = run(
+      `
+apiVersion: praxis/v1
+kind: SandboxScenario
+metadata: { id: cache-wt, title: "cache write-through", mode: system, difficulty: 1, version: 1 }
+blocks:
+  - { id: src, type: source, x: 0, y: 0, params: { rate: 1, pattern: constant, burstSize: 1, taskCount: 3 } }
+  - { id: mark, type: key-marker, x: 5, y: 0, params: { keyCount: 1 } }
+  - { id: cach, type: cache, x: 10, y: 0, params: { capacity: 4, ttl: 30000000, hitLatency: 1000, missLatency: 5000, invalidation: ttl } }
+  - { id: db, type: database, x: 20, y: 0, params: { shards: 1, replicas: 1, replication: async, serviceTime: 20000, keyDistribution: uniform } }
+  - { id: snk, type: sink, x: 30, y: 0 }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: mark, port: in } }
+  - { id: e2, from: { block: mark, port: out }, to: { block: cach, port: in } }
+  - { id: e3, from: { block: cach, port: miss }, to: { block: db, port: in } }
+  - { id: e4, from: { block: db, port: out }, to: { block: cach, port: in } }
+  - { id: e5, from: { block: cach, port: out }, to: { block: snk, port: in } }
+`,
+      [keyMarker(1)], // the middle task is the write
+    );
+    expect(result.status).toBe('completed');
+    expect(result.metrics.completed_tasks).toBe(3);
+    // a write is not a lookup: exactly the read miss and the read hit are
+    // accounted — the write-through itself emits neither cache-hit nor cache-miss
+    expect(ofType(result, 'cache-miss')).toHaveLength(1);
+    const hits = ofType(result, 'cache-hit');
+    expect(hits).toHaveLength(1);
+    // the write rode the miss path to the origin and committed at ~1.02 s
+    // (serviceTime 20000): the hit at 2 s measures staleness against the NEW
+    // write time. Without write-through the write is served as a hit, the
+    // origin never sees it, lastWriteTime stays 0 and the hit reports ~2 s.
+    expect(Number(hits[0]!.data?.stalenessUs)).toBe(980_000);
+    expect(result.metrics.staleness).toBe(980_000);
   });
 });

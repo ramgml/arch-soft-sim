@@ -124,15 +124,16 @@ Semantics per block type. Block ids, ports and parameter names are literals from
 
 - Bounded map, `capacity` entries, per-entry `ttl` `µs`.
 - Hit → respond after `hitLatency` `µs` (`cache-hit`); miss → route to the `miss` port, respond after `missLatency` `µs` on return (`cache-miss`).
+- **Write-through**: a write (stamped `meta.write`, § 4.1, or marked `kind: write`, § 4.15) that is not yet applied at the origin is never served from the cache and is not a lookup — it routes to the `miss` port toward the origin exactly like a miss, and its key entry is inserted/refreshed on return. The response of a write the origin already applied (a task carrying `meta.writeApplied`, § 4.12/§ 4.15 — e.g. one that reached the origin over a bypass edge) is served the same way: entry inserted/refreshed, respond after `missLatency` `µs`. Write-throughs are not counted in `cache_hit_ratio` (no `cache-hit`/`cache-miss` events); the origin write moves the record's last write time, so `staleness` of later hits is measured against the new write.
 - Invalidation (`invalidation`): `ttl` — entries expire silently at `ttl` age; `explicit` — a `domain-event` task carrying `meta.invalidate: <key>` evicts the entry at arrival (domain-triggered invalidation).
 - `staleness` of a served hit = `serve_time − last write time of that record at the origin` (§ 5.3).
 
 ### 4.12 `database`
 
 - `shards` partitions by record key; distribution (`keyDistribution`): `uniform` — hash of key modulo shards; `zipf` — Zipf(1.0) over shard indexes drawn from the run PRNG.
-- `replicas` per shard; replication (`replication`): `sync` — a write is acknowledged after all live replicas of the shard apply it; `async` — acknowledged after the leader applies; replicas apply later (replication lag is simulated as scheduled events, visible in the log).
+- `replicas` per shard; replication (`replication`): `sync` — a write is acknowledged after all live replicas of the shard apply it; `async` — acknowledged after the leader applies; replicas apply later (replication lag is simulated as scheduled events, visible in the log). Only `async` writes are lost when a replica goes down before applying them — each loss counts `invariant_violations` (`lost-write`, § 6.2); `sync` replication removes the losses (the write is acknowledged only after every live replica applied it).
 - Service time `serviceTime` `µs` per operation (read or write), drawn per `dist` rules of § 4.3 when composed with a worker-pool; the block itself applies `serviceTime` deterministically.
-- **Write conflicts**: a write carries the base version it read; if the record version moved, the engine counts `invariant_violations` (lost update) and applies the write last-writer-wins — the effect stays visible.
+- **Write conflicts**: a write carries the base version it read; if the record version moved, the engine counts `invariant_violations` (lost update) and applies the write last-writer-wins — the effect stays visible. A committed write is stamped `meta.writeApplied` on the task — the response contract a `cache` uses to tell the origin's response from a fresh write (§ 4.11).
 - The `fail` port routes operations that hit an unavailable shard/replica; unconnected `fail` → terminal `failed`.
 
 ### 4.13 `circuit-breaker`
@@ -149,7 +150,7 @@ Semantics per block type. Block ids, ports and parameter names are literals from
 ### 4.15 Structural blocks
 
 - `bounded-context` — groups blocks; no ports; marks tasks passing through as `kind: domain-event`. Participates in the `context-isolation` check ([data-model.md](data-model.md) § Check rules).
-- `aggregate` — serializes record writes with **optimistic locking**: read version → apply → commit; on version conflict, retry with exponential backoff drawn from the run PRNG (`backoffBase` 50000 `µs`), up to `maxRetries`; exhausted → `fail`. Marks writing tasks `kind: write`. `optimistic: false` — serializes via an internal mutex (pessimistic; kills throughput — see [levels.md](levels.md) A14 `aggregates-invariants`).
+- `aggregate` — serializes record writes with **optimistic locking**: read version → apply → commit; on version conflict, retry with exponential backoff drawn from the run PRNG (`backoffBase` 50000 `µs`), up to `maxRetries`; exhausted → `fail`. Marks writing tasks `kind: write` and stamps `meta.writeApplied` on commit (§ 4.12). `optimistic: false` — serializes via an internal mutex (pessimistic; kills throughput — see [levels.md](levels.md) A14 `aggregates-invariants`).
 - `domain-event` — routes a domain event between contexts (legal cross-context path); marks the task `kind: domain-event`.
 - `port`, `adapter` (`direction: driving | driven`), `layer` (`level`) — structural markers validated by the `dependency-rule` check. They forward tasks unchanged (transparent latency `delay` of edges only).
 
@@ -220,7 +221,7 @@ flowchart LR
 
 ### 6.2 Faults
 
-- `faults` from the scenario snapshot fire as ordinary scheduled events at their `at` time: `partition-start` / `partition-end` (database replicas split into a majority group — indexes `[0, ⌊n/2⌋+1)` — and an isolated minority; the minority serves stale reads under `async` replication and rejects reads/writes under `sync`), `replica-down` / `replica-up` (a down replica stops applying; `async` writes acked by the leader but not applied by the surviving replicas at failover are **lost** — each loss emits `invariant-violation` and increments the counter: this is a modeled effect, not a bug), `service-down` / `service-up` (§ 4.14).
+- `faults` from the scenario snapshot fire as ordinary scheduled events at their `at` time: `partition-start` / `partition-end` (database replicas split into a majority group — indexes `[0, ⌊n/2⌋+1)` — and an isolated minority; the minority serves stale reads under `async` replication and rejects reads/writes under `sync`), `replica-down` / `replica-up` (a down replica stops applying; `async` writes acked by the leader but not applied by the surviving replicas at failover are **lost** — each loss emits `invariant-violation` and increments the counter: this is a modeled effect, not a bug; `sync` replication removes the losses — the write is acknowledged only after every live replica applied it (§ 4.12)), `service-down` / `service-up` (§ 4.14).
 
 ---
 

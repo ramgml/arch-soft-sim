@@ -121,6 +121,7 @@ export const aggregate: RegisteredPrimitive = {
       // mutex held: no concurrent writer through this aggregate; the shared
       // store applies the write and bumps the version (last-writer-wins § 4.12)
       ctx.services.records.commit(key, ctx.services.records.version(key), ctx.now);
+      holder.meta.writeApplied = true; // § 4.12 response contract (§ 4.11 write-through)
       ctx.services.route(ctx.blockId, 'out', holder);
       ackOps(ctx, holder, 'ack');
     }
@@ -140,6 +141,7 @@ function commitAttempt(ctx: PrimitiveCtx, s: AggregateState, task: Task, attempt
   const key = String(task.meta.key ?? task.id); // § 4.15 write key: meta.key, else task id
   const base = ctx.services.records.version(key);
   const res = ctx.services.records.commit(key, base, ctx.now);
+  task.meta.writeApplied = true; // § 4.12 response contract (§ 4.11 write-through)
   if (!res.conflict) {
     s.attempts.delete(task.id);
     ctx.services.route(ctx.blockId, 'out', task);

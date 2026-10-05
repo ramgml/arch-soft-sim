@@ -117,7 +117,7 @@ The `sandbox` has no number and is shared by all three tracks — see § 4.
 
 **Topology:** `source` → `cache` (`hitLatency` 1000, `missLatency` 100000) → `sink`; `cache` `miss` → `database` → back into `cache`; 20% of tasks are writes (`meta.write`); `invalidation` = `ttl` at start.
 **Win:** `cache_hit_ratio` ≥ 0.8, `latency_p95` ≤ 100000, `staleness` ≤ ttl.
-**Failure effect:** after a write, `ttl`-only invalidation serves the stale entry — `staleness` exceeds the budget; switching to `explicit` invalidation (write emits a `domain-event` with `meta.invalidate`) closes the window but exposes the invalidation race: an invalidation arriving mid-miss re-caches stale data.
+**Failure effect:** `staleness` is measured against the record's last write at the origin (engine § 4.11) — a write stream that never reaches the origin leaves every served entry stale: `staleness` blows the ttl budget while `cache_hit_ratio` still looks healthy. Write-through prevents it — writes routed through the `cache` commit at the origin and refresh the entry. The `invalidation` lever still trades off: `ttl` expires entries silently at `ttl` age; `explicit` (write emits a `domain-event` with `meta.invalidate`) closes the stale window deterministically but exposes the invalidation race: an invalidation arriving mid-miss re-caches stale data.
 
 ### S3. `sharding-replication` — Sharding and replication
 

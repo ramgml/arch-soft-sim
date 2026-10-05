@@ -155,16 +155,20 @@ test.describe('S-track end-to-end', () => {
     await expectWin(page);
   });
 
-  test('S2 caching: writes served from the cache go stale — route them to the origin', async ({ page }) => {
+  test('S2 caching: write-through carries writes to the origin', async ({ page }) => {
     await openLevel(page, 'caching');
     await run(page);
-    // writes that hit the cache never reach the origin: staleness blows the ttl budget
-    await expect(page.locator('[data-testid="objective-2"]')).toHaveAttribute('data-satisfied', 'false');
-    // fix: the write stream goes to the origin, not through the cache
-    await deleteEdge(page, out(80, 320), inp(360, 120)); // e2 src-w → cache
-    await wire(page, out(80, 320), inp(640, 120)); // src-w → Origin db
-    await run(page);
+    // the authored writes ride the write-through path through the cache: each
+    // write commits at the origin and refreshes the entry — staleness stays
+    // inside the ttl budget and the level wins as designed
     await expectWin(page);
+    // the trap stays visible: divert the write stream to the sink and the
+    // served entries go stale — staleness blows the ttl budget while the hit
+    // ratio still looks healthy
+    await deleteEdge(page, out(80, 320), inp(360, 120)); // e2 src-w → cache
+    await wire(page, out(80, 320), inp(880, 120)); // src-w → Done (writes never reach the origin)
+    await run(page);
+    await expect(page.locator('[data-testid="objective-2"]')).toHaveAttribute('data-satisfied', 'false');
   });
 
   test('S3 sharding-replication: zipf keeps writing to the lost replica', async ({ page }) => {
