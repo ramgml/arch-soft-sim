@@ -379,6 +379,55 @@ describe('§ 6.2 partition semantics per replication mode', () => {
     expect(lost[0]!.time).toBe(22000); // the loss materializes at the apply attempt
     expect(r.metrics.invariant_violations).toBe(1);
   });
+
+  it('sync: a replica down before the commit loses nothing — sync acks wait for the live replicas only (§ 4.12)', () => {
+    const doc = sandbox(
+      [
+        { id: 'src', type: 'source', params: { rate: 1000000, pattern: 'constant', burstSize: 10, taskCount: 1 } },
+        { id: 'mark', type: 'key-marker', params: {} },
+        { id: 'db', type: 'database', params: { shards: 1, replicas: 2, replication: 'sync', serviceTime: 10000, keyDistribution: 'uniform' } },
+        { id: 'done', type: 'sink' },
+      ],
+      [
+        { id: 'e1', from: 'src', fromPort: 'out', to: 'mark', toPort: 'in', delay: 1000 },
+        { id: 'e2', from: 'mark', fromPort: 'out', to: 'db', toPort: 'in', delay: 1000 },
+        { id: 'e3', from: 'db', fromPort: 'out', to: 'done', toPort: 'in' },
+      ],
+      // arrival 2000, commit ~12000; down at 5000 — same shape as the async
+      // regression above, but sync replication removes the losses (§ 6.2)
+      { faults: [{ at: 5000, action: 'replica-down', target: 'db', params: { shard: 0, replica: 1 } }], deadline: 2000000 },
+    );
+    const r = runWith(doc);
+    expect(r.status).toBe('completed');
+    expect(ofType(r, 'task-completed')).toHaveLength(1);
+    expect(ofType(r, 'invariant-violation')).toHaveLength(0);
+    expect(r.metrics.invariant_violations).toBe(0);
+  });
+
+  it('sync: a follower dying before its apply settles the ack and loses nothing', () => {
+    const doc = sandbox(
+      [
+        { id: 'src', type: 'source', params: { rate: 1000000, pattern: 'constant', burstSize: 10, taskCount: 1 } },
+        { id: 'mark', type: 'key-marker', params: {} },
+        { id: 'db', type: 'database', params: { shards: 1, replicas: 2, replication: 'sync', serviceTime: 10000, keyDistribution: 'uniform' } },
+        { id: 'done', type: 'sink' },
+      ],
+      [
+        { id: 'e1', from: 'src', fromPort: 'out', to: 'mark', toPort: 'in', delay: 1000 },
+        { id: 'e2', from: 'mark', fromPort: 'out', to: 'db', toPort: 'in', delay: 1000 },
+        { id: 'e3', from: 'db', fromPort: 'out', to: 'done', toPort: 'in' },
+      ],
+      // commit ~12000 schedules the follower apply at ~22000; down at 15000 —
+      // the down follower drops out of the ack set: the write survives on the
+      // replicas that applied it, the task still completes, no violation
+      { faults: [{ at: 15000, action: 'replica-down', target: 'db', params: { shard: 0, replica: 1 } }], deadline: 2000000 },
+    );
+    const r = runWith(doc);
+    expect(r.status).toBe('completed');
+    expect(ofType(r, 'task-completed')).toHaveLength(1);
+    expect(ofType(r, 'invariant-violation')).toHaveLength(0);
+    expect(r.metrics.invariant_violations).toBe(0);
+  });
 });
 
 describe('§ 7.4 timeout wrapping a waiting task supersedes the wait', () => {

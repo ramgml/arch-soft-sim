@@ -288,8 +288,11 @@ export const cache: RegisteredPrimitive = {
     const task = incomingTask(ctx, event);
     if (!task) return;
 
-    if (task.meta.missReturn === true) {
-      // returning from the origin over the miss path: respond after missLatency (§ 4.11)
+    if (task.meta.missReturn === true || task.meta.writeApplied === true) {
+      // returning from the origin over the miss path — or the response of a
+      // write the origin already applied (`meta.writeApplied`, § 4.12, e.g.
+      // one that reached the origin over a bypass edge): the entry is
+      // inserted/refreshed and the task served after missLatency (§ 4.11)
       ctx.schedule(ctx.now + missLatency, { kind: 'miss-respond', taskId: task.id });
       return;
     }
@@ -301,6 +304,18 @@ export const cache: RegisteredPrimitive = {
     }
 
     const key = String(task.meta.key ?? task.id);
+    // § 4.11 write-through: a write that is not yet applied at the origin is
+    // never served from the cache and is not a lookup (no cache-hit/cache-miss
+    // accounting) — it goes through to the origin over the miss path and the
+    // entry is inserted/refreshed on return. The origin commit moves the
+    // record's last write time, so staleness of later hits is measured
+    // against the new write.
+    if (task.meta.write === true || task.kind === 'write') {
+      task.meta.key = key;
+      task.meta.missReturn = true;
+      ctx.services.route(ctx.blockId, 'miss', task);
+      return;
+    }
     const expiresAt = s.entries.get(key);
     if (expiresAt !== undefined && expiresAt > ctx.now) {
       // hit: staleness = serve time − last write of the record at the origin (§ 4.11)
@@ -364,27 +379,29 @@ export const database: RegisteredPrimitive = {
       return;
     }
     if (event.kind === 'replica-apply') {
-      // § 6.2: an async write acked by the leader but not applied by a replica
-      // that went down before applying is lost at failover — each loss emits
-      // `invariant-violation` and increments the counter (modeled effect).
       const replica = Number(event.data?.replica);
       const shard = Number(event.data?.shard ?? 0);
-      if (s.replicaDown.has(`${shard}:${replica}`)) {
-        ctx.emit({ time: ctx.now, type: 'invariant-violation', data: { kind: 'lost-write', shard, replica } });
-        return;
-      }
+      const taskId = String(event.data?.taskId);
+      const isDown = s.replicaDown.has(`${shard}:${replica}`);
       // the isolated minority never applies while split (§ 6.2 — its reads go
       // stale); writes reach it again after healing, silently
-      if (s.partitionActive && replica >= Math.floor(replicas / 2) + 1) return;
-      const taskId = String(event.data?.taskId);
-      if (!s.pendingApplies.has(taskId)) return; // async: followers apply silently after the ack
-      const left = (s.pendingApplies.get(taskId) ?? 0) - 1;
-      if (left > 0) {
-        s.pendingApplies.set(taskId, left);
+      const isIsolated = s.partitionActive && replica >= Math.floor(replicas / 2) + 1;
+      if ((isDown || isIsolated) && replication === 'async') {
+        // § 6.2: the loss model is `async`-only — an async write acked by the
+        // leader but not applied by a replica that went down before applying is
+        // lost at failover: each loss emits `invariant-violation` and
+        // increments the counter (a modeled effect, not a bug). An
+        // isolated-but-alive replica heals after partition-end and catches up,
+        // so it loses nothing.
+        if (isDown) {
+          ctx.emit({ time: ctx.now, type: 'invariant-violation', data: { kind: 'lost-write', shard, replica } });
+        }
         return;
       }
-      s.pendingApplies.delete(taskId);
-      finishOp(ctx, taskId);
+      // sync (§ 4.12): the ack waits for the live replicas only — a replica
+      // that dropped out of the ack set loses nothing (the write survives on
+      // the replicas that applied it), so it just settles the pending ack.
+      settleApply(ctx, s, taskId);
       return;
     }
     const task = incomingTask(ctx, event);
@@ -478,19 +495,27 @@ function commitWrite(
   const key = String(event.data?.key);
   const baseVersion = Number(event.data?.baseVersion);
   const { conflict } = ctx.services.records.commit(key, baseVersion, ctx.now);
+  // § 4.12 response contract: an applied write is stamped for downstream
+  // write-through caches (§ 4.11)
+  task.meta.writeApplied = true;
   if (conflict) {
     // lost update counted; last-writer-wins — the commit is already applied (§ 4.12)
     ctx.emit({ time: ctx.now, type: 'invariant-violation', taskId, data: { key, kind: 'lost-update' } });
   }
   // leader (replica 0) applied at commit; live followers apply after serviceTime
   const followers = liveFollowers(s, replicas, Number(event.data?.shard));
-  // § 6.2: a write acked by the leader while a replica is already down is
-  // never applied there — each lost replica-copy is an invariant violation.
-  // (Isolated-but-alive replicas heal after partition-end, so no event.)
-  const shardOfWrite = Number(event.data?.shard);
-  for (let r = 1; r < replicas; r++) {
-    if (s.replicaDown.has(`${shardOfWrite}:${r}`)) {
-      ctx.emit({ time: ctx.now, type: 'invariant-violation', taskId, data: { kind: 'lost-write', shard: shardOfWrite, replica: r } });
+  // § 6.2: the loss model is `async`-only — an async write acked by the leader
+  // while a replica is already down is never applied there, so each lost
+  // replica-copy is an invariant violation (isolated-but-alive replicas heal
+  // after partition-end, so no event). `sync` replication removes the losses
+  // (§ 4.12): the write is acknowledged only after the live replicas applied
+  // it, so a down replica loses nothing.
+  if (replication === 'async') {
+    const shardOfWrite = Number(event.data?.shard);
+    for (let r = 1; r < replicas; r++) {
+      if (s.replicaDown.has(`${shardOfWrite}:${r}`)) {
+        ctx.emit({ time: ctx.now, type: 'invariant-violation', taskId, data: { kind: 'lost-write', shard: shardOfWrite, replica: r } });
+      }
     }
   }
   if (replication === 'sync' && followers.length > 0) {
@@ -517,6 +542,20 @@ function liveFollowers(s: DatabaseState, replicas: number, shard: number): numbe
     followers.push(r);
   }
   return followers;
+}
+
+/** Sync ack bookkeeping: each replica leaving the ack set (applied, or dropped
+ *  out — down/isolated) decrements the pending count; the last one routes the
+ *  task onward. Async applies are silent (no entry). */
+function settleApply(ctx: PrimitiveCtx, s: DatabaseState, taskId: string): void {
+  if (!s.pendingApplies.has(taskId)) return; // async: followers apply silently after the ack
+  const left = (s.pendingApplies.get(taskId) ?? 0) - 1;
+  if (left > 0) {
+    s.pendingApplies.set(taskId, left);
+    return;
+  }
+  s.pendingApplies.delete(taskId);
+  finishOp(ctx, taskId);
 }
 
 function finishOp(ctx: PrimitiveCtx, taskId: string): void {
