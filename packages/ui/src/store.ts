@@ -6,12 +6,14 @@ import type { Scenario, ScenarioFault, SandboxScenario } from '@praxis/schema';
 import type { ObjectiveResult, RunConfig, RunStatus } from '@praxis/engine';
 import type { LogEvent } from '@praxis/engine';
 import { CONTENT } from './content';
+import { modeOfAbstraction } from './profiles';
 import { engine } from './engineClient';
 import { playback } from './playback';
 import { SANDBOX_DEFAULT_SEED, SANDBOX_KEY, emptySandbox } from './sandbox';
 
 export type Route =
   | { view: 'library' }
+  | { view: 'glossary' }
   | { view: 'workspace'; kind: 'level'; levelId: string }
   | { view: 'workspace'; kind: 'sandbox' };
 
@@ -43,10 +45,15 @@ interface EditorState {
   speed: number;
   /** Active language profile (data-model § 9) — labels/hints only, null = raw ids. */
   profileId: string | null;
+  /** Abstraction highlighted from the glossary (mc-21) — palette shows the
+   *  related block buttons; null when nothing is picked. */
+  paletteHit: string | null;
 
   openLibrary(): void;
   openLevel(levelId: string): void;
   openSandbox(): void;
+  openGlossary(): void;
+  openFromGlossary(abstraction: string): void;
   addBlock(type: string): void;
   moveBlock(id: string, x: number, y: number): void;
   select(selection: Selection): void;
@@ -122,10 +129,11 @@ export const useStore = create<EditorState>()((set, get) => ({
   playing: false,
   speed: 1,
   profileId: null,
+  paletteHit: null,
 
   openLibrary: () => {
     playback.reset();
-    set({ route: { view: 'library' }, playing: false });
+    set({ route: { view: 'library' }, playing: false, paletteHit: null });
   },
 
   openLevel: (levelId) => {
@@ -139,6 +147,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       paramValues: defaultsOf(scenario),
       seed: scenario.seed ?? SANDBOX_DEFAULT_SEED,
       ...RESET_RUN,
+      paletteHit: null,
       playing: false,
     });
   },
@@ -161,16 +170,34 @@ export const useStore = create<EditorState>()((set, get) => ({
       paramValues: defaultsOf(scenario),
       seed: scenario.seed ?? SANDBOX_DEFAULT_SEED,
       ...RESET_RUN,
+      paletteHit: null,
       playing: false,
     });
+  },
+
+  openGlossary: () => {
+    playback.reset();
+    set({ route: { view: 'glossary' }, playing: false });
+  },
+
+  // mc-21: a glossary term click opens the sandbox with the abstraction's
+  // blocks highlighted; the sandbox mode is switched so those blocks are in
+  // the palette (§ 6 mode → categories).
+  openFromGlossary: (abstraction) => {
+    get().openSandbox();
+    const st = get();
+    if (!st.scenario) return;
+    const next = structuredClone(st.scenario);
+    next.metadata.mode = modeOfAbstraction(abstraction);
+    set({ scenario: next, paramValues: defaultsOf(next), paletteHit: abstraction });
   },
 
   addBlock: (type) => {
     const st = get();
     if (!st.scenario || !blockDecl(type)) return;
     const n = st.scenario.blocks.length;
-    set(
-      withScenario(st, (s) => {
+    set({
+      ...withScenario(st, (s) => {
         s.blocks.push({
           id: uniqueBlockId(type, s),
           type,
@@ -179,7 +206,8 @@ export const useStore = create<EditorState>()((set, get) => ({
           params: catalogDefaults(type),
         });
       }),
-    );
+      paletteHit: null,
+    });
   },
 
   moveBlock: (id, x, y) => {

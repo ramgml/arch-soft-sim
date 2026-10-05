@@ -5,9 +5,15 @@ import { useStore } from '../store';
 export function Library() {
   const openLevel = useStore((s) => s.openLevel);
   const openSandbox = useStore((s) => s.openSandbox);
+  const openGlossary = useStore((s) => s.openGlossary);
   return (
     <div className="library">
-      <h1>Praxis — Architecture &amp; Software Simulation</h1>
+      <div className="toolbar">
+        <h1>Praxis — Architecture &amp; Software Simulation</h1>
+        <button data-testid="open-glossary" onClick={openGlossary}>
+          Glossary
+        </button>
+      </div>
       <p className="muted">Build block graphs, run the deterministic simulation, hit the objectives.</p>
       {[...CONTENT.tracks.values()].map((track) => (
         <section key={track.metadata.id} className="card" data-testid={`track-${track.metadata.id}`}>
