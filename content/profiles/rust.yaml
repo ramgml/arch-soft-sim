@@ -1,0 +1,25 @@
+# Language profile (data-model.md § Language profile schema) — labels and hints
+# only, semantics are identical across profiles (simulation-engine.md § 3).
+# Term/hint pairs are the "Rust" column of the glossary Concept matrix
+# (glossary.md § 2); all 18 core keys are required for a core profile.
+profile: rust
+locale: en
+terms:
+  execution-unit: { term: "Task (tokio)", hint: "green task on a work-stealing runtime" }
+  queue: { term: "mpsc::sync_channel", hint: "bounded, blocking send" }
+  channel: { term: "mpsc::channel", hint: "buffered, async send" }
+  mutex: { term: "Mutex (std)", hint: "blocks the thread" }
+  atomic: { term: "AtomicU64 (std::sync::atomic)", hint: "CAS ops" }
+  wait-select: { term: "select! (tokio)", hint: "wait on several futures" }
+  timeout: { term: "tokio::time::timeout", hint: "wrap any future" }
+  backoff-retry: { term: "loop + tokio::time::sleep", hint: "backoff crates" }
+  event-loop: { term: "tokio runtime", hint: "Runtime::new()" }
+  future: { term: "std::future::Future", hint: "poll-based, composable" }
+  backpressure: { term: "bounded channel", hint: "send awaits when full" }
+  circuit-breaker: { term: "none in stdlib", hint: "tower middleware crates" }
+  aggregate: { term: "struct + trait idiom", hint: "" }
+  bounded-context: { term: "crate/module", hint: "compilation boundary" }
+  domain-event: { term: "enum/struct + channel", hint: "" }
+  port: { term: "trait", hint: "consumer-defined" }
+  adapter: { term: "struct implementing the trait", hint: "" }
+  dependency-rule: { term: "crate/module visibility", hint: "" }

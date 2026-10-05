@@ -71,6 +71,8 @@ const scenarioArb: fc.Arbitrary<unknown> = fc
   });
 
 describe('round-trip (DoD)', () => {
+  // 60 fast-check runs × double parse+validate; the default 5 s per-test
+  // timeout flakes on loaded runners, so give the property generous headroom
   it('load(dump(load(yaml))) is structurally identical to load(yaml)', () => {
     const prop = fc.property(scenarioArb, (scenario) => {
       const first = loadScenarioText(stringify(scenario));
@@ -81,7 +83,7 @@ describe('round-trip (DoD)', () => {
       expect(second.scenario).toStrictEqual(first.scenario);
     });
     expect(() => fc.assert(prop, { numRuns: 60 })).not.toThrow();
-  });
+  }, 30_000);
 });
 
 // catalog sanity: 20 blocks, per AGENTS rule 3

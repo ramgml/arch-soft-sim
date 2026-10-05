@@ -1,0 +1,25 @@
+# Language profile (data-model.md § Language profile schema) — labels and hints
+# only, semantics are identical across profiles (simulation-engine.md § 3).
+# Term/hint pairs are the "Java" column of the glossary Concept matrix
+# (glossary.md § 2); all 18 core keys are required for a core profile.
+profile: java
+locale: en
+terms:
+  execution-unit: { term: "Thread", hint: "OS thread, expensive to spawn" }
+  queue: { term: "ArrayBlockingQueue", hint: "bounded, optional blocking ops" }
+  channel: { term: "BlockingQueue", hint: "always buffered" }
+  mutex: { term: "synchronized", hint: "monitor lock on the object" }
+  atomic: { term: "AtomicInteger", hint: "CAS in java.util.concurrent.atomic" }
+  wait-select: { term: "wait/notify", hint: "monitor condition waiting" }
+  timeout: { term: "CompletableFuture.orTimeout", hint: "or get(timeout)" }
+  backoff-retry: { term: "loop + Thread.sleep", hint: "Resilience4j is the de-facto helper" }
+  event-loop: { term: "none in stdlib", hint: "EventLoopGroup (Netty) is de-facto" }
+  future: { term: "CompletableFuture", hint: "composable, thenable" }
+  backpressure: { term: "java.util.concurrent.Flow", hint: "reactive streams request(n)" }
+  circuit-breaker: { term: "Resilience4j CircuitBreaker", hint: "de-facto" }
+  aggregate: { term: "JPA entity / DDD aggregate root", hint: "boundary by convention" }
+  bounded-context: { term: "Maven/Gradle module", hint: "build boundary" }
+  domain-event: { term: "record + ApplicationEventPublisher", hint: "Spring, de-facto" }
+  port: { term: "interface", hint: "consumer-defined" }
+  adapter: { term: "class implementing the interface", hint: "" }
+  dependency-rule: { term: "ArchUnit rules", hint: "de-facto" }
