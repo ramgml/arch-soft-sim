@@ -1,0 +1,25 @@
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: ports-adapters, track: architecture, title: 'Ports and adapters', titleRu: 'Порты и адаптеры', mode: clean, difficulty: 4, version: 1 }
+# A3: the OrdersRepo port and the driven PostgresAdapter (levels.md § A3). The
+# level-start wiring calls outward — the domain side drives the port and the
+# port feeds the adapter — so dependency-rule lists the edges against the
+# inward direction. Win (level toggle): swap PostgresAdapter for InMemoryAdapter
+# on the same port without editing domain blocks — check dependency-rule reports
+# 0 violations and invariant_violations == 0.
+blocks:
+  - { id: src, type: source, label: 'Use cases', x: 80, y: 200, params: { rate: 200, pattern: constant, burstSize: 1, taskCount: 1000 } }
+  - { id: repo, type: port, label: OrdersRepo, x: 320, y: 200, params: { name: OrdersRepo } }
+  - { id: pg, type: adapter, label: PostgresAdapter, x: 560, y: 200, params: { name: PostgresAdapter, direction: driven } }
+  - { id: db, type: database, label: Postgres, x: 800, y: 200, params: { shards: 1, replicas: 1, replication: async, serviceTime: 50000 } }
+  - { id: snk, type: sink, label: Done, x: 1040, y: 200, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: repo, port: in }, delay: 0 }
+  - { id: e2, from: { block: repo, port: out }, to: { block: pg, port: in }, delay: 0 }
+  - { id: e3, from: { block: pg, port: out }, to: { block: db, port: in }, delay: 0 }
+  - { id: e4, from: { block: db, port: out }, to: { block: snk, port: in }, delay: 0 }
+parameters: []
+objective:
+  - { kind: check, rule: dependency-rule }
+  - { kind: metric, metric: { metric: invariant_violations, comparator: '==', threshold: 0 } }
+seed: 12345

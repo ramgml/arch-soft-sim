@@ -1,0 +1,34 @@
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: dependency-rule, track: architecture, title: 'Dependency rule', titleRu: 'Правило зависимостей', mode: clean, difficulty: 4, version: 1 }
+# A4: a pre-built 5-layer application (levels.md § A4 — `level` 0 UI → 4 domain)
+# with 3 deliberately wrong edges: a framework adapter called from the domain
+# side (dto → fw), a DTO edge crossing inward (ord → dto) and an edge from
+# `level` 2 to `level` 3 (svc → model). Win: check
+# dependency-rule reports 0 violations — the player re-routes the edges so
+# everything points inward/downward; the validator highlights them on every edit.
+blocks:
+  - { id: src, type: source, label: Requests, x: 80, y: 120, params: { rate: 200, pattern: constant, burstSize: 1, taskCount: 2000 } }
+  - { id: dom, type: layer, label: Domain, x: 320, y: 120, params: { name: Domain, level: 4 } }
+  - { id: svc, type: layer, label: Services, x: 560, y: 120, params: { name: Services, level: 2 } }
+  - { id: model, type: layer, label: Model, x: 800, y: 120, params: { name: Model, level: 3 } }
+  - { id: api, type: layer, label: API, x: 1040, y: 120, params: { name: API, level: 1 } }
+  - { id: ui, type: layer, label: UI, x: 1280, y: 120, params: { name: UI, level: 0 } }
+  - { id: ord, type: aggregate, label: Order, x: 320, y: 340, params: { optimistic: true, maxRetries: 3 } }
+  - { id: dto, type: port, label: OrderDto, x: 560, y: 340, params: { name: OrderDto } }
+  - { id: fw, type: adapter, label: FrameworkAdapter, x: 800, y: 340, params: { name: FrameworkAdapter, direction: driving } }
+  - { id: snk, type: sink, label: Done, x: 1520, y: 120, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: dom, port: in }, delay: 0 }
+  - { id: e2, from: { block: dom, port: out }, to: { block: svc, port: in }, delay: 0 }
+  - { id: e3, from: { block: svc, port: out }, to: { block: model, port: in }, delay: 0 }
+  - { id: e4, from: { block: model, port: out }, to: { block: api, port: in }, delay: 0 }
+  - { id: e5, from: { block: api, port: out }, to: { block: ui, port: in }, delay: 0 }
+  - { id: e6, from: { block: ui, port: out }, to: { block: snk, port: in }, delay: 0 }
+  - { id: e7, from: { block: ord, port: out }, to: { block: dto, port: in }, delay: 0 }
+  - { id: e8, from: { block: dto, port: out }, to: { block: fw, port: in }, delay: 0 }
+  - { id: e9, from: { block: fw, port: out }, to: { block: snk, port: in }, delay: 0 }
+parameters: []
+objective:
+  - { kind: check, rule: dependency-rule }
+seed: 12345
