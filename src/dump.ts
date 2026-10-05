@@ -4,6 +4,7 @@
  * Round-trip: load(dump(load(file))) should be structurally identical.
  * We strip defaults and normalize to plain objects.
  */
+import * as yaml from 'js-yaml';
 import type { Scenario } from './schema/scenario.js';
 
 /**
@@ -13,6 +14,14 @@ import type { Scenario } from './schema/scenario.js';
  */
 export function dumpScenario(scenario: Scenario): Record<string, unknown> {
   return JSON.parse(JSON.stringify(scenario));
+}
+
+/**
+ * Serialize a Scenario to praxis/v1 YAML. The output carries every field
+ * of the snapshot, including `metadata.mode` (data-model § 2).
+ */
+export function dumpScenarioYaml(scenario: Scenario): string {
+  return yaml.dump(dumpScenario(scenario));
 }
 
 /**
