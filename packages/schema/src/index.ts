@@ -10,6 +10,7 @@ export * from './validate.js';
 export * from './load.js';
 export * from './dump.js';
 export * from './share.js';
+export * from './community.js';
 export * from './content.js';
 export * from './positions.js';
 export * from './docs-yaml.js';

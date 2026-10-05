@@ -1,11 +1,14 @@
 // Docs guard — T404 DoD: every fenced ```yaml block in docs/*.md, README.md,
 // README.ru.md must pass not only a YAML parse but the matching zod schema.
 // Classification: `kind:`-documents against their manifest/scenario schema,
-// `profile:`-documents against the language profile schema.
+// `profile:`-documents against the language profile schema. Community kinds
+// (PublishedItem/Rating/HttpApi) validate against the community-backend
+// contract schemas (community.ts).
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { httpApiSchema, publishedItemSchema, ratingSchema } from './community.js';
 import { blockPresetSchema, extensionPackSchema, languageProfileSchema, paletteSchema, trackSchema } from './manifests.js';
 import { Finding, finding } from './errors.js';
 import { loadProfileText } from './load.js';
@@ -63,7 +66,10 @@ export function validateDocsYamlBlock(block: DocsYamlBlock): Finding[] {
     case 'Palette':
     case 'Track':
     case 'ExtensionPack':
-    case 'BlockPreset': {
+    case 'BlockPreset':
+    case 'PublishedItem':
+    case 'Rating':
+    case 'HttpApi': {
       // DoD scope: docs blocks pass the zod schema (structure). Cross-reference
       // rules (§ 6/§ 12) need loaded registries and run in the content loader
       // and unit tests instead — spec examples include excerpts (§ 2).
@@ -76,6 +82,9 @@ export function validateDocsYamlBlock(block: DocsYamlBlock): Finding[] {
         Track: trackSchema,
         ExtensionPack: extensionPackSchema,
         BlockPreset: blockPresetSchema,
+        PublishedItem: publishedItemSchema,
+        Rating: ratingSchema,
+        HttpApi: httpApiSchema,
       }[kindMatch[1]]!;
       const parsed = schema.safeParse(doc);
       return parsed.success ? [] : parsed.error.issues.map((i) => finding(at(i.path.join('.') || '$'), 'schema', i.message));

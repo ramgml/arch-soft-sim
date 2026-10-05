@@ -81,6 +81,7 @@ The main difference: a single environment where the same abstractions work acros
 - [docs/architecture.md](docs/architecture.md) — platform architecture: layers, modules, tech stack, extensibility, roadmap.
 - [docs/simulation-engine.md](docs/simulation-engine.md) — normative specification of the simulation core: virtual time, determinism, primitives, metrics.
 - [docs/data-model.md](docs/data-model.md) — scenario schema, the core catalog of 20 blocks, entity palettes and track manifests, language profiles, extension packs.
+- [docs/community-backend.md](docs/community-backend.md) — the normative community backend contract (Phase 4): HTTP API, published scenario/level entities, anonymous device identity, moderation, limits.
 - [docs/levels.md](docs/levels.md) — the 18 levels across three core learning tracks: progression, win criteria, traps.
 - [docs/glossary.md](docs/glossary.md) — the terminology translator: 18 abstractions across Go, Java, Python, Rust.
 
@@ -89,12 +90,12 @@ The main difference: a single environment where the same abstractions work acros
 1. **Phase 1 — Core:** engine, canvas, inspector; modes `concurrency`, `async`, `queues`; the full Concurrency & Async track (R1–R7).
 2. **Phase 2 — System design:** mode `system`, fault injection; System Design track (S1–S5); language profiles; glossary.
 3. **Phase 3 — Architecture:** modes `ddd`, `clean`; event storming; dependency-rule validator; Architecture track (A1–A5).
-4. **Phase 4 — Community:** sandbox with sharing, user levels, ratings — user levels and new tracks with new entity palettes (distributed as extension packs).
+4. **Phase 4 — Community:** sandbox with sharing, user levels, ratings — user levels and new tracks with new entity palettes (distributed as extension packs); the community backend is contracted in [docs/community-backend.md](docs/community-backend.md).
 
 ## Status
 
 **Phase 3 — Architecture: done.** Modes `ddd` and `clean`, event storming, the dependency-rule validator and the Architecture track (A1–A5) are in. With them the roadmap's phases 1–3 are complete: the deterministic engine core, the schema/content loader and the web app (canvas, inspector, run playback) exist, and all three core tracks — Concurrency & Async (R1–R7), System Design (S1–S5) and Architecture (A1–A5) — are playable end-to-end in the browser with golden-replay guarantees: every level opens, the simulation runs, and the win criterion is reachable by the player (check rules `dependency-rule` / `context-isolation`, metric `invariant_violations`). Language profiles (Go/Java/Python/Rust), the interactive glossary, fault injection and the open sandbox round it out.
 
-**Phase 4 — Community: started.** The first real extension pack is in: `content/packs/agent-lab` (LangChain / LangGraph / CrewAI) ships three BlockPresets over existing catalog types (`langchain-agent`, `langgraph-flow`, `crewai-crew` — no new primitives), the `agent-lab/ai-agents` palette, the `agent-lab/agents-track` track with four levels, and a language profile of agent terms. It proves the [data-model](docs/data-model.md) § 8 pack pipeline end-to-end on content: the pack track shows up in the Library and its levels play to their win criteria in the browser. Next — the rest of Phase 4: sandbox sharing, user levels, ratings.
+**Phase 4 — Community: started.** The first real extension pack is in: `content/packs/agent-lab` (LangChain / LangGraph / CrewAI) ships three BlockPresets over existing catalog types (`langchain-agent`, `langgraph-flow`, `crewai-crew` — no new primitives), the `agent-lab/ai-agents` palette, the `agent-lab/agents-track` track with four levels, and a language profile of agent terms. It proves the [data-model](docs/data-model.md) § 8 pack pipeline end-to-end on content: the pack track shows up in the Library and its levels play to their win criteria in the browser. The normative backend contract is in place too — [docs/community-backend.md](docs/community-backend.md): publish/list/get of scenarios and levels, ratings and progress over HTTP, the published run being the reproducible triple snapshot + params + seed, anonymous device tokens, moderation by hiding, size limits. Next — the backend MVP and the Phase 4 flows on top of it: sandbox sharing, user levels, ratings.
 
 License: TBD.
