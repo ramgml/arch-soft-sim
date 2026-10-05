@@ -1,0 +1,17 @@
+# § 12 Track `agent-lab/agents-track`, authored on top of the `agent-lab/ai-agents`
+# palette. `modes` are taken from the § 6 allowed-mode table; level block types
+# resolve through the union of the track's palettes (§ 6 rule 5).
+apiVersion: praxis/v1
+kind: Track
+metadata:
+  id: agent-lab/agents-track
+  title: "AI Agents"
+  titleRu: "ИИ-агенты"
+  version: 1
+  requiresEngine: ">=1"
+palettes: [agent-lab/ai-agents]
+modes: [concurrency, async, queues]
+levels: [agent-lab/agent-basics, agent-lab/graph-flow, agent-lab/crew-scaling, agent-lab/handoff-pipeline]
+metrics: []
+terms: [agent-lab/agent, agent-lab/tool, agent-lab/graph, agent-lab/crew]
+visualizers: []

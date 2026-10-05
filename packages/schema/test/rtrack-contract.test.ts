@@ -114,7 +114,9 @@ describe('content/ zod validation (DoD)', () => {
     expect(manifest.levels).toHaveLength(7);
     for (const id of manifest.levels) expect(levels.has(id), `level ${id}`).toBe(true);
     expect(loaded.content?.tracks.get('runtime')).toBeDefined();
-    expect(loaded.content?.profiles.size).toBe(4);
+    // core profiles are the § 9 set under profiles/; packs may add their own (§ 8)
+    const coreProfiles = [...(loaded.content?.profiles.keys() ?? [])].filter((p) => p.startsWith('profiles/'));
+    expect(coreProfiles.length).toBe(4);
   });
 });
 

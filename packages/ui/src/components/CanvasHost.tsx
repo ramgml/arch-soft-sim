@@ -8,12 +8,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Application, Container, Graphics, Text } from 'pixi.js';
 import type { FederatedPointerEvent } from 'pixi.js';
 import { blockDecl } from '@praxis/schema';
-import type { PortId } from '@praxis/schema';
+import { CONTENT } from '../content';
+import type { BlockDecl, PortId } from '@praxis/schema';
 import { useStore } from '../store';
 import { playback } from '../playback';
 import { blockLabel, blockTooltip } from '../profiles';
 import { checkViolations } from '../violations';
 import { BLOCK_H, BLOCK_W, blockHit, edgeHit, portHit, portPos } from '../geometry';
+
+/** Block decl for rendering/hit-testing: core catalog (§ 3) or a loaded pack
+ *  decl (§ 8 presets registered by the content loader under `<packId>/<id>`). */
+const declOf = (type: string): BlockDecl | undefined => blockDecl(type) ?? CONTENT.ctx.blockTypes.get(type);
 
 const CANVAS_W = 1280;
 const CANVAS_H = 800;
@@ -175,7 +180,7 @@ export function CanvasHost() {
           label.position.set(BLOCK_W / 2, BLOCK_H / 2);
           c.addChild(label);
 
-          const decl = blockDecl(b.type);
+          const decl = declOf(b.type);
           if (decl) {
             for (const port of decl.ports) {
               const abs = portPos(b, port);
@@ -194,7 +199,7 @@ export function CanvasHost() {
         const sc = st.scenario;
         if (!sc) return;
         const pt = { x: ev.global.x, y: ev.global.y };
-        const hitPort = portHit(sc.blocks, pt, (type) => blockDecl(type)?.ports ?? []);
+        const hitPort = portHit(sc.blocks, pt, (type) => declOf(type)?.ports ?? []);
         if (hitPort) {
           if (hitPort.port === 'out') {
             st.startWire(hitPort.blockId);

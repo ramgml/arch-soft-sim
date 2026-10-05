@@ -19,6 +19,13 @@ const profileGlob = import.meta.glob('../../../content/profiles/*.yaml', {
   query: '?raw',
   import: 'default',
 }) as Record<string, string>;
+// Extension packs (§ 8): whole packs/<packId>/ subtrees, loaded after core
+// content in requiresPack order by loadContent().
+const packGlob = import.meta.glob('../../../content/packs/**/*.yaml', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+}) as Record<string, string>;
 
 const rel = (key: string): string => key.replace(/^.*content\//, '');
 
@@ -27,6 +34,7 @@ const files: ContentFile[] = [
   ...Object.entries(trackGlob).map(([key, text]) => ({ path: rel(key), text })),
   ...Object.entries(levelGlob).map(([key, text]) => ({ path: rel(key), text })),
   ...Object.entries(profileGlob).map(([key, text]) => ({ path: rel(key), text })),
+  ...Object.entries(packGlob).map(([key, text]) => ({ path: rel(key), text })),
 ];
 
 const loaded = loadContent(files);

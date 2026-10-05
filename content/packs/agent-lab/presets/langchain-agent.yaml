@@ -1,0 +1,10 @@
+# § 8 preset over the core `worker-pool` (§ 3): a single LangChain
+# AgentExecutor loop — one LLM-driven unit that decides and acts, one step at
+# a time. Not a new primitive (§ 8): type + pinned params + label.
+apiVersion: praxis/v1
+kind: BlockPreset
+metadata: { id: langchain-agent, title: 'LangChain agent', version: 1 }
+block:
+  type: worker-pool
+  label: 'LangChain agent'
+  params: { workers: 1 }

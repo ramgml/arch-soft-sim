@@ -1,0 +1,22 @@
+# agent-lab: CrewAI crew throughput (mirrors the proven R2 shape: the
+# `agent-lab/crewai-crew` preset pins 3 role agents, the knob is the per-step
+# time of their LLM calls).
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: crew-scaling, track: agent-lab/agents-track, title: 'CrewAI crew throughput', titleRu: 'Пропускная способность экипажа CrewAI', mode: concurrency, difficulty: 3, version: 1 }
+blocks:
+  - { id: src, type: source, label: 'Task source', x: 80, y: 200, params: { rate: 150, pattern: constant, burstSize: 10, taskCount: 1000 } }
+  - { id: q, type: queue, label: 'Ingress queue', x: 320, y: 200, params: { capacity: 256, overflow: block } }
+  - { id: crew, type: agent-lab/crewai-crew, label: 'CrewAI crew', x: 560, y: 200, params: { workers: 3, dist: constant, mean: '$step-time', spread: 0 } }
+  - { id: out, type: sink, label: Done, x: 800, y: 200, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: q, port: in }, delay: 0 }
+  - { id: e2, from: { block: q, port: out }, to: { block: crew, port: in }, delay: 0 }
+  - { id: e3, from: { block: crew, port: out }, to: { block: out, port: in }, delay: 0 }
+parameters:
+  - { id: step-time, label: 'LLM step time per role agent, µs', type: int, min: 10000, max: 500000, default: 100000, step: 5000 }
+objective:
+  - { kind: metric, metric: { metric: completed_tasks, comparator: '>=', threshold: 1000 } }
+  - { kind: metric, metric: { metric: throughput, comparator: '>=', threshold: 100 } }
+until: 10000000
+seed: 12345

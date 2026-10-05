@@ -338,6 +338,15 @@ export const useStore = create<EditorState>()((set, get) => ({
     if (!scenario) return;
     const params: Record<string, ParamValue> = {};
     for (const p of scenario.parameters) params[p.id] = paramValues[p.id] ?? p.default;
+    // § 8 presets from the loaded content: a preset block type runs as its base
+    // type with the pinned params (RunConfig.presets, engine § 8)
+    const presets = new Map<string, { extendsType?: string; params: Record<string, { default: number | boolean | string }> }>();
+    for (const [id, decl] of CONTENT.ctx.blockTypes) {
+      if (!decl.extendsType) continue;
+      const pinned: Record<string, { default: number | boolean | string }> = {};
+      for (const [name, p] of Object.entries(decl.params)) pinned[name] = { default: p.default };
+      presets.set(id, { extendsType: decl.extendsType, params: pinned });
+    }
     const config: RunConfig = {
       runId: `run-${Date.now()}`,
       scenario: structuredClone(scenario),
@@ -345,6 +354,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       seed: scenario.seed ?? seed ?? SANDBOX_DEFAULT_SEED,
       until: scenario.until ?? 'completion',
       deadline: scenario.deadline,
+      presets,
     };
     playback.reset();
     set({ runStatus: 'running', objectives: null, playing: false });

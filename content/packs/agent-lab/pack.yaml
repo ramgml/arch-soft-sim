@@ -1,0 +1,33 @@
+# agent-lab — the first real ExtensionPack (data-model.md § 8), proving the
+# pack load pipeline end-to-end on content: presets over EXISTING catalog
+# types (§ 8: preset = type + params + label — no new primitives, no code),
+# one Palette and one Track per § 12, four levels and a language profile (§ 9).
+# Vocabulary: LangChain / LangGraph / CrewAI (architecture.md § 5).
+apiVersion: praxis/v1
+kind: ExtensionPack
+metadata:
+  id: agent-lab
+  title: "Agent Lab — AI agents track (LangChain / LangGraph / CrewAI)"
+  titleRu: "Лаборатория агентов — трек «ИИ-агенты» (LangChain / LangGraph / CrewAI)"
+  version: 1
+  requiresEngine: ">=1"
+  requiresPack: []
+provides:
+  presets:
+    - presets/langchain-agent.yaml
+    - presets/langgraph-flow.yaml
+    - presets/crewai-crew.yaml
+  palettes:
+    - palettes/ai-agents.yaml
+  tracks:
+    - tracks/agents-track.yaml
+  levels:
+    - levels/agent-basics.yaml
+    - levels/graph-flow.yaml
+    - levels/crew-scaling.yaml
+    - levels/handoff-pipeline.yaml
+  profiles:
+    - profiles/python-ai.yaml
+  visualizers: []   # none: declarative pack
+  metrics: []       # none: code extensions via the plugin API only
+  primitives: []    # none: the presets above cover the domain entities

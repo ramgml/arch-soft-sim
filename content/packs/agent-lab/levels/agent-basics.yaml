@@ -1,0 +1,19 @@
+# agent-lab: LangChain agent basics (mirrors the proven R1 shape with the
+# `agent-lab/langchain-agent` preset instead of a raw worker-pool).
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: agent-basics, track: agent-lab/agents-track, title: 'LangChain agent basics', titleRu: 'Основы: агент LangChain', mode: concurrency, difficulty: 1, version: 1 }
+blocks:
+  - { id: src, type: source, label: Tasks, x: 80, y: 200, params: { rate: '$rate', pattern: constant, burstSize: 10, taskCount: 1000 } }
+  - { id: agent, type: agent-lab/langchain-agent, label: 'LangChain agent', x: 400, y: 200, params: { workers: 1, dist: constant, mean: '$agent-time', spread: 0 } }
+  - { id: snk, type: sink, label: Done, x: 720, y: 200, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: agent, port: in }, delay: 0 }
+  - { id: e2, from: { block: agent, port: out }, to: { block: snk, port: in }, delay: 0 }
+parameters:
+  - { id: rate, label: 'Arrival rate, tasks/s', type: float, min: 0.1, max: 100000, default: 10, step: 0.1 }
+  - { id: agent-time, label: 'Agent step time, µs', type: int, min: 10000, max: 500000, default: 100000, step: 5000 }
+objective:
+  - { kind: metric, metric: { metric: completed_tasks, comparator: '==', threshold: 1000 } }
+  - { kind: metric, metric: { metric: latency_p95, comparator: '<=', threshold: 60000000 } }
+seed: 12345
