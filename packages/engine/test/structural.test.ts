@@ -243,6 +243,7 @@ function handlerCtx(opts: { params?: Record<string, ParamValue>; records: Record
       predecessorBuffers: () => [],
       waitForSlot: () => {},
       unwaitForSlot: () => {},
+      cancelWaits: () => {},
       drainBlockedBy: () => {},
       successorOf: () => '',
       outTargets: () => [],

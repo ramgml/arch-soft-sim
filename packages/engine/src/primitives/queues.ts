@@ -165,6 +165,9 @@ export const timeoutRetry: RegisteredPrimitive = {
       s.pending.delete(taskId);
       const task = ctx.services.task(taskId);
       if (!task || isTerminal(task)) return;
+      // § 7.4: the probe may fire while the task is parked in a wait (mutex,
+      // buffer slot) — the attempt is superseded, its wait edges are gone
+      ctx.services.cancelWaits(task.id);
       if (attempt >= retries) {
         // exhausted: total attempts = retries + 1 (§ 4.8). Dead-letter terminal is
         // handled by route; an unconnected dlq ends the task terminal failed.
@@ -193,6 +196,8 @@ export const timeoutRetry: RegisteredPrimitive = {
       s.pending.delete(taskId);
       const task = ctx.services.task(taskId);
       if (!task || isTerminal(task)) return;
+      // same § 7.4 rule as the probe: a waiting task's attempt is superseded
+      ctx.services.cancelWaits(task.id);
       if (attempt >= retries) {
         ctx.services.route(ctx.blockId, 'dlq', task);
         return;

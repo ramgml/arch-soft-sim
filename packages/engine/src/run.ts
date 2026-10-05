@@ -5,7 +5,7 @@
 // All mutable run state lives inside runScenario's closure: runs are isolated
 // and deterministic (DET-1).
 
-import { Scenario, blockDecl } from '@praxis/schema';
+import { PortId, Scenario, blockDecl, finding, type Finding } from '@praxis/schema';
 import { EventLog, LogEvent } from './events.js';
 import { MinHeap } from './heap.js';
 import { createMetricsState, MetricsState } from './metrics.js';
@@ -67,6 +67,56 @@ interface SchedEvent extends RunEvent {
 
 const DEFAULT_DEADLINE_US = 3_600_000_000;
 
+/** § 7 run gate: the violations that make the scenario unrunnable as-is.
+ *  Deliberately NOT the schema validator's authoring rule set (§ 6) — see the
+ *  comment at the call site. */
+function runGateViolations(scenario: Scenario, primitives: PrimitiveRegistry): Finding[] {
+  const out: Finding[] = [];
+  const blockIds = new Set<string>();
+  const typeOf = new Map<string, string>();
+  for (const [i, b] of scenario.blocks.entries()) {
+    if (blockIds.has(b.id)) out.push(finding(`blocks[${i}]`, 'id-uniqueness', `duplicate block id "${b.id}"`));
+    blockIds.add(b.id);
+    typeOf.set(b.id, b.type);
+  }
+  const paramIds = new Set(scenario.parameters.map((p) => p.id));
+  const edgeIds = new Set<string>();
+  for (const [i, e] of scenario.edges.entries()) {
+    if (edgeIds.has(e.id)) out.push(finding(`edges[${i}]`, 'id-uniqueness', `duplicate edge id "${e.id}"`));
+    edgeIds.add(e.id);
+    if (!blockIds.has(e.from.block)) {
+      out.push(finding(`edges[${i}].from.block`, 'edge-endpoints', `edge references unknown block "${e.from.block}"`));
+    } else {
+      const decl = primitives.get(typeOf.get(e.from.block)!);
+      if (decl && !decl.ports.includes(e.from.port as PortId)) {
+        out.push(finding(`edges[${i}].from.port`, 'edge-endpoints', `block "${e.from.block}" (${decl.typeId}) has no port "${e.from.port}"`));
+      }
+    }
+    if (!blockIds.has(e.to.block)) {
+      out.push(finding(`edges[${i}].to.block`, 'edge-endpoints', `edge references unknown block "${e.to.block}"`));
+    } else {
+      if (e.to.port !== 'in') {
+        out.push(finding(`edges[${i}].to.port`, 'edge-endpoints', `edge target port must be "in" (§ 4), got "${e.to.port}"`));
+      }
+      const decl = primitives.get(typeOf.get(e.to.block)!);
+      if (decl && !decl.ports.includes('in')) {
+        out.push(finding(`edges[${i}].to.port`, 'edge-endpoints', `block "${e.to.block}" (${decl.typeId}) has no port "in"`));
+      }
+    }
+  }
+  for (const [i, f] of scenario.faults.entries()) {
+    if (!blockIds.has(f.target)) out.push(finding(`faults[${i}].target`, 'fault-target', `fault targets unknown block "${f.target}"`));
+  }
+  for (const [i, b] of scenario.blocks.entries()) {
+    for (const value of Object.values(b.params)) {
+      if (typeof value === 'string' && value.startsWith('$') && !paramIds.has(value.slice(1))) {
+        out.push(finding(`blocks[${i}].params`, 'param-binding', `binding "${value}" references undeclared parameter "${value.slice(1)}"`));
+      }
+    }
+  }
+  return out;
+}
+
 export interface RunOptions {
   /** transport-only observer (§ 8.3 throttled metrics:batch); never affects results */
   onProgress?: (simTime: number, metrics: Record<string, number>) => void;
@@ -115,6 +165,16 @@ export function runScenario(
     blocks.set(b.id, { type: config.presets?.get(b.type)?.extendsType ?? b.type, state: {} });
   }
 
+  // § 7: an invalid scenario is rejected before the scheduler starts, with the
+  // full violation list (status invalid) — nothing is scheduled, the log stays
+  // empty. The run gate checks the invariants the scheduler itself depends on:
+  // id uniqueness, edge endpoints against the REGISTERED primitives (§ 9 — the
+  // registry is the engine's truth for ports), fault targets, $param bindings.
+  // Authoring discipline (palette/mode, catalog param ranges, objective and
+  // deadline completeness) belongs to the schema validator and has run-level
+  // defaults here.
+  const violations = runGateViolations(scenario, primitives);
+
   // execution-unit capacity for utilization/cost (§ 5.2)
   for (const b of scenario.blocks) {
     if (b.type === 'worker-pool') metricState.units.set(b.id, Number(boundParams.get(b.id)?.workers ?? 4));
@@ -145,6 +205,11 @@ export function runScenario(
       const acc = metricRegistry.get(id)!;
       acc.fold(metricState, full, { simTime: 0, records });
     }
+    // § 7.4: at `partition-end` a `waiting` task whose wake-up counterpart
+    // (wait-for holder) has gone terminal wakes with a failure; without a
+    // partition-end it waits until the run ends (status deadline), still
+    // visible in the wait-for graph (the waitFor entry persists).
+    if (full.type === 'partition-end') wakeStrandedWaiters();
     return full;
   };
 
@@ -202,6 +267,19 @@ export function runScenario(
         participants: cycle.map((n) => n.slice(2)),
       };
       aborted = true;
+    }
+  }
+
+  /** § 7.4: wake waiters whose holder went terminal without releasing them —
+   *  the wake-up counterpart disappeared (e.g. isolated by a partition). */
+  function wakeStrandedWaiters(): void {
+    for (const [waiterId, w] of [...waitFor]) {
+      const holder = tasks.get(w.holder);
+      if (!holder || !isTerminal(holder)) continue;
+      const waiter = tasks.get(waiterId);
+      waitFor.delete(waiterId);
+      if (!waiter || isTerminal(waiter) || waiter.state !== 'waiting') continue;
+      terminalFail(waiter, w.blockId, { reason: 'counterpart-isolated' });
     }
   }
 
@@ -263,6 +341,10 @@ export function runScenario(
       drainBlocks.set(bufferId, set);
       checkDeadlockFrom(`t:${taskId}`);
     },
+    cancelWaits: (taskId) => {
+      waitFor.delete(taskId);
+      slotWaits.delete(taskId);
+    },
     isAborted: () => aborted,
     task: (taskId) => tasks.get(taskId),
     makeTask,
@@ -291,16 +373,18 @@ export function runScenario(
   });
 
   // seed initial events: sources start generating at t=0 (declaration order, DET-3)
-  for (const b of scenario.blocks) {
-    if (b.type === 'source') schedule(0, b.id, { kind: 'generate' });
-  }
-  // faults fire as ordinary scheduled events (§ 6.2)
-  for (const f of scenario.faults) {
-    schedule(f.at, f.target, { kind: 'fault', data: { action: f.action, params: f.params } });
+  if (violations.length === 0) {
+    for (const b of scenario.blocks) {
+      if (b.type === 'source') schedule(0, b.id, { kind: 'generate' });
+    }
+    // faults fire as ordinary scheduled events (§ 6.2)
+    for (const f of scenario.faults) {
+      schedule(f.at, f.target, { kind: 'fault', data: { action: f.action, params: f.params } });
+    }
   }
 
   // ---- run loop (SCH-4): pop minimal event, advance virtual time, execute handler
-  let status: RunStatus = 'completed';
+  let status: RunStatus = violations.length > 0 ? 'invalid' : 'completed';
   let sinceProgress = 0;
   const computeMetrics = (at: number): Record<string, number> => {
     const values: Record<string, number> = {};
@@ -309,7 +393,7 @@ export function runScenario(
     }
     return values;
   };
-  while (true) {
+  while (violations.length === 0) {
     if (aborted) {
       status = 'deadlock';
       break;
@@ -384,7 +468,8 @@ export function runScenario(
     diagnostics:
       status === 'deadlock' ? { deadlock: pendingDeadlock ?? undefined }
         : status === 'deadline' ? { reachedBound: deadlineUs }
-          : undefined,
+          : status === 'invalid' ? { violations }
+            : undefined,
   };
 }
 

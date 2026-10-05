@@ -58,8 +58,12 @@ function nackTo(ctx: PrimitiveCtx, task: Task, attempt = Number(task.meta.attemp
   });
 }
 
-/** Routes an op to the error path and notifies a wrapping breaker. */
-function failOp(ctx: PrimitiveCtx, task: Task): void {
+/** § 8.1: a rejected op is terminal `failed` — the task-failed event fires at
+ *  the rejection point, then the fail port routes the (already terminal) task
+ *  onward for the teardown path. */
+function failOp(ctx: PrimitiveCtx, task: Task, reason: string): void {
+  if (!isTerminal(task)) transition(task, 'failed');
+  ctx.emit({ time: ctx.now, type: 'task-failed', taskId: task.id, data: { taskKind: task.kind, reason } });
   nackTo(ctx, task);
   ctx.services.route(ctx.blockId, 'fail', task);
 }
@@ -360,6 +364,18 @@ export const database: RegisteredPrimitive = {
       return;
     }
     if (event.kind === 'replica-apply') {
+      // § 6.2: an async write acked by the leader but not applied by a replica
+      // that went down before applying is lost at failover — each loss emits
+      // `invariant-violation` and increments the counter (modeled effect).
+      const replica = Number(event.data?.replica);
+      const shard = Number(event.data?.shard ?? 0);
+      if (s.replicaDown.has(`${shard}:${replica}`)) {
+        ctx.emit({ time: ctx.now, type: 'invariant-violation', data: { kind: 'lost-write', shard, replica } });
+        return;
+      }
+      // the isolated minority never applies while split (§ 6.2 — its reads go
+      // stale); writes reach it again after healing, silently
+      if (s.partitionActive && replica >= Math.floor(replicas / 2) + 1) return;
       const taskId = String(event.data?.taskId);
       if (!s.pendingApplies.has(taskId)) return; // async: followers apply silently after the ack
       const left = (s.pendingApplies.get(taskId) ?? 0) - 1;
@@ -376,27 +392,29 @@ export const database: RegisteredPrimitive = {
     admit(ctx, task);
 
     if (s.down) {
-      failOp(ctx, task);
+      failOp(ctx, task, 'service-down');
       return;
     }
     const key = String(task.meta.key ?? task.id);
     const shard = pickShard(ctx, s, key, shards, keyDistribution);
     // leader = replica 0 of the shard; a down leader makes the shard unavailable
     if (s.replicaDown.has(`${shard}:0`)) {
-      failOp(ctx, task);
+      failOp(ctx, task, 'leader-down');
       return;
     }
-    // § 6.2: with sync replication a partition rejects ops (the isolated
-    // minority cannot acknowledge); async keeps serving — the minority simply
-    // never applies while split
-    if (s.partitionActive && replication === 'sync') {
-      failOp(ctx, task);
-      return;
-    }
-
     // § 8.1 convention: a write is stamped meta.write (§ 4.1 source stamping)
     // or marked kind: write by an aggregate — both mean read-modify-write
     const isWrite = task.meta.write === true || task.kind === 'write';
+    // § 6.2: a partition isolates the minority replicas [⌊n/2⌋+1, n). Under
+    // sync replication a WRITE needs every live replica to acknowledge — with
+    // the minority isolated the quorum is unreachable and the write rejects;
+    // reads are served by the majority. Async keeps serving — the minority
+    // never applies while split (its reads go stale).
+    if (s.partitionActive && replication === 'sync' && isWrite) {
+      failOp(ctx, task, 'partition-quorum');
+      return;
+    }
+
     if (!isWrite) {
       // read: the block applies serviceTime deterministically (§ 4.12)
       ctx.schedule(ctx.now + serviceTime, { kind: 'read-done', data: { taskId: task.id } });
@@ -466,12 +484,21 @@ function commitWrite(
   }
   // leader (replica 0) applied at commit; live followers apply after serviceTime
   const followers = liveFollowers(s, replicas, Number(event.data?.shard));
+  // § 6.2: a write acked by the leader while a replica is already down is
+  // never applied there — each lost replica-copy is an invariant violation.
+  // (Isolated-but-alive replicas heal after partition-end, so no event.)
+  const shardOfWrite = Number(event.data?.shard);
+  for (let r = 1; r < replicas; r++) {
+    if (s.replicaDown.has(`${shardOfWrite}:${r}`)) {
+      ctx.emit({ time: ctx.now, type: 'invariant-violation', taskId, data: { kind: 'lost-write', shard: shardOfWrite, replica: r } });
+    }
+  }
   if (replication === 'sync' && followers.length > 0) {
     // sync: ack only after ALL live replicas of the shard applied (§ 4.12)
     s.pendingApplies.set(taskId, followers.length);
   }
   for (const r of followers) {
-    ctx.schedule(ctx.now + serviceTime, { kind: 'replica-apply', data: { taskId, replica: r } });
+    ctx.schedule(ctx.now + serviceTime, { kind: 'replica-apply', data: { taskId, replica: r, shard: Number(event.data?.shard ?? 0) } });
   }
   if (!(replication === 'sync' && followers.length > 0)) {
     // async: ack after the leader applied (replication lag is the scheduled applies)
