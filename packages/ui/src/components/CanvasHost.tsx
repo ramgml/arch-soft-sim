@@ -4,13 +4,14 @@
 // canvas 1280×800 at the host's top-left. Hit testing is geometric and
 // single-dispatch (port > edge > block > empty) so overlapping hit areas
 // resolve deterministically.
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Application, Container, Graphics, Text } from 'pixi.js';
 import type { FederatedPointerEvent } from 'pixi.js';
 import { blockDecl } from '@praxis/schema';
 import type { PortId } from '@praxis/schema';
 import { useStore } from '../store';
 import { playback } from '../playback';
+import { blockLabel, blockTooltip } from '../profiles';
 import { BLOCK_H, BLOCK_W, blockHit, edgeHit, portHit, portPos } from '../geometry';
 
 const CANVAS_W = 1280;
@@ -77,6 +78,9 @@ function edgeArrow(g: Graphics, x2: number, y2: number, angle: number, color: nu
 
 export function CanvasHost() {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  // hover tooltip (mc-20): abstraction + active profile term for the block
+  // under the pointer; scene coords == CSS pixels within the host
+  const [tooltip, setTooltip] = useState<{ x: number; y: number; text: string } | null>(null);
 
   useEffect(() => {
     let disposed = false;
@@ -114,7 +118,7 @@ export function CanvasHost() {
         for (const layer of [edgeLayer, blockLayer]) {
           for (const child of layer.removeChildren()) child.destroy({ children: true });
         }
-        const { scenario, selection } = useStore.getState();
+        const { scenario, selection, profileId } = useStore.getState();
         if (!scenario) return;
         const byId = new Map(scenario.blocks.map((b) => [b.id, b]));
 
@@ -147,7 +151,7 @@ export function CanvasHost() {
           c.addChild(rect);
 
           const label = new Text({
-            text: b.label ?? b.type,
+            text: b.label ?? blockLabel(profileId, b.type),
             style: {
               fontFamily: 'system-ui, sans-serif',
               fontSize: 11,
@@ -212,11 +216,24 @@ export function CanvasHost() {
         cursor.x = ev.global.x;
         cursor.y = ev.global.y;
         if (drag) {
+          setTooltip(null);
           useStore
             .getState()
             .moveBlock(drag.id, Math.max(0, Math.round(ev.global.x - drag.dx)), Math.max(0, Math.round(ev.global.y - drag.dy)));
+          return;
         }
+        // hover tooltip: abstraction + profile term of the block under the pointer
+        const sc = useStore.getState().scenario;
+        if (!sc) return;
+        const hit = blockHit(sc.blocks, { x: ev.global.x, y: ev.global.y });
+        if (!hit) {
+          setTooltip(null);
+          return;
+        }
+        const b = sc.blocks.find((bl) => bl.id === hit)!;
+        setTooltip({ x: ev.global.x + 14, y: ev.global.y + 14, text: blockTooltip(useStore.getState().profileId, b.type) });
       });
+      app.stage.on('pointerleave', () => setTooltip(null));
       const endDrag = () => {
         drag = null;
       };
@@ -253,12 +270,14 @@ export function CanvasHost() {
       let prevScenario: unknown;
       let prevSelection: unknown;
       let prevWire: unknown;
+      let prevProfile: unknown;
       const sync = () => {
         const s = useStore.getState();
-        if (s.scenario !== prevScenario || s.selection !== prevSelection || s.pendingWire !== prevWire) {
+        if (s.scenario !== prevScenario || s.selection !== prevSelection || s.pendingWire !== prevWire || s.profileId !== prevProfile) {
           prevScenario = s.scenario;
           prevSelection = s.selection;
           prevWire = s.pendingWire;
+          prevProfile = s.profileId;
           render();
         }
       };
@@ -271,6 +290,7 @@ export function CanvasHost() {
         scenarioBlocks: () => useStore.getState().scenario?.blocks.length ?? 0,
         scenarioEdges: () => useStore.getState().scenario?.edges.length ?? 0,
         pendingWire: () => useStore.getState().pendingWire,
+        selection: () => useStore.getState().selection,
         faultActive: () => {
           const s = useStore.getState();
           return s.scenario ? activeFaultTargets(s.scenario.faults, playback.virtualTime) : [];
@@ -294,5 +314,13 @@ export function CanvasHost() {
     };
   }, []);
 
-  return <div id="canvas-host" ref={hostRef} className="canvas-host" />;
+  return (
+    <div id="canvas-host" ref={hostRef} className="canvas-host">
+      {tooltip && (
+        <div className="block-tooltip" data-testid="block-tooltip" style={{ left: tooltip.x, top: tooltip.y }}>
+          {tooltip.text}
+        </div>
+      )}
+    </div>
+  );
 }

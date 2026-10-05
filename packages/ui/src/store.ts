@@ -41,6 +41,8 @@ interface EditorState {
   seed: number;
   playing: boolean;
   speed: number;
+  /** Active language profile (data-model § 9) — labels/hints only, null = raw ids. */
+  profileId: string | null;
 
   openLibrary(): void;
   openLevel(levelId: string): void;
@@ -55,6 +57,7 @@ interface EditorState {
   setParam(id: string, value: ParamValue): void;
   run(): void;
   setSpeed(speed: number): void;
+  setProfile(profileId: string | null): void;
   togglePlayback(): void;
   stepPlayback(): void;
   setSeed(seed: number): void;
@@ -118,6 +121,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   seed: SANDBOX_DEFAULT_SEED,
   playing: false,
   speed: 1,
+  profileId: null,
 
   openLibrary: () => {
     playback.reset();
@@ -261,6 +265,9 @@ export const useStore = create<EditorState>()((set, get) => ({
     playback.setSpeed(speed);
     set({ speed });
   },
+
+  // Labels/hints only (§ 9) — engine semantics and run outcomes are unaffected.
+  setProfile: (profileId) => set({ profileId }),
 
   togglePlayback: () => {
     playback.toggle();

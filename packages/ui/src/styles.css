@@ -140,6 +140,32 @@ select {
   background: #f1f5f9;
 }
 
+/* mc-20: hover tooltip for canvas blocks (abstraction + profile term) */
+.block-tooltip {
+  position: absolute;
+  z-index: 20;
+  max-width: 260px;
+  padding: 4px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #0f172a;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 0.12);
+  white-space: nowrap;
+}
+
+/* mc-20: language-profile switcher in the workspace toolbar */
+.profile-switch {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
 .right-panel {
   position: absolute;
   right: 0;

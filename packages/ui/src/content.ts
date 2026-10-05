@@ -14,6 +14,11 @@ const levelGlob = import.meta.glob('../../../content/levels/*.yaml', {
   query: '?raw',
   import: 'default',
 }) as Record<string, string>;
+const profileGlob = import.meta.glob('../../../content/profiles/*.yaml', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+}) as Record<string, string>;
 
 const rel = (key: string): string => key.replace(/^.*content\//, '');
 
@@ -21,6 +26,7 @@ const files: ContentFile[] = [
   { path: 'blocks.yaml', text: blocksYaml },
   ...Object.entries(trackGlob).map(([key, text]) => ({ path: rel(key), text })),
   ...Object.entries(levelGlob).map(([key, text]) => ({ path: rel(key), text })),
+  ...Object.entries(profileGlob).map(([key, text]) => ({ path: rel(key), text })),
 ];
 
 const loaded = loadContent(files);
