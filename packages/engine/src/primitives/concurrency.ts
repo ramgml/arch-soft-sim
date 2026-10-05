@@ -71,6 +71,16 @@ export const source: RegisteredPrimitive = {
 
     const emitOne = (): void => {
       const task = ctx.services.makeTask('request');
+      // § 4.1 meta stamping: key/writeShare/blockingShare/blockingUs. Draw
+      // order is scenario-fixed (DET-2): writeShare draw, then blockingShare.
+      const key = String(ctx.services.param(ctx.blockId, 'key'));
+      if (key !== '') task.meta.key = key;
+      const writeShare = Number(ctx.services.param(ctx.blockId, 'writeShare'));
+      if (writeShare > 0 && ctx.rng.unit() < writeShare) task.meta.write = true;
+      const blockingShare = Number(ctx.services.param(ctx.blockId, 'blockingShare'));
+      if (blockingShare > 0 && ctx.rng.unit() < blockingShare) {
+        task.meta.blockingUs = Number(ctx.services.param(ctx.blockId, 'blockingUs'));
+      }
       ctx.emit({ time: ctx.now, type: 'task-created', taskId: task.id, data: { taskKind: task.kind } });
       transition(task, 'queued');
       ctx.services.route(ctx.blockId, 'out', task);

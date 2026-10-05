@@ -15,9 +15,13 @@ import { Task, isTerminal, transition } from '../task.js';
 // ---- shared helpers ---------------------------------------------------------
 
 /** § 4.7: the event-loop catalog declares no service-time param; the modeled
- *  total per-task service time is exponential with this mean (documented
- *  simplification, slices carve it up below). */
-const EVENT_LOOP_SERVICE_MEAN_US = 100_000;
+ *  per-task service time is exponential with this mean (documented
+ *  simplification, slices carve it up below). The mean models cheap
+ *  asynchronous work (a 200 rps heartbeat workload keeps the loop under its
+ *  lagWarning); an expensive synchronous call is marked per task via
+ *  `meta.blockingUs` (§ 4.1 source stamping) and occupies the loop for its
+ *  full duration — the modeled "blocking task stops everything". */
+const EVENT_LOOP_SERVICE_MEAN_US = 1_000;
 
 /** § 4.9 simplification: primitives cannot observe backend completion (services
  *  do not ack plain forwards), so least-connections/ewma bookkeeping settles a
@@ -34,19 +38,24 @@ function admit(ctx: PrimitiveCtx, task: Task): void {
   if (task.state === 'created') transition(task, 'queued');
 }
 
-/** Ack convention: success signal to the wrapping block (timeout-retry, circuit-breaker). */
-function ackTo(ctx: PrimitiveCtx, task: Task): void {
+/** Ack convention: success signal to the wrapping block (timeout-retry, circuit-breaker).
+ *  `attempt` pins the number under which the call was made — a late response of a
+ *  superseded attempt must not ack the current one. */
+function ackTo(ctx: PrimitiveCtx, task: Task, attempt = Number(task.meta.attempt ?? 0)): void {
   if (task.meta.retryBy === undefined) return;
   ctx.services.schedule(ctx.now, String(task.meta.retryBy), {
     kind: 'ack',
-    data: { taskId: task.id, attempt: Number(task.meta.attempt ?? 0) },
+    data: { taskId: task.id, attempt },
   });
 }
 
 /** Ack convention: a failed downstream op signals failure to `meta.retryBy`. */
-function nackTo(ctx: PrimitiveCtx, task: Task): void {
+function nackTo(ctx: PrimitiveCtx, task: Task, attempt = Number(task.meta.attempt ?? 0)): void {
   if (task.meta.retryBy === undefined) return;
-  ctx.services.schedule(ctx.now, String(task.meta.retryBy), { kind: 'nack', data: { taskId: task.id } });
+  ctx.services.schedule(ctx.now, String(task.meta.retryBy), {
+    kind: 'nack',
+    data: { taskId: task.id, attempt },
+  });
 }
 
 /** Routes an op to the error path and notifies a wrapping breaker. */
@@ -58,8 +67,8 @@ function failOp(ctx: PrimitiveCtx, task: Task): void {
 // ---- § 4.7 event-loop -------------------------------------------------------
 
 interface EventLoopState extends PrimitiveState {
-  /** FIFO of taskIds waiting for the single execution unit */
-  queue: string[];
+  /** FIFO of {taskId, queuedAt} waiting for the single execution unit */
+  queue: { id: string; at: number }[];
   current: { taskId: string; remainingUs: number } | null;
 }
 
@@ -75,10 +84,14 @@ export const eventLoop: RegisteredPrimitive = {
     const lagWarning = Number(ctx.services.param(ctx.blockId, 'lagWarning'));
 
     if (event.kind === 'heartbeat') {
-      // zero-delay heartbeat scheduled exactly at the slice boundary: the lag
-      // measures how far execution fell behind its own schedule (§ 4.7);
-      // data.lagUs feeds the event_loop_lag metric (metrics data contract)
-      const lagUs = ctx.now - Number(event.data?.scheduledAt);
+      // zero-delay heartbeat at the slice boundary: § 5.2 models
+      // event_loop_lag as the heartbeat's scheduling lateness. In a
+      // time-ordered heap an event never fires late, so the lateness is the
+      // loop's backlog at the boundary: how long the oldest queued task has
+      // already waited (0 when the loop keeps up). data.lagUs feeds the
+      // event_loop_lag metric (metrics data contract)
+      const head = s.queue[0];
+      const lagUs = head ? Math.max(0, ctx.now - head.at) : 0;
       if (lagUs > 0) {
         ctx.emit({
           time: ctx.now,
@@ -107,18 +120,24 @@ export const eventLoop: RegisteredPrimitive = {
     admit(ctx, task);
     // while a task is running the loop is occupied: incoming tasks wait in the
     // FIFO — the modeled "synchronous downstream call is not preemptible"
-    s.queue.push(task.id);
+    s.queue.push({ id: task.id, at: ctx.now });
     startNext(ctx, s, sliceLimit);
   },
 };
 
 function startNext(ctx: PrimitiveCtx, s: EventLoopState, sliceLimit: number): void {
   if (s.current || s.queue.length === 0) return;
-  const taskId = s.queue.shift()!;
+  const taskId = s.queue.shift()!.id;
   const task = ctx.services.task(taskId);
   if (!task) return;
   transition(task, 'running');
-  const serviceUs = drawService(ctx.rng, 'exponential', EVENT_LOOP_SERVICE_MEAN_US, 0);
+  // a task carrying meta.blockingUs (§ 4.1 source stamping) is the modeled
+  // synchronous downstream call: the loop is occupied for the full duration,
+  // slice after slice — the call is not preemptible (§ 4.7)
+  const blockingUs = Number(task.meta.blockingUs ?? 0);
+  const serviceUs = blockingUs > 0
+    ? Math.max(1, Math.round(blockingUs))
+    : drawService(ctx.rng, 'exponential', EVENT_LOOP_SERVICE_MEAN_US, 0);
   ctx.emit({ time: ctx.now, type: 'task-started', taskId, data: { serviceUs } });
   const current = { taskId, remainingUs: serviceUs };
   s.current = current;
@@ -375,7 +394,10 @@ export const database: RegisteredPrimitive = {
       return;
     }
 
-    if (task.meta.write !== true) {
+    // § 8.1 convention: a write is stamped meta.write (§ 4.1 source stamping)
+    // or marked kind: write by an aggregate — both mean read-modify-write
+    const isWrite = task.meta.write === true || task.kind === 'write';
+    if (!isWrite) {
       // read: the block applies serviceTime deterministically (§ 4.12)
       ctx.schedule(ctx.now + serviceTime, { kind: 'read-done', data: { taskId: task.id } });
       return;
@@ -619,6 +641,9 @@ function failFast(ctx: PrimitiveCtx, task: Task): void {
 
 interface ServiceState extends PrimitiveState {
   down: boolean;
+  /** taskId → attempt currently in flight; late responses of superseded
+   *  attempts are dropped (a stale success must not complete the task) */
+  inflight: Map<string, number>;
 }
 
 export const service: RegisteredPrimitive = {
@@ -628,6 +653,7 @@ export const service: RegisteredPrimitive = {
   onEvent(state, event, ctx) {
     const s = state as ServiceState;
     s.down ??= false;
+    s.inflight ??= new Map();
     const latency = Number(ctx.services.param(ctx.blockId, 'latency'));
     const errorRate = Number(ctx.services.param(ctx.blockId, 'errorRate'));
     const dist = String(ctx.services.param(ctx.blockId, 'dist'));
@@ -642,14 +668,20 @@ export const service: RegisteredPrimitive = {
     if (event.kind === 'respond') {
       const task = event.taskId ? ctx.services.task(event.taskId) : undefined;
       if (!task || isTerminal(task)) return;
+      // attempt as of call start (§ 4.8): a late response of a superseded
+      // attempt carries the old number and is dropped entirely — no ack, no
+      // route, no second op-failure count
+      const attempt = Number(event.data?.attempt ?? task.meta.attempt ?? 0);
+      if (s.inflight.get(task.id) !== attempt) return;
+      s.inflight.delete(task.id);
       if (event.data?.failed === true) {
         // op-level failure ({op: true} feeds error_rate); the fail port carries the task
         ctx.emit({ time: ctx.now, type: 'task-failed', taskId: task.id, data: { op: true } });
-        nackTo(ctx, task);
+        nackTo(ctx, task, attempt);
         ctx.services.route(ctx.blockId, 'fail', task);
         return;
       }
-      ackTo(ctx, task);
+      ackTo(ctx, task, attempt);
       ctx.services.route(ctx.blockId, 'out', task);
       return;
     }
@@ -662,7 +694,9 @@ export const service: RegisteredPrimitive = {
     // the failure draw happens even under service-down so the draw order stays
     // scenario-fixed (§ 4.14: a down service fails every call until service-up)
     const failed = s.down || ctx.rng.unit() < errorRate;
+    const attempt = Number(task.meta.attempt ?? 0);
+    s.inflight.set(task.id, attempt);
     ctx.emit({ time: ctx.now, type: 'task-started', taskId: task.id, data: { op: true } });
-    ctx.schedule(ctx.now + serviceUs, { kind: 'respond', taskId: task.id, data: { failed } });
+    ctx.schedule(ctx.now + serviceUs, { kind: 'respond', taskId: task.id, data: { failed, attempt } });
   },
 };

@@ -212,16 +212,22 @@ export function runScenario(
       const list = scenario.edges
         .filter((e) => e.from.block === blockId && e.from.port === port)
         .map((e) => ({ edgeId: e.id, to: e.to.block, delay: e.delay }));
+      // § 5.2 dlq_count counts dead-lettered tasks whether or not the dlq port
+      // is wired on: the dead-letter record is emitted at the transition point.
+      const deadLetter = (): void => {
+        if (!isTerminal(task)) transition(task, 'dead-lettered');
+        emitLog({ time: now, type: 'task-failed', taskId: task.id, blockId, data: { taskKind: task.kind, reason: 'dead-letter' } });
+      };
       if (list.length === 0) {
         // § 4: unconnected fail/miss/dlq → terminal failed; dlq provenance in data
         if (port === 'dlq' || port === 'fail' || port === 'miss') {
-          if (port === 'dlq' && !isTerminal(task)) transition(task, 'dead-lettered');
-          terminalFail(task, blockId, port === 'dlq' ? { reason: 'dead-letter' } : { reason: `unconnected-${port}` });
+          if (port === 'dlq') deadLetter();
+          else terminalFail(task, blockId, { reason: `unconnected-${port}` });
         }
         return;
       }
+      if (port === 'dlq') deadLetter();
       const chosen = list[pick ? Math.max(0, Math.min(list.length - 1, pick(list.length))) : 0]!;
-      if (port === 'dlq' && !isTerminal(task)) transition(task, 'dead-lettered');
       schedule(now + chosen.delay, chosen.to, { kind: 'deliver', taskId: task.id, data: { viaEdge: chosen.edgeId, viaPort: port, fromBlock: blockId } });
     },
     param: (blockId, name) => {

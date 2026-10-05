@@ -183,6 +183,31 @@ export const timeoutRetry: RegisteredPrimitive = {
       ctx.schedule(ctx.now + delay + timeout, { kind: 'probe', data: { taskId: task.id, attempt: attempt + 1 } });
       return;
     }
+    if (event.kind === 'nack') {
+      // a downstream op failed (§ 4.14 errorRate): the wrapper owns the retry
+      // policy — same exhausted/backoff rules as a timeout probe. A stale nack
+      // (its attempt was already superseded or acked) is dropped.
+      const taskId = String(event.data?.taskId ?? '');
+      const attempt = Number(event.data?.attempt ?? -1);
+      if (s.pending.get(taskId) !== attempt) return;
+      s.pending.delete(taskId);
+      const task = ctx.services.task(taskId);
+      if (!task || isTerminal(task)) return;
+      if (attempt >= retries) {
+        ctx.services.route(ctx.blockId, 'dlq', task);
+        return;
+      }
+      const backoff = String(ctx.services.param(ctx.blockId, 'backoff'));
+      const backoffBase = Number(ctx.services.param(ctx.blockId, 'backoffBase'));
+      const jitter = Number(ctx.services.param(ctx.blockId, 'jitter'));
+      const delay = backoffDelayUs(ctx, backoff, backoffBase, attempt, jitter);
+      ctx.emit({ time: ctx.now, type: 'task-enqueued', taskId: task.id, data: { retry: true } });
+      task.meta.attempt = attempt + 1;
+      s.pending.set(task.id, attempt + 1);
+      ctx.schedule(ctx.now + delay, { kind: 'retry', data: { taskId: task.id } });
+      ctx.schedule(ctx.now + delay + timeout, { kind: 'probe', data: { taskId: task.id, attempt: attempt + 1 } });
+      return;
+    }
     if (event.kind === 'retry') {
       const taskId = String(event.data?.taskId ?? '');
       const task = ctx.services.task(taskId);
@@ -194,6 +219,9 @@ export const timeoutRetry: RegisteredPrimitive = {
     if (event.kind !== 'deliver') return;
     const task = ctx.services.task(event.taskId!);
     if (!task || isTerminal(task)) return;
+    // a supervised task redelivered over a connected fail edge is already
+    // owned: its nack drove (or will drive) the retry — never reset the count
+    if (s.pending.has(task.id)) return;
     task.meta.attempt = 0;
     task.meta.retryBy = ctx.blockId;
     s.pending.set(task.id, 0);

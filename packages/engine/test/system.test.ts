@@ -244,7 +244,7 @@ apiVersion: praxis/v1
 kind: SandboxScenario
 metadata: { id: loop, title: "loop", mode: async, difficulty: 1, version: 1 }
 blocks:
-  - { id: src, type: source, x: 0, y: 0, params: { rate: 100000, pattern: constant, burstSize: 1, taskCount: 5 } }
+  - { id: src, type: source, x: 0, y: 0, params: { rate: 100, pattern: constant, burstSize: 1, taskCount: 5 } }
   - { id: loop, type: event-loop, x: 10, y: 0, params: { sliceLimit: 4000, lagWarning: 50000 } }
   - { id: snk, type: sink, x: 20, y: 0 }
 edges:
@@ -256,9 +256,31 @@ edges:
     const starts = ofType(result, 'task-started');
     expect(starts).toHaveLength(5);
     for (const e of starts) expect(Number(e.data?.serviceUs)).toBeGreaterThanOrEqual(1);
-    // heartbeats are scheduled exactly at slice boundaries → no modeled lag
+    // the loop keeps up with 100 rps: nothing ever waits in the FIFO, so
+    // every boundary heartbeat finds an empty queue → no modeled lag
     expect(result.metrics.event_loop_lag).toBe(0);
     expect(ofType(result, 'task-waiting')).toHaveLength(0);
+  });
+
+  it('reports backlog lag while a blocking call occupies the loop (§ 4.1 meta.blockingUs)', () => {
+    const result = run(`
+apiVersion: praxis/v1
+kind: SandboxScenario
+metadata: { id: loop-busy, title: "loop busy", mode: async, difficulty: 1, version: 1 }
+blocks:
+  - { id: src, type: source, x: 0, y: 0, params: { rate: 200, pattern: constant, burstSize: 1, taskCount: 40, blockingShare: 0.5, blockingUs: 1000000 } }
+  - { id: loop, type: event-loop, x: 10, y: 0, params: { sliceLimit: 4000, lagWarning: 50000 } }
+  - { id: snk, type: sink, x: 20, y: 0 }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: loop, port: in } }
+  - { id: e2, from: { block: loop, port: out }, to: { block: snk, port: in } }
+`);
+    // ~20 blocking calls × 1e6 µs each occupy the single execution unit: the
+    // 200 rps arrivals pile up behind them and every boundary heartbeat
+    // observes a backlog — lag far above lagWarning
+    expect(result.metrics.event_loop_lag).toBeGreaterThan(50000);
+    const waiting = ofType(result, 'task-waiting');
+    expect(waiting.some((e) => e.data?.lagWarning === true)).toBe(true);
   });
 });
 

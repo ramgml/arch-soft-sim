@@ -87,7 +87,6 @@ function registerCoreMetrics(registry: MetricRegistry): MetricRegistry {
       if (event.type === 'task-created') { s.created++; s.createdAt.push({ time: event.time, count: 1 }); }
       if (event.type === 'task-completed') { s.completed++; s.completedAt.push({ time: event.time, count: 1 }); }
       if (event.type === 'task-dropped') { s.dropped++; s.droppedAt.push({ time: event.time, count: 1 }); }
-      if (event.type === 'task-failed' && event.data?.reason === 'dead-letter') s.dlq++;
       if (event.data?.taskKind === 'request' && (event.type === 'task-completed' || event.type === 'task-failed' || event.type === 'task-dropped' || event.data?.reason === 'dead-letter')) {
         s.requestsTerminal++;
         if (event.type === 'task-completed') s.requestsCompleted++;
