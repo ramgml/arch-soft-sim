@@ -15,6 +15,9 @@ function loadCore() {
   for (const t of readdirSync(join(CONTENT_ROOT, 'tracks')).sort()) {
     files.push({ path: `tracks/${t}`, text: readFileSync(join(CONTENT_ROOT, 'tracks', t), 'utf8') });
   }
+  for (const p of readdirSync(join(CONTENT_ROOT, 'palettes')).sort()) {
+    files.push({ path: `palettes/${p}`, text: readFileSync(join(CONTENT_ROOT, 'palettes', p), 'utf8') });
+  }
   for (const f of readdirSync(join(CONTENT_ROOT, 'levels')).sort()) {
     files.push({ path: `levels/${f}`, text: readFileSync(join(CONTENT_ROOT, 'levels', f), 'utf8') });
   }

@@ -15,6 +15,7 @@ Target repository layout for content (Phase 1):
 content/
   blocks.yaml              # block catalog (generated mirror of § 3 tables)
   tracks/{runtime,system-design,architecture}.yaml  # core Track manifests (§ 12)
+  palettes/{runtime,system-design,architecture}.yaml  # core entity palettes (§ 12)
   levels/*.yaml            # R1–R7, S1–S5, A1–A5 + sandbox, one file per level
   profiles/{go,java,python,rust}.yaml
   packs/<packId>/          # extension packs (§ 8)
@@ -222,11 +223,11 @@ A scenario is valid iff all of the following hold (violations reported as a list
 
 | track | allowed `mode` values | block types |
 |---|---|---|
-| `runtime` | `concurrency`, `async`, `queues` | mode → categories table (below) |
-| `system-design` | `system` | mode → categories table |
-| `architecture` | `ddd`, `clean` | mode → categories table |
+| `runtime` | `concurrency`, `async`, `queues` | union of the track's palettes (§ 12) |
+| `system-design` | `system` | union of the track's palettes (§ 12) |
+| `architecture` | `ddd`, `clean` | union of the track's palettes (§ 12) |
 
-Core tracks resolve block types through the mode → categories table (rule 6); levels of new tracks — through the union of `palettes` from their Track manifest (§ 12).
+Every track — core and pack alike — resolves its allowed block types through the union of the `palettes` of its Track manifest (§ 12); the mode → categories table (rule 6) stays the sandbox validation allow-list and the coarse engine invariant.
 6. Mode → allowed block categories:
 
 | mode | allowed categories |
@@ -502,7 +503,7 @@ metadata:
   titleRu: "ИИ-агенты"
   version: 1
   requiresEngine: ">=1"
-palettes:                        # ≥ 1 palette ids; REQUIRED for tracks outside core
+palettes:                        # ≥ 1 palette ids; REQUIRED for every track
   - agent-lab/llm-entities
   - agent-lab/agent-workflow
 modes: [agent-lab/agent-loop]    # modes that levels of the track MAY declare
@@ -512,17 +513,18 @@ terms: [agent-lab/agent, agent-lab/tool, agent-lab/graph, agent-lab/crew]  # pro
 visualizers: [agent-lab/graph-view]  # UI-side view ids
 ```
 
-Field rules: `palettes` — the union of the palettes is the set of block types allowed in the track's levels; for **core tracks the field is omitted** — their sets are derived from the mode → categories table (§ 6); this is the only special case of the model, fixed here. `modes` / `levels` / `metrics` / `terms` / `visualizers` — ids resolvable in loaded content/registries; any unresolvable id → the track is rejected by validation (the same rule as for packs, § 8).
+Field rules: `palettes` — REQUIRED for every track, core and pack alike; the union of the palettes is the set of block types allowed in the track's levels (§ 6 rule 5). Core palettes live in `content/palettes/*.yaml` (`kind: Palette`, id without the pack prefix) and are catalog-mirrored in `packages/schema` (`CORE_PALETTES`) like `blocks.yaml` mirrors § 3. `modes` / `levels` / `metrics` / `terms` / `visualizers` — ids resolvable in loaded content/registries; any unresolvable id → the track is rejected by validation (the same rule as for packs, § 8).
 
 ### Core tracks
 
-The three core Track manifests (`palettes` is omitted — per the rule above; the `terms` lists are the source of the glossary split, [glossary.md](glossary.md) § Concept matrix):
+The three core Track manifests declare explicit `palettes` like every track (§ 12 field rules; the former core special case is retired); the `terms` lists are the source of the glossary split, [glossary.md](glossary.md) § Concept matrix:
 
 ```yaml
 # content/tracks/runtime.yaml
 apiVersion: praxis/v1
 kind: Track
 metadata: { id: runtime, title: "Concurrency & Async", titleRu: "Многопоточность и асинхронность", version: 1, requiresEngine: ">=1" }
+palettes: [runtime]   # content/palettes/runtime.yaml (§ 12 core palettes)
 modes: [concurrency, async, queues]
 levels: [sequential-processing, worker-pool, races-and-locks, queues-backpressure, event-loop, deadlock-starvation, timeouts-retries-dlq]
 terms: [execution-unit, queue, channel, mutex, atomic, wait-select, timeout, backoff-retry, event-loop, future, backpressure]
@@ -535,6 +537,7 @@ visualizers: []
 apiVersion: praxis/v1
 kind: Track
 metadata: { id: system-design, title: "System Design", titleRu: "Системный дизайн", version: 1, requiresEngine: ">=1" }
+palettes: [system-design]   # content/palettes/system-design.yaml
 modes: [system]
 levels: [load-balancing, caching, sharding-replication, cascading-failure, consistency-cap]
 terms: [circuit-breaker]
@@ -547,6 +550,7 @@ visualizers: []
 apiVersion: praxis/v1
 kind: Track
 metadata: { id: architecture, title: "Architecture", titleRu: "Архитектура", version: 1, requiresEngine: ">=1" }
+palettes: [architecture]   # content/palettes/architecture.yaml
 modes: [ddd, clean]
 levels: [bounded-contexts, aggregates-invariants, ports-adapters, dependency-rule, anti-corruption-layer]
 terms: [aggregate, bounded-context, domain-event, port, adapter, dependency-rule]

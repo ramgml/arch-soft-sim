@@ -8,6 +8,7 @@ import {
   CORE_CHECK_RULES,
   CORE_METRIC_IDS,
   CORE_MODES,
+  CORE_PALETTES,
   CORE_TRACKS,
   MODE_CATEGORIES,
   ParamDecl,
@@ -21,7 +22,8 @@ import { applyToggle } from './toggle.js';
 
 /** Registries a scenario is validated against (§ 6 rule 5: resolvable track/mode/type). */
 export interface ValidationContext {
-  /** Track manifests by id; core tracks preloaded. Pack tracks add `allowedTypes`. */
+  /** Track manifests by id; core tracks preloaded from the catalog mirror.
+   *  Every track carries `allowedTypes` — the union of its palettes (§ 12). */
   tracks: Map<string, TrackInfo>;
   /** Pack block types by full `<packId>/<type>` id (registered primitives or presets). */
   blockTypes: Map<string, BlockDecl>;
@@ -34,10 +36,16 @@ export interface TrackInfo {
   allowedTypes?: ReadonlySet<string>;
 }
 
-/** Context over the three core tracks only (§ 6 rule 5 table). */
+/** Context over the three core tracks only (§ 6 rule 5 table). Core palettes
+ *  come from the catalog mirror (§ 12, CORE_PALETTES) — doc examples validate
+ *  against the same unions as real content. */
 export function coreContext(): ValidationContext {
   const tracks = new Map<string, TrackInfo>();
-  for (const t of CORE_TRACKS) tracks.set(t.id, { id: t.id, modes: t.modes });
+  for (const t of CORE_TRACKS) {
+    const allowed = new Set<string>();
+    for (const paletteId of t.palettes) for (const typeId of CORE_PALETTES[paletteId] ?? []) allowed.add(typeId);
+    tracks.set(t.id, { id: t.id, modes: t.modes, allowedTypes: allowed });
+  }
   return { tracks, blockTypes: new Map() };
 }
 
@@ -104,9 +112,11 @@ export function validateScenario(scenario: Scenario, ctx: ValidationContext): Fi
     findings.push(finding(pathSeg(base, 'mode', true), 'mode-allowed', `sandbox mode "${scenario.metadata.mode}" is not one of the six core modes`));
   }
 
-  // -- allowed block types per track/mode (§ 6 rules 5–6)
+  // -- allowed block types per track/mode (§ 6 rules 5–6): levels resolve
+  // through the union of their track's palettes (§ 12, all tracks); the
+  // sandbox keeps the mode → categories allow-list plus loaded pack palettes
   const categoryAllowed = (type: BlockDecl): boolean => {
-    if (scenario.kind === 'Level' && track && track.allowedTypes) return track.allowedTypes.has(type.id);
+    if (scenario.kind === 'Level') return track?.allowedTypes?.has(type.id) ?? false;
     const cats = MODE_CATEGORIES[scenario.metadata.mode];
     return cats !== undefined && cats.includes(type.category);
   };

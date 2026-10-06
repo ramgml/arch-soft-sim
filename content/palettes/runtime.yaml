@@ -1,0 +1,16 @@
+# § 12 core entity palette of the `runtime` track — authored subset of the
+# core § 3 catalog (concurrency + queues types plus the shared world blocks
+# the track's levels actually use). Catalog mirror: CORE_PALETTES.runtime.
+apiVersion: praxis/v1
+kind: Palette
+metadata: { id: runtime, title: 'Concurrency & Async', titleRu: 'Многопоточность и асинхронность', version: 1, requiresEngine: '>=1' }
+blocks:
+  - source
+  - sink
+  - worker-pool
+  - queue
+  - mutex
+  - event-loop
+  - timeout-retry
+  - database
+  - service

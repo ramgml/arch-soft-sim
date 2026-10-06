@@ -9,6 +9,11 @@ const trackGlob = import.meta.glob('../../../content/tracks/*.yaml', {
   query: '?raw',
   import: 'default',
 }) as Record<string, string>;
+const paletteGlob = import.meta.glob('../../../content/palettes/*.yaml', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+}) as Record<string, string>;
 const levelGlob = import.meta.glob('../../../content/levels/*.yaml', {
   eager: true,
   query: '?raw',
@@ -33,6 +38,7 @@ const rel = (key: string): string => key.replace(/^.*content\//, '');
 const files: ContentFile[] = [
   { path: 'blocks.yaml', text: blocksYaml },
   ...Object.entries(trackGlob).map(([key, text]) => ({ path: rel(key), text })),
+  ...Object.entries(paletteGlob).map(([key, text]) => ({ path: rel(key), text })),
   ...Object.entries(levelGlob).map(([key, text]) => ({ path: rel(key), text })),
   ...Object.entries(profileGlob).map(([key, text]) => ({ path: rel(key), text })),
   ...Object.entries(packGlob).map(([key, text]) => ({ path: rel(key), text })),

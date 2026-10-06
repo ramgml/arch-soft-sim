@@ -26,12 +26,13 @@ export const paletteSchema = z.strictObject({
   blocks: z.array(coreOrPackId).min(1),
 });
 
-/** § 12 Track. `palettes` is omitted for core tracks (the only special case of the model). */
+/** § 12 Track. `palettes` is REQUIRED for every track — core and pack alike;
+ *  the union of the palettes is the track's allowed block-type set (§ 6 rule 5). */
 export const trackSchema = z.strictObject({
   apiVersion: z.literal('praxis/v1'),
   kind: z.literal('Track'),
   metadata: manifestMetadata,
-  palettes: z.array(coreOrPackId).min(1).optional(),
+  palettes: z.array(coreOrPackId).min(1),
   modes: z.array(z.string().min(1)).min(1),
   levels: z.array(coreOrPackId),
   metrics: z.array(z.string().min(1)),

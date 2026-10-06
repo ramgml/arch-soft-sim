@@ -1,0 +1,16 @@
+# § 12 core entity palette of the `system-design` track — authored subset of
+# the core § 3 catalog (system + queues types the track's levels use).
+# Catalog mirror: CORE_PALETTES['system-design'].
+apiVersion: praxis/v1
+kind: Palette
+metadata: { id: system-design, title: 'System Design', titleRu: 'Системный дизайн', version: 1, requiresEngine: '>=1' }
+blocks:
+  - source
+  - sink
+  - worker-pool
+  - queue
+  - load-balancer
+  - cache
+  - circuit-breaker
+  - database
+  - service

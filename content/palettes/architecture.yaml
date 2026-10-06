@@ -1,0 +1,18 @@
+# § 12 core entity palette of the `architecture` track — ddd/clean entities
+# plus the shared world (source/sink/service/database/timeout-retry) its
+# levels model against. Catalog mirror: CORE_PALETTES.architecture.
+apiVersion: praxis/v1
+kind: Palette
+metadata: { id: architecture, title: 'Architecture', titleRu: 'Архитектура', version: 1, requiresEngine: '>=1' }
+blocks:
+  - source
+  - sink
+  - timeout-retry
+  - database
+  - service
+  - bounded-context
+  - aggregate
+  - domain-event
+  - port
+  - adapter
+  - layer

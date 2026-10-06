@@ -112,7 +112,14 @@ until: 1000000
 
   it('flags a single backend load-balancer', () => {
     const src = MINIMAL.replace('- { id: src, type: source, x: 0, y: 0 }', '- { id: src, type: load-balancer, x: 0, y: 0 }');
-    expect(rules(loadScenarioText(src).errors)).toContain('port-arity');
+    // load-balancer is outside the runtime palette (§ 6 rule 5) — the arity
+    // rule under test needs a context that admits the type first
+    const runtime = coreContext().tracks.get('runtime')!;
+    const ctx: ValidationContext = {
+      tracks: new Map([['runtime', { ...runtime, allowedTypes: new Set([...(runtime.allowedTypes ?? []), 'load-balancer']) }]]),
+      blockTypes: new Map(),
+    };
+    expect(rules(loadScenarioText(src, ctx).errors)).toContain('port-arity');
   });
 
   it('allows mutex multi-out (§ 4 exception, engine § 4.6 routing)', () => {

@@ -4,9 +4,10 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { stringify } from 'yaml';
+import { parse, stringify } from 'yaml';
 import { ContentFile, loadContent } from '../src/content.js';
-import { CORE_TERMS } from '../src/catalog.js';
+import { CORE_PALETTES, CORE_TERMS } from '../src/catalog.js';
+import { validateScenario } from '../src/validate.js';
 
 const FIX = join(import.meta.dirname, 'fixtures');
 
@@ -64,14 +65,22 @@ function coreProfiles(): ContentFile[] {
 }
 
 describe('core content (§ 1)', () => {
-  it('loads § 12 core tracks, levels and profiles with zero findings', () => {
-    const files = [...fixtureFiles(join(FIX, 'content', 'tracks')).map((f) => ({ ...f, path: `tracks/${f.path}` })), ...coreLevels(), ...coreProfiles()];
+  it('loads § 12 core tracks, palettes, levels and profiles with zero findings', () => {
+    const files = [
+      ...fixtureFiles(join(FIX, 'content', 'tracks')).map((f) => ({ ...f, path: `tracks/${f.path}` })),
+      ...fixtureFiles(join(FIX, 'content', 'palettes')).map((f) => ({ ...f, path: `palettes/${f.path}` })),
+      ...coreLevels(),
+      ...coreProfiles(),
+    ];
     const { findings, content } = loadContent(files);
     expect(findings).toEqual([]);
     expect(content?.tracks.size).toBe(3);
+    expect(content?.palettes.size).toBe(3);
     expect(content?.levels.size).toBe(17);
     expect(content?.profiles.size).toBe(4);
     expect(content?.ctx.tracks.get('runtime')?.modes).toEqual(['concurrency', 'async', 'queues']);
+    // § 6 rule 5 unified: core tracks carry allowedTypes from their palette union
+    expect(content?.ctx.tracks.get('runtime')?.allowedTypes).toContain('source');
   });
 
   it('rejects a core profile missing one of the 18 terms (§ 9)', () => {
@@ -80,12 +89,62 @@ describe('core content (§ 1)', () => {
     const { findings } = loadContent(files);
     expect(findings.some((f) => f.message.includes('execution-unit'))).toBe(true);
   });
+
+  it('rejects a core track referencing an unknown palette (§ 12 field rules)', () => {
+    const files = [
+      {
+        path: 'tracks/runtime.yaml',
+        text: stringify({
+          apiVersion: 'praxis/v1',
+          kind: 'Track',
+          metadata: { id: 'runtime', title: 'Concurrency & Async', version: 1, requiresEngine: '>=1' },
+          palettes: ['nope'],
+          modes: ['concurrency', 'async', 'queues'],
+          levels: ['sequential-processing'],
+          terms: [],
+          metrics: [],
+          visualizers: [],
+        }),
+      },
+      ...coreLevels(),
+      ...coreProfiles(),
+    ];
+    const { findings } = loadContent(files);
+    expect(findings.some((f) => f.rule === 'track-resolvable' && f.message.includes('unknown palette "nope"'))).toBe(true);
+  });
+
+  it('every real content level validates against its track palette union (§ 6 rule 5, continuity)', () => {
+    const root = join(import.meta.dirname, '../../../content');
+    const files: ContentFile[] = [{ path: 'blocks.yaml', text: readFileSync(join(root, 'blocks.yaml'), 'utf8') }];
+    for (const dir of ['tracks', 'palettes', 'levels', 'profiles']) {
+      for (const f of readdirSync(join(root, dir)).sort()) {
+        files.push({ path: `${dir}/${f}`, text: readFileSync(join(root, dir, f), 'utf8') });
+      }
+    }
+    const { findings, content } = loadContent(files);
+    expect(findings).toEqual([]);
+    for (const [id, level] of content!.levels) {
+      if (level.kind !== 'Level') continue;
+      const res = validateScenario(level, content!.ctx);
+      const typeFindings = res.filter((f) => f.rule === 'block-type-allowed');
+      expect(typeFindings, `level ${id} outside its track palette`).toEqual([]);
+    }
+  });
+
+  it('content/palettes/*.yaml mirror the catalog CORE_PALETTES (generated mirror of § 12)', () => {
+    const root = join(import.meta.dirname, '../../../content/palettes');
+    for (const [trackId, expected] of Object.entries(CORE_PALETTES)) {
+      const doc = parse(readFileSync(join(root, `${trackId}.yaml`), 'utf8')) as { blocks: string[] };
+      expect(doc.blocks, `palette ${trackId}`).toEqual(expected);
+    }
+  });
 });
 
 describe('pack pipeline (§ 8)', () => {
   it('loads the agent-lab pack from § 12: namespace, palette union, id resolution', () => {
     const files = [
       ...fixtureFiles(join(FIX, 'content', 'tracks')).map((f) => ({ ...f, path: `tracks/${f.path}` })),
+      ...fixtureFiles(join(FIX, 'content', 'palettes')).map((f) => ({ ...f, path: `palettes/${f.path}` })),
       ...coreLevels(),
       ...fixtureFiles(join(FIX, 'content', 'packs')).map((f) => ({ ...f, path: `packs/${f.path}` })),
     ];

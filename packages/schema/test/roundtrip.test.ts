@@ -9,8 +9,10 @@ import { loadScenarioText } from '../src/load.js';
 import { CORE_BLOCKS, blockDecl } from '../src/catalog.js';
 
 // middle blocks of the generated pipeline: no `sink` (endpoints are forced
-// source/sink, and a mid-chain sink would violate § 4 out arity)
-const TYPES = ['queue', 'worker-pool', 'service', 'cache', 'rate-limiter'] as const;
+// source/sink, and a mid-chain sink would violate § 4 out arity); every type
+// is inside the runtime track palette (§ 6 rule 5 — the generator emits
+// `track: runtime` levels)
+const TYPES = ['queue', 'worker-pool', 'service'] as const;
 
 const paramsArb = fc
   .constantFrom(...TYPES)
