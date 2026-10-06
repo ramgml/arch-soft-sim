@@ -606,8 +606,9 @@ engine.on({
     // The run is over — every task in flight is dead. Drop the dot animation
     // now: otherwise the last batches keep their dots frozen on canvas until
     // the next run, and dragging blocks afterwards leaves them pointing at
-    // stale coordinates (off-wire residue).
-    playback.reset();
+    // stale coordinates (off-wire residue). `finish` keeps `vt` so the sticky
+    // fault highlight survives (e2e faults.spec.ts).
+    playback.finish();
     // Level win (all objectives satisfied — the RunControls banner condition)
     // records progress: local record + queued service sync (architecture § 7).
     if (

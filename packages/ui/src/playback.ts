@@ -73,6 +73,16 @@ export class PlaybackController {
     this.playing = false;
   }
 
+  /** Run is over: drop the dots and jump `vt` to the end of the log — the
+   * canvas fault highlight (`activeFaultTargets`) stays sticky after the run.
+   * (`vt` cannot be merely preserved: `load()` restarts it at 0 on every
+   * events batch, so at `end` it is far below the last fault moment.) */
+  finish(): void {
+    this.tasks.clear();
+    this.vt = this.endT;
+    this.playing = false;
+  }
+
   play(): void {
     this.playing = true;
   }
