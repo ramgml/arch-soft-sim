@@ -67,6 +67,7 @@ const levelWithFault: LevelScenario = {
   objective: [{ kind: 'metric', metric: { metric: 'completed_tasks', comparator: '>=', threshold: 100 } }],
   until: 10000000,
   seed: 777,
+  toggles: [],
   faults: [{ at: 1000000, action: 'service-down', target: 'service-3' }],
 };
 

@@ -2,9 +2,10 @@
 // controls, run inspector (mode metrics), inspector, objectives, metrics, hint
 // box and sandbox extras. The toolbar hosts the language-profile switcher
 // (data-model § 9, mc-20), the mode selector, which re-filters the palette and
-// is saved in the scenario (§ 2 metadata.mode), and the event-storming
-// workbench (sandbox, ddd/clean: empty-canvas click = domain-event sticker,
-// group select = declaration-order bounded-context membership).
+// is saved in the scenario (§ 2 metadata.mode), the event-storming workbench
+// (sandbox, ddd/clean: empty-canvas click = domain-event sticker, group select
+// = declaration-order bounded-context membership), and the level-toggle
+// control (§ Level toggles): named variants, switched BEFORE the run.
 import { useEffect } from 'react';
 import { CORE_MODES } from '@praxis/schema';
 import { useStore } from '../store';
@@ -33,6 +34,9 @@ export function Workspace() {
   const stormGroup = useStore((s) => s.stormGroup);
   const toggleStorm = useStore((s) => s.toggleStorm);
   const setStormGroup = useStore((s) => s.setStormGroup);
+  const activeToggle = useStore((s) => s.activeToggle);
+  const setToggle = useStore((s) => s.setToggle);
+  const runStatus = useStore((s) => s.runStatus);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -51,6 +55,10 @@ export function Workspace() {
 
   if (!scenario || route.view !== 'workspace') return null;
   const isLevel = route.kind === 'level';
+  // variants are named in the base document (§ Level toggles); the working
+  // snapshot is materialized without them
+  const baseLevel = useStore((s) => s.baseScenario);
+  const toggles = baseLevel && baseLevel.kind === 'Level' ? baseLevel.toggles : [];
 
   return (
     <div className="workspace">
@@ -118,6 +126,26 @@ export function Workspace() {
                 </select>
               )}
             </>
+          )}
+          {toggles.length > 0 && (
+            <label className="profile-switch">
+              <span className="muted">Variant</span>
+              <select
+                data-testid="toggle-select"
+                data-active-toggle={activeToggle ?? 'base'}
+                value={activeToggle ?? ''}
+                onChange={(e) => setToggle(e.target.value === '' ? null : e.target.value)}
+                disabled={runStatus === 'running'}
+                aria-label="Level toggle"
+              >
+                <option value="">as authored</option>
+                {toggles.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.title}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
         </div>
         <RunControls />

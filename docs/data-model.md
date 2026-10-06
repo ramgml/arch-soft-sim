@@ -73,6 +73,12 @@ faults:                        # optional; deterministic fault injection (engine
     action: replica-down       # partition-start | partition-end | replica-down | replica-up | service-down | service-up
     target: db-1               # block id
     params: { shard: 0, replica: 1 }
+toggles:                       # optional, kind: Level only; named variants — § Level toggles
+  - id: in-memory
+    title: "InMemoryAdapter"
+    blocks:
+      - { id: db-1, type: queue, params: { capacity: 64, overflow: block } }
+    removeEdges: [e1]
 ```
 
 Field rules:
@@ -87,6 +93,68 @@ Field rules:
 - `objective` — a list; **all items must hold** for the objective to be satisfied. Item keys: `kind` (required), `when?`, `metric?` (`kind: metric`), `rule?`/`params?` (`kind: check`). Comparators live inside `metric`: `comparator: "<=" | ">=" | "=="`; `window` optional (`µs`). For `kind: check`: `rule` — a core rule (`dependency-rule` / `context-isolation`, § 7) or a namespaced pack rule `<packId>/<ruleId>` (§ 7), `params` optional.
 - `when` — the item applies only if parameter `param` equals `value` (used for player-chosen contracts, e.g. [levels.md](levels.md) `consistency-cap` (S12)).
 - `until` / `deadline` / `faults` — see [simulation-engine.md](simulation-engine.md) § 6; all three are part of the scenario snapshot and therefore deterministic.
+- `toggles` — `kind: Level` only (MUST NOT be present for `kind: SandboxScenario`); named variants of the level — see § Level toggles. `toggles[].id` — kebab-case, unique among the level's toggles.
+
+### Level toggles
+
+`toggles` — **named variants** of a `kind: Level` scenario: pre-authored swaps of block bindings and wiring that the player flips **before the run**. The motivating case is [levels.md](levels.md) `ports-adapters` (A3) — swapping `PostgresAdapter` for `InMemoryAdapter` without editing domain blocks. A toggle is a **patch over the level snapshot as authored** (the *base* snapshot); applying it yields an **alternative snapshot** — a complete scenario in its own right, not a runtime mode.
+
+Patch lists (applied to the base snapshot; ids absent from every list are never touched):
+
+1. `blocks` — block upserts by `id`. For a block of the base snapshot the listed fields are replaced: `type` — the block-type swap; `label`; `params` — the **whole** `params` map is replaced, not merged; fields not listed keep their authored values. An upsert with a **new** `id` appends a block and then MUST declare `type`, `x`, `y` (§ 6 rule 7). Canvas geometry (`x`, `y`) of existing blocks is never patched — the layout is stable across variants.
+2. `edges` — edge upserts by `id`, same shape as the scenario's `edges` (§ 2): an edge of the base snapshot is replaced **in place** (declaration order preserved), a new `id` is appended in `edges` order.
+3. `removeEdges` — the listed edges are dropped.
+4. `removeBlocks` — the listed blocks are dropped; edges that touched a dropped block MUST be removed (`removeEdges`) or retargeted (`edges`) by the same patch — a variant with a dangling edge is invalid (§ 6 rule 7).
+
+Semantics (normative):
+
+- **Named** — `id` kebab-case, unique among the level's toggles; `title`/`titleRu` are the variant's UI labels.
+- **Only the listed entries change** — a block/edge id absent from the patch is byte-identical in the variant: the swap touches exactly what it names. Applying **materializes** the snapshot: the variant carries `toggles: []` (variants are named only in the base document), making it a complete standalone `praxis/v1` document — exportable, shareable and replayable like any other scenario snapshot.
+- **Idempotent** — applying a toggle to its own variant changes nothing: `apply(apply(base, t), t) = apply(base, t)`. Toggles are mutually exclusive alternatives over the base snapshot, not cumulative patches.
+- **Deterministic** — a toggle names an alternative scenario **snapshot**, so the determinism contract ([simulation-engine.md](simulation-engine.md) § Determinism contract) is untouched. The player picks a variant **before the run** (the control is disabled once a run starts); from run start the triple is (scenario snapshot, parameter overrides, `seed`) over the **applied** snapshot, so every variant keeps the replay guarantee — the same variant + params + `seed` replays identically (DET-1/DET-4).
+- **Shared fields** — `metadata`, `parameters`, `objective`, `seed`, `until`, `deadline`, `faults` belong to the level and are never patched: `$param` bindings and `faults[].target` ids stay valid across variants (a block that is a fault target therefore MUST NOT be removed — the variant would violate § 6).
+- **Validation** — the base document and every variant snapshot MUST pass § 6 Validation in full; since the variant carries no `toggles`, rule 7 applies to the base document only. The editor validator checks the base and each variant on load.
+
+Complete example (shipped as [levels.md](levels.md) `ports-adapters` (A3), `content/levels/ports-adapters.yaml`): the base snapshot wires the domain side to a `PostgresAdapter` over a `database` — the wiring calls outward, so `dependency-rule` lists the edges; the variant `in-memory` swaps in a **different** `adapter` block (`InMemoryAdapter`) **in front of the same `port`** — the dependency turns inward (`adapter` → `port`) — and the `database` leaves with the old binding. The domain-side blocks (`src`, `repo`, `snk`) are untouched:
+
+```yaml
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: ports-adapters, track: architecture, title: 'Ports and adapters', titleRu: 'Порты и адаптеры', mode: clean, difficulty: 4, version: 1 }
+blocks:
+  - { id: src, type: source, label: 'Use cases', x: 80, y: 200, params: { rate: 200, pattern: constant, burstSize: 1, taskCount: 1000 } }
+  - { id: repo, type: port, label: OrdersRepo, x: 320, y: 200, params: { name: OrdersRepo } }
+  - { id: pg, type: adapter, label: PostgresAdapter, x: 560, y: 200, params: { name: PostgresAdapter, direction: driven } }
+  - { id: db, type: database, label: Postgres, x: 800, y: 200, params: { shards: 1, replicas: 1, replication: async, serviceTime: 50000 } }
+  - { id: snk, type: sink, label: Done, x: 1040, y: 200, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: repo, port: in }, delay: 0 }
+  - { id: e2, from: { block: repo, port: out }, to: { block: pg, port: in }, delay: 0 }
+  - { id: e3, from: { block: pg, port: out }, to: { block: db, port: in }, delay: 0 }
+  - { id: e4, from: { block: db, port: out }, to: { block: snk, port: in }, delay: 0 }
+parameters: []
+objective:
+  - { kind: check, rule: dependency-rule }
+  - { kind: metric, metric: { metric: invariant_violations, comparator: '==', threshold: 0 } }
+toggles:                       # named variants — § Level toggles
+  - id: in-memory
+    title: 'InMemoryAdapter'
+    titleRu: 'InMemoryAdapter (в памяти)'
+    blocks:                    # a NEW adapter block: same port, different adapter
+      - id: mem
+        type: adapter
+        label: 'InMemoryAdapter'
+        x: 560
+        y: 200
+        params: { name: InMemoryAdapter, direction: driven }
+    edges:                     # rewired: the dependency turns inward
+      - { id: e1, from: { block: src, port: out }, to: { block: mem, port: in }, delay: 0 }
+      - { id: e2, from: { block: mem, port: out }, to: { block: repo, port: in }, delay: 0 }
+      - { id: e3, from: { block: repo, port: out }, to: { block: snk, port: in }, delay: 0 }
+    removeBlocks: [pg, db]     # the old binding and its database leave
+    removeEdges: [e4]
+seed: 12345
+```
 
 ---
 
@@ -169,6 +237,7 @@ Core tracks resolve block types through the mode → categories table (rule 6); 
 | `clean` | all six |
 
 Rationale: `system` blocks (database, service, cache) are the shared "world" every mode models against; modes are overlays on one engine ([architecture.md](architecture.md) § Simulation modes), the table is the coarse validation allow-list. Sandbox scenarios validate `blocks[].type` against the core mode → categories table (rule 6) **plus** the union of `palettes` of all loaded packs (§ 8, § 12); a type whose pack is not loaded → `invalid`. `faults[].action` ∈ closed list (§ 2); `faults[].target` references an existing block.
+7. `toggles` (§ Level toggles): `toggles[].id` unique; every `blocks[].id`, `removeBlocks[]` and `removeEdges[]` entry references an id of the base snapshot; a block id appears in at most one of `blocks`/`removeBlocks` and an edge id in at most one of `edges`/`removeEdges`; a block upsert with a new `id` declares `type`, `x`, `y`; a toggle changes at least one block or edge; every variant snapshot (base + patch, materialized with an empty `toggles` list) satisfies rules 1–6 itself.
 
 ---
 

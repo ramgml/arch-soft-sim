@@ -6,6 +6,7 @@
 export * from '../../schema/src/catalog.js';
 export * from '../../schema/src/errors.js';
 export * from '../../schema/src/scenario.js';
+export * from '../../schema/src/toggle.js';
 export * from '../../schema/src/manifests.js';
 export * from '../../schema/src/validate.js';
 export * from '../../schema/src/load.js';

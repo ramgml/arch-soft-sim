@@ -1,7 +1,7 @@
 // Editor state (Zustand) — routing, scenario mutations, inspector values,
 // run assembly + engine message routing, sandbox persistence, pack registry.
 import { create } from 'zustand';
-import { blockDecl, dumpScenario, loadScenarioText, sandboxScenarioSchema } from '@praxis/schema';
+import { applyToggle, blockDecl, dumpScenario, loadScenarioText, sandboxScenarioSchema } from '@praxis/schema';
 import type { Finding, PackDocument, Scenario, ScenarioFault, SandboxScenario, SharePayload, ValidationResult } from '@praxis/schema';
 import type { ObjectiveResult, RunConfig, RunStatus } from '@praxis/engine';
 import type { LogEvent } from '@praxis/engine';
@@ -37,6 +37,11 @@ export interface NewParamInput {
 interface EditorState {
   route: Route;
   scenario: Scenario | null;
+  /** The level snapshot as authored (§ Level toggles): every variant re-applies
+   *  to this base, so switching is exact and idempotent. null in the sandbox. */
+  baseScenario: Scenario | null;
+  /** Active level toggle id (§ Level toggles); null = the base snapshot. */
+  activeToggle: string | null;
   paramValues: Record<string, ParamValue>;
   selection: Selection;
   pendingWire: { blockId: string } | null;
@@ -86,6 +91,7 @@ interface EditorState {
   completeWire(toBlockId: string): void;
   deleteSelection(): void;
   setParam(id: string, value: ParamValue): void;
+  setToggle(toggleId: string | null): void;
   run(): void;
   setSpeed(speed: number): void;
   setProfile(profileId: string | null): void;
@@ -148,6 +154,8 @@ const RESET_RUN: Partial<EditorState> = {
 export const useStore = create<EditorState>()((set, get) => ({
   route: { view: 'library' },
   scenario: null,
+  baseScenario: null,
+  activeToggle: null,
   paramValues: {},
   selection: null,
   pendingWire: null,
@@ -180,6 +188,8 @@ export const useStore = create<EditorState>()((set, get) => ({
     set({
       route: { view: 'workspace', kind: 'level', levelId },
       scenario,
+      baseScenario: structuredClone(src),
+      activeToggle: null,
       paramValues: defaultsOf(scenario),
       seed: scenario.seed ?? SANDBOX_DEFAULT_SEED,
       ...RESET_RUN,
@@ -208,6 +218,8 @@ export const useStore = create<EditorState>()((set, get) => ({
     set({
       route: { view: 'workspace', kind: 'sandbox' },
       scenario,
+      baseScenario: null,
+      activeToggle: null,
       paramValues: defaultsOf(scenario),
       seed: scenario.seed ?? SANDBOX_DEFAULT_SEED,
       ...RESET_RUN,
@@ -370,6 +382,21 @@ export const useStore = create<EditorState>()((set, get) => ({
   },
 
   setParam: (id, value) => set({ paramValues: { ...get().paramValues, [id]: value } }),
+
+  // § Level toggles: a variant is a patch over the BASE snapshot, so switching
+  // re-derives the working snapshot from `baseScenario` (edits to blocks/edges
+  // since opening are discarded; parameter values persist — `parameters` are
+  // shared by all variants). Pre-run control: refused while a run is in flight.
+  setToggle: (toggleId) => {
+    const st = get();
+    const base = st.baseScenario;
+    if (!base || base.kind !== 'Level' || st.runStatus === 'running') return;
+    const toggle = toggleId === null ? undefined : base.toggles.find((t) => t.id === toggleId);
+    if (toggleId !== null && !toggle) return;
+    const scenario = toggle ? applyToggle(base, toggle) : structuredClone(base);
+    playback.reset();
+    set({ scenario, activeToggle: toggleId, ...RESET_RUN });
+  },
 
   run: () => {
     const { scenario, paramValues, seed } = get();

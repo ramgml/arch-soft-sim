@@ -5,6 +5,7 @@
 export * from './catalog.js';
 export * from './errors.js';
 export * from './scenario.js';
+export * from './toggle.js';
 export * from './manifests.js';
 export * from './validate.js';
 export * from './load.js';
