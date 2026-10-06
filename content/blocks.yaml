@@ -1,25 +1,180 @@
 # Generated mirror of the § 3 core block catalog (data-model.md) — validated
-# against @praxis/schema CORE_BLOCKS on load; param ranges live in the catalog.
+# against @praxis/schema CORE_BLOCKS on load; param ranges live in the catalog,
+# `doc`/`docRu` mirror the § 3 documentation fields (types and params).
 apiVersion: praxis/v1
 kind: BlocksMirror
 blocks:
-  - { id: source, category: concurrency, ports: [out] }
-  - { id: sink, category: concurrency, ports: [in] }
-  - { id: worker-pool, category: concurrency, ports: [in, out, fail] }
-  - { id: channel, category: concurrency, ports: [in, out] }
-  - { id: mutex, category: concurrency, ports: [in, out] }
-  - { id: queue, category: queues, ports: [in, out] }
-  - { id: timeout-retry, category: queues, ports: [in, out, dlq] }
-  - { id: rate-limiter, category: queues, ports: [in, out] }
-  - { id: event-loop, category: async, ports: [in, out] }
-  - { id: load-balancer, category: system, ports: [in, out] }
-  - { id: cache, category: system, ports: [in, out, miss] }
-  - { id: database, category: system, ports: [in, out, fail] }
-  - { id: circuit-breaker, category: system, ports: [in, out, fail] }
-  - { id: service, category: system, ports: [in, out, fail] }
-  - { id: bounded-context, category: ddd, ports: [] }
-  - { id: aggregate, category: ddd, ports: [in, out] }
-  - { id: domain-event, category: ddd, ports: [in, out] }
-  - { id: port, category: clean, ports: [in, out] }
-  - { id: adapter, category: clean, ports: [in, out] }
-  - { id: layer, category: clean, ports: [in, out] }
+  - id: source
+    category: concurrency
+    ports: [out]
+    doc: "Generates task traffic into the graph and stamps task meta (`key`, `write`, `blockingUs`). Place it at the left edge of the scenario: its single `out` port feeds the first processing block, and downstream backpressure stalls generation."
+    docRu: "Генерирует поток задач в граф и проставляет meta задач (`key`, `write`, `blockingUs`). Размещается на левом краю сценария: единственный порт `out` питает первый блок обработки, а backpressure снизу останавливает генерацию."
+    params:
+      rate: { doc: "Task arrival rate, tasks/s.", docRu: "Скорость прихода задач, tasks/s." }
+      pattern: { doc: "Inter-arrival pattern: `constant`, `poisson`, `burst` or `ramp`.", docRu: "Закон интервалов между задачами: `constant`, `poisson`, `burst` или `ramp`." }
+      burstSize: { doc: "Tasks generated per burst tick (`burst` pattern), tasks.", docRu: "Число задач за один такт пачки (шаблон `burst`), задач." }
+      taskCount: { doc: "Total tasks generated before the source stops, tasks.", docRu: "Всего задач, после которых источник останавливается, задач." }
+      key: { doc: "Record key stamped as `meta.key` on every task; empty string — no stamp.", docRu: "Ключ записи, проставляемый как `meta.key` каждой задаче; пустая строка — без метки." }
+      writeShare: { doc: "Share of tasks marked `meta.write` (read/write mix), 0..1.", docRu: "Доля задач с меткой `meta.write` (смесь чтений и записей), 0..1." }
+      blockingShare: { doc: "Share of tasks stamped `meta.blockingUs` with a synchronous call, 0..1.", docRu: "Доля задач с меткой `meta.blockingUs` о синхронном вызове, 0..1." }
+      blockingUs: { doc: "Duration of the stamped synchronous call, µs.", docRu: "Длительность проставляемого синхронного вызова, µs." }
+  - id: sink
+    category: concurrency
+    ports: [in]
+    doc: "Terminal consumer: takes a task off the graph, records its latency from `createdAt` to now and completes it. Every pipeline ends in a sink; the `in` port merges all incoming edges."
+    docRu: "Терминальный потребитель: снимает задачу с графа, фиксирует её задержку от `createdAt` до текущего момента и завершает её. Каждый конвейер заканчивается sink; порт `in` сливает все входящие рёбра."
+    params: {}
+  - id: worker-pool
+    category: concurrency
+    ports: [in, out, fail]
+    doc: "A pool of `workers` execution units, each handling one task at a time — the standard way to add parallelism before a queue or a service. Finished tasks leave on `out`, tasks whose service failed go to `fail` (0..1 edge)."
+    docRu: "Пул из `workers` единиц выполнения, каждая обрабатывает по одной задаче за раз — стандартный способ добавить параллелизм перед очередью или сервисом. Завершённые задачи уходят на `out`, задачи со сбоем обслуживания — на `fail` (0..1 ребро)."
+    params:
+      workers: { doc: "Execution units in the pool, units.", docRu: "Единиц выполнения в пуле, шт." }
+      dist: { doc: "Service-time distribution: `constant`, `uniform`, `exponential` or `bimodal`.", docRu: "Распределение времени обслуживания: `constant`, `uniform`, `exponential` или `bimodal`." }
+      mean: { doc: "Mean service time per task, µs.", docRu: "Среднее время обслуживания задачи, µs." }
+      spread: { doc: "Spread around the mean for `uniform` and `bimodal`, µs.", docRu: "Разброс вокруг среднего для `uniform` и `bimodal`, µs." }
+  - id: queue
+    category: queues
+    ports: [in, out]
+    doc: "Bounded FIFO buffer — the block where `queue_depth` and `drop_rate` live. Put it before a worker pool or service to absorb bursts; `overflow` decides what happens when the buffer is full."
+    docRu: "Ограниченный FIFO-буфер — блок, где живут `queue_depth` и `drop_rate`. Ставится перед пулом воркеров или сервисом, чтобы поглощать всплески; `overflow` определяет поведение при переполнении."
+    params:
+      capacity: { doc: "Buffer capacity, tasks.", docRu: "Ёмкость буфера, задач." }
+      overflow: { doc: "Policy when full: `block` (backpressure), `drop-new`, `drop-tail` or `fail`.", docRu: "Политика при переполнении: `block` (backpressure), `drop-new`, `drop-tail` или `fail`." }
+  - id: channel
+    category: concurrency
+    ports: [in, out]
+    doc: "Rendezvous or buffered channel between two stages that never drops tasks. With `capacity = 0` sender and receiver meet at the same instant; a buffered channel behaves like a queue with `overflow: block`."
+    docRu: "Канал (rendezvous или буферизованный) между двумя стадиями, который никогда не теряет задачи. При `capacity = 0` отправитель и получатель встречаются в один момент; буферизованный канал ведёт себя как очередь с `overflow: block`."
+    params:
+      capacity: { doc: "Buffer slots: 0 — rendezvous, above 0 — buffered with backpressure when full, tasks.", docRu: "Слотов буфера: 0 — rendezvous, больше 0 — буфер с backpressure при заполнении, задач." }
+  - id: mutex
+    category: concurrency
+    ports: [in, out]
+    doc: "Exclusive lock: a task acquires it, holds for `holdTime` µs and releases — use it to serialize access to a shared record. Waiters are served by `fairness`, multiple `out` edges keep crossed AB-BA streams on their own paths, and a wait cycle ends the run with status `deadlock`."
+    docRu: "Эксклюзивная блокировка: задача захватывает её, удерживает `holdTime` µs и отпускает — используется для сериализации доступа к общей записи. Ожидающие обслуживаются по `fairness`, несколько рёбер `out` сохраняют маршруты скрещённых AB-BA потоков, а цикл ожидания завершает запуск статусом `deadlock`."
+    params:
+      holdTime: { doc: "Time the lock is held per task, µs.", docRu: "Время удержания блокировки одной задачей, µs." }
+      fairness: { doc: "Wait-queue order: `fifo` — by arrival, `priority` — highest `meta.priority` first.", docRu: "Порядок очереди ожидания: `fifo` — по приходу, `priority` — сначала с большим `meta.priority`." }
+  - id: event-loop
+    category: async
+    ports: [in, out]
+    doc: "A single-threaded loop running tasks in slices of `sliceLimit` µs — the model of asyncio- and Node-style concurrency. A blocking synchronous call (`meta.blockingUs`) stalls the whole loop, and the stall shows in `event_loop_lag`."
+    docRu: "Однопоточный цикл, выполняющий задачи слайсами по `sliceLimit` µs — модель асинхронности в стиле asyncio и Node. Блокирующий синхронный вызов (`meta.blockingUs`) останавливает весь цикл, и простой виден по `event_loop_lag`."
+    params:
+      sliceLimit: { doc: "Max time a task runs before yielding, µs.", docRu: "Максимальное время выполнения задачи перед уступкой, µs." }
+      lagWarning: { doc: "Event-loop lag threshold for the warning event, µs.", docRu: "Порог задержки цикла для события предупреждения, µs." }
+  - id: timeout-retry
+    category: queues
+    ports: [in, out, dlq]
+    doc: "Wraps a downstream call with a deadline and retries: a call that misses `timeout` µs is re-attempted with backoff, and tasks with exhausted retries leave via `dlq`. Wrap a `service` or `database` edge whose failures should not propagate."
+    docRu: "Оборачивает вызов снизу дедлайном и повторами: вызов, не уложившийся в `timeout` µs, повторяется с backoff, а задачи с исчерпанными повторами уходят через `dlq`. Оборачивается ребро к `service` или `database`, чьи сбои не должны распространяться."
+    params:
+      timeout: { doc: "Deadline of one attempt, µs.", docRu: "Дедлайн одной попытки, µs." }
+      retries: { doc: "Re-attempts after the first try; total attempts = `retries` + 1, count.", docRu: "Повторов после первой попытки; всего попыток = `retries` + 1, шт." }
+      backoff: { doc: "Delay schedule between attempts: `fixed` or `exponential`.", docRu: "Закон пауз между попытками: `fixed` или `exponential`." }
+      backoffBase: { doc: "Base delay between attempts — constant for `fixed`, doubling per attempt for `exponential`, µs.", docRu: "Базовая пауза между попытками — постоянная для `fixed`, удваивается с каждой попыткой для `exponential`, µs." }
+      jitter: { doc: "Random jitter fraction added to the backoff delay, 0..1.", docRu: "Доля случайного джиттера, добавляемая к паузе backoff, 0..1." }
+  - id: load-balancer
+    category: system
+    ports: [in, out]
+    doc: "Spreads tasks over N backend edges: `out` fans out to ≥ 2 edges and each task goes to exactly one backend. Put it before heterogeneous services or queues and compare how strategies change queue depth and latency."
+    docRu: "Распределяет задачи по N рёбрам бэкендов: `out` разветвляется на ≥ 2 рёбер и каждая задача попадает ровно одному бэкенду. Ставится перед разнородными сервисами или очередями; сравнение стратегий показывает влияние на глубину очередей и задержки."
+    params:
+      strategy: { doc: "Routing strategy: `round-robin`, `random`, `least-connections` or `ewma`.", docRu: "Стратегия маршрутизации: `round-robin`, `random`, `least-connections` или `ewma`." }
+  - id: rate-limiter
+    category: queues
+    ports: [in, out]
+    doc: "Token bucket admission control: passes `rps` tasks per second with bursts up to `burst`, excess tasks wait — the limiter never drops. Use it to model client-side throttling or an API quota."
+    docRu: "Ограничитель на основе token bucket: пропускает `rps` задач в секунду с пачками до `burst`, избыточные задачи ждут — ограничитель никогда не сбрасывает. Моделирует троттлинг на клиенте или квоту API."
+    params:
+      rps: { doc: "Sustained token refill rate, tasks/s.", docRu: "Постоянная скорость пополнения токенов, tasks/s." }
+      burst: { doc: "Bucket size — the allowed burst, tasks.", docRu: "Размер бакета — допустимая пачка, задач." }
+      strategy: { doc: "Algorithm; the core catalog defines `token-bucket` only.", docRu: "Алгоритм; ядро каталога определяет только `token-bucket`." }
+  - id: cache
+    category: system
+    ports: [in, out, miss]
+    doc: "Bounded key-value cache in front of an origin, usually a `database`: hits answer on `out` after `hitLatency`, misses route to `miss` and answer when the origin returns. Writes pass through to the origin, and `ttl` or `explicit` control invalidation — `staleness` and `cache_hit_ratio` live here."
+    docRu: "Ограниченный кэш ключ-значение перед источником, обычно `database`: попадания отвечают на `out` через `hitLatency`, промахи уходят на `miss` и отвечают по возврату из источника. Записи проходят к источнику, инвалидация управляется `ttl` или `explicit` — здесь живут `staleness` и `cache_hit_ratio`."
+    params:
+      capacity: { doc: "Max cached entries, records.", docRu: "Максимум записей в кэше, шт." }
+      ttl: { doc: "Entry lifetime before silent expiry, µs.", docRu: "Время жизни записи до тихого истечения, µs." }
+      hitLatency: { doc: "Answer delay on a cache hit, µs.", docRu: "Задержка ответа при попадании в кэш, µs." }
+      missLatency: { doc: "Answer delay on a miss after the origin returns, µs.", docRu: "Задержка ответа при промахе после возврата из источника, µs." }
+      invalidation: { doc: "Expiry policy: `ttl` — by age, `explicit` — by a `domain-event`.", docRu: "Политика инвалидации: `ttl` — по возрасту, `explicit` — по доменному событию." }
+  - id: database
+    category: system
+    ports: [in, out, fail]
+    doc: "Sharded replicated record store — the system-design stand-in for a real database. Reads and writes take `serviceTime` µs, `replication` decides when a write is acknowledged — that is what `lost-write` violations and `staleness` are measured against. Operations on an unavailable shard or replica leave on `fail`."
+    docRu: "Шардированное реплицированное хранилище записей — замена настоящей базы данных в системном дизайне. Чтение и запись занимают `serviceTime` µs, `replication` определяет момент подтверждения записи — отсюда берутся нарушения `lost-write` и метрика `staleness`. Операции с недоступным шардом или репликой уходят на `fail`."
+    params:
+      shards: { doc: "Key partitions, shards.", docRu: "Партиций по ключу, шардов." }
+      replicas: { doc: "Replicas per shard, units.", docRu: "Реплик на шард, шт." }
+      replication: { doc: "Write acknowledgement: `sync` — after all live replicas apply, `async` — the leader acks first.", docRu: "Подтверждение записи: `sync` — после применения всеми живыми репликами, `async` — лидер подтверждает сразу." }
+      serviceTime: { doc: "Time of one read or write operation, µs.", docRu: "Время одной операции чтения или записи, µs." }
+      keyDistribution: { doc: "Key spread over shards: `uniform` or `zipf` (hot shards).", docRu: "Распределение ключей по шардам: `uniform` или `zipf` (горячие шарды)." }
+  - id: circuit-breaker
+    category: system
+    ports: [in, out, fail]
+    doc: "Wraps an unreliable dependency: trips on the trailing error rate, fails fast while open and probes the dependency through `half-open`. Place it on the edge to a `service` or `database`; failed-fast tasks leave on `fail` without reaching the dependency."
+    docRu: "Оборачивает ненадёжную зависимость: разрывает цепь вызовов по скользящей доле ошибок, быстро отвечает отказом в открытом состоянии и проверяет зависимость через `half-open`. Ставится на ребре к `service` или `database`; быстро отклонённые задачи уходят на `fail`, не доходя до зависимости."
+    params:
+      errorRateThreshold: { doc: "Trailing error rate that trips the breaker open, 0..1.", docRu: "Скользящая доля ошибок, разрывающая цепь, 0..1." }
+      window: { doc: "Trailing window the error rate is computed over, µs.", docRu: "Скользящее окно, по которому считается доля ошибок, µs." }
+      cooldown: { doc: "Time the breaker stays open before `half-open`, µs.", docRu: "Время открытого состояния до `half-open`, µs." }
+      halfOpenProbes: { doc: "Probe tasks let through in `half-open` before closing, count.", docRu: "Пробных задач, пропускаемых в `half-open` перед закрытием, шт." }
+  - id: service
+    category: system
+    ports: [in, out, fail]
+    doc: "External dependency with a latency distribution and an error rate — the classic upstream whose unreliability a level is about. Successful responses leave on `out` and failures on `fail`; a `service-down` fault makes every call fail."
+    docRu: "Внешняя зависимость с распределением задержки и долей ошибок — классический upstream, ненадёжность которого и исследует уровень. Успешные ответы уходят на `out`, сбои — на `fail`; отказ `service-down` роняет каждый вызов."
+    params:
+      latency: { doc: "Response latency — `exponential` mean or `constant` value, µs.", docRu: "Задержка ответа — среднее `exponential` или константа `constant`, µs." }
+      errorRate: { doc: "Probability a call fails, 0..1.", docRu: "Вероятность сбоя вызова, 0..1." }
+      dist: { doc: "Latency distribution: `constant` or `exponential`.", docRu: "Распределение задержки: `constant` или `exponential`." }
+  - id: bounded-context
+    category: ddd
+    ports: []
+    doc: "Groups domain blocks into a bounded context — the unit the `context-isolation` check reasons about. It has no ports: place it among the blocks it names, and cross-context traffic must go through `domain-event` or `port`."
+    docRu: "Группирует доменные блоки в ограниченный контекст — единицу, о которой рассуждает проверка `context-isolation`. Портов нет: размещается среди объединяемых блоков, а трафик между контекстами обязан проходить через `domain-event` или `port`."
+    params:
+      name: { doc: "Context name shown on the canvas and in check reports, text.", docRu: "Имя контекста на холсте и в отчётах проверок, текст." }
+  - id: aggregate
+    category: ddd
+    ports: [in, out]
+    doc: "Serializes record writes through one consistency boundary with optimistic locking — the way to keep an invariant while updates race. Conflicts retry up to `maxRetries`, a commit stamps `meta.writeApplied`, and exhausted retries leave on `fail`."
+    docRu: "Сериализует записи через единую границу консистентности с оптимистической блокировкой — способ сохранить инвариант при гонках обновлений. Конфликты повторяются до `maxRetries`, коммит ставит метку `meta.writeApplied`, исчерпанные повторы уходят на `fail`."
+    params:
+      optimistic: { doc: "Locking mode: `true` — optimistic version checks, `false` — pessimistic internal mutex.", docRu: "Режим блокировок: `true` — оптимистическая проверка версий, `false` — пессимистическая внутренняя блокировка." }
+      maxRetries: { doc: "Version-conflict retries before giving up, count.", docRu: "Повторов при конфликте версий до отказа, шт." }
+  - id: domain-event
+    category: ddd
+    ports: [in, out]
+    doc: "Routes a domain event between bounded contexts — the legal cross-context path. Tasks pass through unchanged but marked `kind: domain-event`, and the same task may carry `meta.invalidate` to a `cache`."
+    docRu: "Маршрутизирует доменное событие между ограниченными контекстами — легальный межконтекстный путь. Задачи проходят без изменений, но с меткой `kind: domain-event`; та же задача может нести `meta.invalidate` для кэша."
+    params:
+      name: { doc: "Event name shown on the canvas, text.", docRu: "Имя события на холсте, текст." }
+  - id: port
+    category: clean
+    ports: [in, out]
+    doc: "A consumer-owned contract — the seam a domain block depends on instead of a concrete technology. `dependency-rule` requires edges to run `adapter` → `port` → domain, and the block forwards tasks unchanged."
+    docRu: "Контракт, принадлежащий потребителю, — шов, на который доменный блок опирается вместо конкретной технологии. Проверка `dependency-rule` требует направления `adapter` → `port` → домен; блок пропускает задачи без изменений."
+    params:
+      name: { doc: "Port name shown on the canvas, text.", docRu: "Имя порта на холсте, текст." }
+  - id: adapter
+    category: clean
+    ports: [in, out]
+    doc: "Implements a `port` on some technology — database, message bus or another service. `direction: driving` initiates use cases, `driven` serves them, and `dependency-rule` allows only `adapter` → `port` edges."
+    docRu: "Реализует `port` на некоторой технологии — база данных, шина сообщений или другой сервис. `direction: driving` инициирует use case, `driven` обслуживает их; проверка `dependency-rule` разрешает только рёбра `adapter` → `port`."
+    params:
+      name: { doc: "Adapter name shown on the canvas, text.", docRu: "Имя адаптера на холсте, текст." }
+      direction: { doc: "Role: `driving` — initiates use cases, `driven` — serves them.", docRu: "Роль: `driving` — инициирует use case, `driven` — обслуживает их." }
+  - id: layer
+    category: clean
+    ports: [in, out]
+    doc: "Marks a clean-architecture layer with its `level`: a layer may depend only on lower levels (`dependency-rule`). The block is transparent to tasks and forwards them unchanged."
+    docRu: "Помечает слой чистой архитектуры его уровнем `level`: слой может зависеть только от более низких уровней (`dependency-rule`). Блок прозрачен для задач и пропускает их без изменений."
+    params:
+      name: { doc: "Layer name shown on the canvas, text.", docRu: "Имя слоя на холсте, текст." }
+      level: { doc: "Layer height: an edge may only point to a smaller level, 0..9.", docRu: "Высота слоя: ребро может указывать только на меньший уровень, 0..9." }

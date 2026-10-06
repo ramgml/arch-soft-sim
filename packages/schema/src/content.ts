@@ -57,12 +57,20 @@ export function visualizerIdOf(path: string): string {
   return name.replace(/\.[^.]*$/, '');
 }
 
+const mirrorParamSchema = z.strictObject({
+  doc: z.string().min(1),
+  docRu: z.string().min(1),
+});
+
 const blocksMirrorSchema = z.object({
   blocks: z.array(z.strictObject({
     id: z.string(),
     category: z.string().optional(),
     ports: z.array(z.string()).optional(),
-    params: z.record(z.string(), z.unknown()).optional(),
+    /** § 3 doc fields — required in the mirror, checked against the catalog below. */
+    doc: z.string().min(1),
+    docRu: z.string().min(1),
+    params: z.record(z.string(), mirrorParamSchema).default({}),
   })),
 });
 
@@ -195,6 +203,24 @@ function validateBlocksMirror(file: ContentFile, doc: unknown, findings: Finding
     }
     if (entry.ports !== undefined && entry.ports.join(',') !== decl.ports.join(',')) {
       findings.push(finding(`${file.path}:blocks[${i}]:ports`, 'schema', `ports of "${entry.id}" diverge from the § 3 table`));
+    }
+    if (entry.doc !== (decl.doc ?? '') || entry.docRu !== (decl.docRu ?? '')) {
+      findings.push(finding(`${file.path}:blocks[${i}]`, 'schema', `doc/docRu of "${entry.id}" diverge from the § 3 catalog`));
+    }
+    for (const [name, pdecl] of Object.entries(decl.params)) {
+      const mirrored = entry.params[name];
+      if (!mirrored) {
+        findings.push(finding(`${file.path}:blocks[${i}]:params`, 'schema', `param "${entry.id}.${name}" missing from the mirror`));
+        continue;
+      }
+      if (mirrored.doc !== (pdecl.doc ?? '') || mirrored.docRu !== (pdecl.docRu ?? '')) {
+        findings.push(finding(`${file.path}:blocks[${i}]:params.${name}`, 'schema', `doc/docRu of "${entry.id}.${name}" diverge from the § 3 catalog`));
+      }
+    }
+    for (const name of Object.keys(entry.params)) {
+      if (!(name in decl.params)) {
+        findings.push(finding(`${file.path}:blocks[${i}]:params.${name}`, 'schema', `"${entry.id}.${name}" is not a declared param of the § 3 catalog type`));
+      }
     }
   }
   for (const core of CORE_BLOCKS) {
@@ -589,14 +615,16 @@ export function classifyPackDocuments(docs: readonly PackDocument[]): { packId: 
   return { packId, files, findings };
 }
 
-/** A preset pins literal params; each pin becomes a fixed single-value decl so catalog ranges still hold. */
+/** A preset pins literal params; each pin becomes a fixed single-value decl so catalog ranges still hold.
+ *  The pin inherits the base param `doc`/`docRu` (§ 8: the preset keeps the runtime semantics of its base type). */
 function presetAsBlockDecl(presetId: string, base: BlockDecl, preset: BlockPresetManifest): BlockDecl {
   const params: Record<string, ParamDecl> = { ...base.params };
   for (const [name, value] of Object.entries(preset.block.params ?? {})) {
-    if (typeof value === 'string') params[name] = { type: 'enum', values: [value], default: value };
-    else if (typeof value === 'boolean') params[name] = { type: 'bool', default: value };
-    else if (Number.isInteger(value)) params[name] = { type: 'int', min: value, max: value, default: value };
-    else params[name] = { type: 'float', min: value, max: value, default: value };
+    const docs = { doc: base.params[name]?.doc, docRu: base.params[name]?.docRu };
+    if (typeof value === 'string') params[name] = { type: 'enum', values: [value], default: value, ...docs };
+    else if (typeof value === 'boolean') params[name] = { type: 'bool', default: value, ...docs };
+    else if (Number.isInteger(value)) params[name] = { type: 'int', min: value, max: value, default: value, ...docs };
+    else params[name] = { type: 'float', min: value, max: value, default: value, ...docs };
   }
   return { ...base, id: presetId, extendsType: preset.block.type, params };
 }

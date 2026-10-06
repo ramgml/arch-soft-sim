@@ -3,6 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { CORE_BLOCKS } from '../src/catalog.js';
+import { loadContent } from '../src/content.js';
 import { extractYamlBlocks, validateDocsYaml, validateDocsYamlBlock } from '../src/docs-yaml.js';
 import { loadScenarioText } from '../src/load.js';
 import { coreContext } from '../src/validate.js';
@@ -42,5 +44,27 @@ describe('worked examples — full graph validation', () => {
     const fragment = extractYamlBlocks('data-model.md', markdown)[0]!;
     const findings = validateDocsYamlBlock(fragment);
     expect(findings).toEqual([]);
+  });
+});
+
+describe('catalog doc fields (data-model § 3)', () => {
+  it('every core block and every declared param carries non-empty doc + docRu (1:1 EN/RU)', () => {
+    for (const b of CORE_BLOCKS) {
+      expect((b.doc ?? '').length, `${b.id}.doc`).toBeGreaterThan(0);
+      expect((b.docRu ?? '').length, `${b.id}.docRu`).toBeGreaterThan(0);
+      expect(b.docRu, `${b.id}.docRu`).not.toBe(b.doc);
+      for (const [name, p] of Object.entries(b.params)) {
+        expect((p.doc ?? '').length, `${b.id}.${name}.doc`).toBeGreaterThan(0);
+        expect((p.docRu ?? '').length, `${b.id}.${name}.docRu`).toBeGreaterThan(0);
+        expect(p.docRu, `${b.id}.${name}.docRu`).not.toBe(p.doc);
+      }
+    }
+  });
+
+  it('content/blocks.yaml mirrors doc/docRu of the § 3 catalog (mirror validation green)', () => {
+    const text = readFileSync(join(REPO, 'content', 'blocks.yaml'), 'utf8');
+    const { findings, content } = loadContent([{ path: 'blocks.yaml', text }]);
+    expect(findings).toEqual([]);
+    expect(content).toBeDefined();
   });
 });
