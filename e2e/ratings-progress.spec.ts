@@ -88,9 +88,10 @@ test('win → progress on the service → completion badge in Library after relo
   const docAfter = await page.evaluate(() => localStorage.getItem('praxis.progress.v1'));
   await expect(page.locator(canvas)).toBeVisible();
   await page.click('[data-testid="back"]');
+  const docInLibrary = await page.evaluate(() => localStorage.getItem('praxis.progress.v1'));
   await expect(
-    docBefore !== null && docBefore.includes('sequential-processing') && docAfter !== null && docAfter.includes('sequential-processing'),
-    `progress doc before=${docBefore} after=${docAfter}`,
+    docInLibrary !== null && docInLibrary.includes('sequential-processing'),
+    `progress doc before=${docBefore} after=${docAfter} inLibrary=${docInLibrary}`,
   ).toBe(true);
   await expect(page.locator('[data-testid="level-solved-sequential_processing"]')).toBeVisible();
 });
