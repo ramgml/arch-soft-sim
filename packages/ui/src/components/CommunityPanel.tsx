@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { encodeShare } from '@praxis/schema';
 import type { ItemSummary } from '@praxis/schema';
 import { CommunityError, getItem, listItems } from '../community';
-import { submitRating, syncProgress } from '../progress';
+import { outboxSize, submitRating, syncProgress } from '../progress';
 import { openShareFromLocation } from '../shareRoute';
 
 const RATING_VALUES = [1, 2, 3, 4, 5];
@@ -24,9 +24,13 @@ export function CommunityPanel() {
   const [sort, setSort] = useState<'recent' | 'rating'>('recent');
 
   // opening the tab is also a sync point: the outbox flushes and the device's
-  // service-side progress merges into the local badge map (architecture § 7)
+  // service-side progress merges into the local badge map (architecture § 7).
+  // A stuck outbox (service unreachable/over quota) stays visible in the ready
+  // phase instead of failing silently — nothing is lost, but the user sees it.
   useEffect(() => {
-    void syncProgress();
+    void syncProgress().then(() => {
+      if (outboxSize() > 0) setNote('some operations are still queued for the community service');
+    });
   }, []);
 
   useEffect(() => {
@@ -111,6 +115,13 @@ export function CommunityPanel() {
       {phase === 'unavailable' && (
         <p data-testid="community-note" className="muted">
           community service unavailable ({note}) — share links keep working
+        </p>
+      )}
+      {phase === 'ready' && note && (
+        // a background failure after a successful load (sync/rate) must stay
+        // visible — degrading silently hides lost operations
+        <p data-testid="community-note" className="muted">
+          sync problem: {note}
         </p>
       )}
       {phase === 'ready' && items.length === 0 && (

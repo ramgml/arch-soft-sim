@@ -53,12 +53,38 @@ function writeDevice(creds: DeviceCredentials): void {
   }
 }
 
+/** Issues and persists the anonymous device identity (§ Identification). */
+export async function ensureDevice(): Promise<DeviceCredentials> {
+  const existing = readDevice();
+  if (existing) return existing;
+  const creds = (await api('/devices', { method: 'POST' })) as DeviceCredentials;
+  writeDevice(creds);
+  return creds;
+}
+
+/** Drops the persisted device identity — used when the service answers 401
+ *  (identity was reset server-side); the next ensureDevice re-issues it. */
+export function clearDevice(): void {
+  try {
+    globalThis.localStorage?.removeItem(DEVICE_KEY);
+  } catch {
+    // storage unavailable — nothing to clear
+  }
+}
+
+/** Hard cap on a single service call: a hung service must not suspend the
+ *  sync (and with it the outbox) for minutes. */
+export const FETCH_TIMEOUT_MS = 10_000;
+
 async function api(path: string, init: RequestInit = {}, auth = false): Promise<unknown> {
   const device = auth ? readDevice() : null;
   let res: Response;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), FETCH_TIMEOUT_MS);
   try {
     res = await fetch(`${COMMUNITY_API}${path}`, {
       ...init,
+      signal: abort.signal,
       headers: {
         ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(device ? { Authorization: `Bearer ${device.token}` } : {}),
@@ -67,22 +93,16 @@ async function api(path: string, init: RequestInit = {}, auth = false): Promise<
     });
   } catch {
     throw new CommunityError('unavailable', 'community service is unreachable');
+  } finally {
+    clearTimeout(timer);
   }
-  const doc = (await res.json().catch(() => ({}))) as Record<string, any>;
+  const doc = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
-    const error = doc?.error ?? {};
-    throw new CommunityError(String(error.code ?? 'internal'), String(error.message ?? `HTTP ${res.status}`), res.status);
+    const error = (doc as Record<string, unknown>)?.error ?? {};
+    const err = error as Record<string, unknown>;
+    throw new CommunityError(String(err.code ?? 'internal'), String(err.message ?? `HTTP ${res.status}`), res.status);
   }
   return doc;
-}
-
-/** Issues and persists the anonymous device identity (§ Identification). */
-export async function ensureDevice(): Promise<DeviceCredentials> {
-  const existing = readDevice();
-  if (existing) return existing;
-  const creds = (await api('/devices', { method: 'POST' })) as DeviceCredentials;
-  writeDevice(creds);
-  return creds;
 }
 
 /** `GET /items` — visible items, newest first unless `sort: rating`. */
