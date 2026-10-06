@@ -9,7 +9,8 @@ import { BASE_FILES, CONTENT, applyContent } from './content';
 import { modeOfAbstraction } from './profiles';
 import { engine } from './engineClient';
 import { playback } from './playback';
-import { importPack, readPacksState, safeStorage, uninstallPack, writePacksState } from './packs';
+import { importPack, readPacksState, safeStorage, uninstallPack, writePacksState, type StorageLike } from './packs';
+import { LOCALE_KEY, type Locale } from './i18n';
 import { markLevelSolved } from './progress';
 import { SANDBOX_DEFAULT_SEED, SANDBOX_KEY, emptySandbox } from './sandbox';
 
@@ -69,6 +70,9 @@ interface EditorState {
   speed: number;
   /** Active language profile (data-model § 9) — labels/hints only, null = raw ids. */
   profileId: string | null;
+  /** UI locale (en/ru) — interface strings only; NOT the terminology profile
+   *  above. Domain terms/statuses stay untranslated (e2e contract). */
+  locale: Locale;
   /** Abstraction highlighted from the glossary (mc-21) — palette shows the
    *  related block buttons; null when nothing is picked. */
   paletteHit: string | null;
@@ -124,6 +128,9 @@ interface EditorState {
   run(): void;
   setSpeed(speed: number): void;
   setProfile(profileId: string | null): void;
+  /** Set the UI locale and persist the choice (praxis.locale, best-effort);
+   *  `storage` is injectable (unit tests pass a memory stub). */
+  setLocale(locale: Locale, storage?: StorageLike | null): void;
   togglePlayback(): void;
   stepPlayback(): void;
   setSeed(seed: number): void;
@@ -250,6 +257,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   playing: false,
   speed: 1,
   profileId: null,
+  locale: 'en',
   paletteHit: null,
   modeFilter: 'all',
   storm: false,
@@ -581,6 +589,15 @@ export const useStore = create<EditorState>()((set, get) => ({
 
   // Labels/hints only (§ 9) — engine semantics and run outcomes are unaffected.
   setProfile: (profileId) => set({ profileId }),
+
+  setLocale: (locale, storage = safeStorage()) => {
+    set({ locale });
+    try {
+      storage?.setItem(LOCALE_KEY, locale);
+    } catch {
+      // storage unavailable (private mode) — locale persistence is best-effort
+    }
+  },
 
   togglePlayback: () => {
     playback.toggle();
