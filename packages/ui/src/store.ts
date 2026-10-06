@@ -45,6 +45,15 @@ interface EditorState {
   paramValues: Record<string, ParamValue>;
   selection: Selection;
   pendingWire: { blockId: string } | null;
+  /** Undo/redo (mc-60): full-document snapshots per one gesture. `before` is
+   *  the document prior to the gesture, `after` — following it; undo/redo
+   *  swap the working scenario with the stored side. Cleared on any level/
+   *  scenario load and on run start — history never crosses a run. */
+  undoStack: HistoryEntry[];
+  redoStack: HistoryEntry[];
+  /** An open drag gesture: the document at pointerdown. While set, discrete
+   *  mutations record no history — the gesture commits a single entry. */
+  gestureBefore: Scenario | null;
   runStatus: RunStatus | 'running' | null;
   /** Identity of the run currently attached to this workspace (§ 8.3): engine
    *  messages carrying any other runId are dropped. Null when no run is
@@ -96,6 +105,14 @@ interface EditorState {
   cancelWire(): void;
   completeWire(toBlockId: string): void;
   deleteSelection(): void;
+  /** Undo the last editing gesture (scenario document only — run state is
+   *  never rolled back). No-op on an empty stack or mid-drag. */
+  undo(): void;
+  redo(): void;
+  /** Open a drag gesture: mutations until commitEdit() collapse into one
+   *  history entry (one drag = one undo step). */
+  beginEdit(): void;
+  commitEdit(): void;
   setParam(id: string, value: ParamValue): void;
   /** Sandbox only: edit a placed block's catalog param (levels keep authored params). */
   setBlockParam(blockId: string, name: string, value: ParamValue): void;
@@ -150,6 +167,31 @@ function withScenario(state: EditorState, mutate: (s: Scenario) => void): Partia
   return { scenario: next };
 }
 
+/** One reversible editing command (mc-60): the document before and after a
+ *  single user gesture. Full-document snapshots — scenarios are small, and
+ *  inverse-per-field commands would duplicate every mutation rule. */
+interface HistoryEntry {
+  before: Scenario;
+  after: Scenario;
+}
+
+/** A scenario mutation that participates in undo/redo. While a drag gesture is
+ *  open (CanvasHost pointerdown→pointerup) nothing is recorded — the gesture
+ *  commits one entry in commitEdit(); any new command also drops the redo
+ *  stack (editing after an undo forks history, the undone branch is gone). */
+function withHistory(state: EditorState, mutate: (s: Scenario) => void): Partial<EditorState> {
+  if (!state.scenario) return {};
+  if (state.gestureBefore) return withScenario(state, mutate);
+  const before = state.scenario;
+  const next = structuredClone(state.scenario);
+  mutate(next);
+  return {
+    scenario: next,
+    undoStack: [...state.undoStack, { before, after: next }],
+    redoStack: [],
+  };
+}
+
 // Run identity — the monotonic counter run() stamps into runId. Date.now()
 // alone collides within a millisecond; the counter makes ids unique and ordered.
 let runCounter = 0;
@@ -163,6 +205,10 @@ const runContexts = new Map<string, { levelId: string | null }>();
 const RESET_RUN: Partial<EditorState> = {
   selection: null,
   pendingWire: null,
+  // history never crosses a level/scenario load or a variant switch (mc-60)
+  undoStack: [],
+  redoStack: [],
+  gestureBefore: null,
   runStatus: null,
   activeRunId: null,
   metrics: {},
@@ -187,6 +233,9 @@ export const useStore = create<EditorState>()((set, get) => ({
   paramValues: {},
   selection: null,
   pendingWire: null,
+  undoStack: [],
+  redoStack: [],
+  gestureBefore: null,
   runStatus: null,
   activeRunId: null,
   runEpoch: 0,
@@ -307,7 +356,7 @@ export const useStore = create<EditorState>()((set, get) => ({
 
   setMode: (mode) => {
     // mode selection is saved in the scenario (§ 2 metadata.mode)
-    set(withScenario(get(), (s) => {
+    set(withHistory(get(), (s) => {
       s.metadata.mode = mode;
     }));
   },
@@ -317,7 +366,7 @@ export const useStore = create<EditorState>()((set, get) => ({
     if (!st.scenario || !blockDecl(type)) return;
     const n = st.scenario.blocks.length;
     set({
-      ...withScenario(st, (s) => {
+      ...withHistory(st, (s) => {
         s.blocks.push({
           id: uniqueBlockId(type, s),
           type,
@@ -345,7 +394,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       ? st.scenario.blocks.findIndex((b) => b.id === st.stormGroup && b.type === 'bounded-context')
       : -1;
     set({
-      ...withScenario(st, (s) => {
+      ...withHistory(st, (s) => {
         const block = {
           id: uniqueBlockId('domain-event', s),
           type: 'domain-event',
@@ -361,7 +410,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   },
 
   moveBlock: (id, x, y) => {
-    set(withScenario(get(), (s) => {
+    set(withHistory(get(), (s) => {
       const b = s.blocks.find((bl) => bl.id === id);
       if (b) {
         b.x = x;
@@ -389,7 +438,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       if (m) maxCounter = Math.max(maxCounter, Number(m[1]));
     }
     set(
-      withScenario(st, (s) => {
+      withHistory(st, (s) => {
         s.edges.push({
           id: `e${maxCounter + 1}`,
           from: { block: fromBlockId, port: 'out' },
@@ -405,7 +454,7 @@ export const useStore = create<EditorState>()((set, get) => ({
     const { selection } = get();
     if (!selection) return;
     set(
-      withScenario(get(), (s) => {
+      withHistory(get(), (s) => {
         if (selection.kind === 'edge') {
           s.edges = s.edges.filter((e) => e.id !== selection.id);
         } else {
@@ -438,7 +487,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       v = p.type === 'int' ? Math.round(n) : n;
     }
     set(
-      withScenario(st, (s) => {
+      withHistory(st, (s) => {
         const b = s.blocks.find((x) => x.id === blockId);
         if (b) b.params = { ...b.params, [name]: v };
       }),
@@ -496,6 +545,8 @@ export const useStore = create<EditorState>()((set, get) => ({
     playback.reset();
     // The fresh run owns the store: metrics/events of the previous run must
     // not survive into it (before the first batch only this run may show).
+    // History too (mc-60) — a run is a load-equivalent boundary: undo must
+    // never roll the document back under a completed or in-flight run.
     set({
       activeRunId: runId,
       runStatus: 'running',
@@ -504,6 +555,9 @@ export const useStore = create<EditorState>()((set, get) => ({
       metrics: {},
       events: [],
       playing: false,
+      undoStack: [],
+      redoStack: [],
+      gestureBefore: null,
     });
     engine.run(config);
   },
@@ -583,25 +637,25 @@ export const useStore = create<EditorState>()((set, get) => ({
   },
 
   addMetricObjective: (metric, comparator, threshold) => {
-    set(withScenario(get(), (s) => {
+    set(withHistory(get(), (s) => {
       s.objective.push({ kind: 'metric', metric: { metric, comparator, threshold } });
     }));
   },
 
   addCheckObjective: (rule) => {
-    set(withScenario(get(), (s) => {
+    set(withHistory(get(), (s) => {
       s.objective.push({ kind: 'check', rule });
     }));
   },
 
   removeObjective: (index) => {
-    set(withScenario(get(), (s) => {
+    set(withHistory(get(), (s) => {
       s.objective.splice(index, 1);
     }));
   },
 
   addParameter: (input) => {
-    set(withScenario(get(), (s) => {
+    set(withHistory(get(), (s) => {
       s.parameters.push({
         id: input.id,
         label: input.id,
@@ -615,21 +669,74 @@ export const useStore = create<EditorState>()((set, get) => ({
   },
 
   removeParameter: (index) => {
-    set(withScenario(get(), (s) => {
+    set(withHistory(get(), (s) => {
       s.parameters.splice(index, 1);
     }));
   },
 
   addFault: (fault) => {
-    set(withScenario(get(), (s) => {
+    set(withHistory(get(), (s) => {
       s.faults.push(fault);
     }));
   },
 
   removeFault: (index) => {
-    set(withScenario(get(), (s) => {
+    set(withHistory(get(), (s) => {
       s.faults.splice(index, 1);
     }));
+  },
+
+  // mc-60: full-document snapshot undo/redo. A new command clears the redo
+  // stack (withHistory); undo/redo swap the working document with the stored
+  // side and move the entry between stacks. Run state (metrics/events/status)
+  // is never touched — history is editing-only and dies on any load or run.
+  undo: () => {
+    const st = get();
+    const entry = st.undoStack[st.undoStack.length - 1];
+    if (!entry || !st.scenario || st.gestureBefore) return;
+    set({
+      scenario: structuredClone(entry.before),
+      undoStack: st.undoStack.slice(0, -1),
+      // the same canonical entry returns to the redo stack
+      redoStack: [...st.redoStack, { before: entry.before, after: entry.after }],
+    });
+  },
+
+  redo: () => {
+    const st = get();
+    const entry = st.redoStack[st.redoStack.length - 1];
+    if (!entry || !st.scenario || st.gestureBefore) return;
+    set({
+      scenario: structuredClone(entry.after),
+      redoStack: st.redoStack.slice(0, -1),
+      // the same canonical entry returns to the undo stack — undo of a redo
+      // must restore the pre-redo document (entry.before), not the redone one
+      undoStack: [...st.undoStack, { before: entry.before, after: entry.after }],
+    });
+  },
+
+  beginEdit: () => {
+    const st = get();
+    if (!st.scenario || st.gestureBefore) return;
+    set({ gestureBefore: st.scenario });
+  },
+
+  // One drag = one entry: only a document different from the gesture start
+  // pushes history (a click-without-move on a block leaves no undo step).
+  commitEdit: () => {
+    const st = get();
+    const before = st.gestureBefore;
+    if (!before) return;
+    const changed = !!st.scenario && JSON.stringify(before) !== JSON.stringify(st.scenario);
+    set(
+      changed && st.scenario
+        ? {
+            gestureBefore: null,
+            undoStack: [...st.undoStack, { before, after: st.scenario }],
+            redoStack: [],
+          }
+        : { gestureBefore: null },
+    );
   },
 
   // ExtensionPack import (data-model § 8) — the uploaded documents register as

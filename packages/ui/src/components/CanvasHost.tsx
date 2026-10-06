@@ -290,6 +290,8 @@ export function CanvasHost() {
         }
         const blockId = blockHit(sc.blocks, pt);
         if (blockId) {
+          // mc-60: the whole drag collapses into one undo step
+          useStore.getState().beginEdit();
           const b = byId.get(blockId)!;
           st.select({ kind: 'block', id: blockId });
           drag = { id: blockId, dx: pt.x - b.x, dy: pt.y - b.y };
@@ -340,6 +342,7 @@ export function CanvasHost() {
       const endDrag = () => {
         drag = null;
         pan = null;
+        useStore.getState().commitEdit();
       };
       app.stage.on('pointerup', endDrag);
       app.stage.on('pointerupoutside', endDrag);
@@ -411,6 +414,11 @@ export function CanvasHost() {
         // effective run seed — `scenario.seed ?? seed` (store.run resolution)
         seed: () => useStore.getState().scenario?.seed ?? useStore.getState().seed,
         edgeList: () => useStore.getState().scenario?.edges.map((e) => ({ from: e.from.block, to: e.to.block })) ?? [],
+        // mc-60: undo/redo stack sizes + open-gesture flag
+        history: () => {
+          const s = useStore.getState();
+          return { undo: s.undoStack.length, redo: s.redoStack.length, gesture: s.gestureBefore !== null };
+        },
         pendingWire: () => useStore.getState().pendingWire,
         selection: () => useStore.getState().selection,
         // run summary metrics (engine § 5.2), e.g. completed_tasks after a run
@@ -444,6 +452,8 @@ export function CanvasHost() {
         ro.disconnect();
         canvas.removeEventListener('wheel', onWheel);
         unsubscribe();
+        // a drag cut short by unmount still leaves at most one history entry
+        useStore.getState().commitEdit();
         app.destroy({ removeView: true }, { children: true });
         appRef.current = null;
         worldRef.current = null;
