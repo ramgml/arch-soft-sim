@@ -9,6 +9,7 @@
 import { useEffect } from 'react';
 import { CORE_MODES } from '@praxis/schema';
 import { useStore, visibleToggles } from '../store';
+import { localizedTitle, useT, type Locale } from '../i18n';
 import { LEVEL_HINTS } from '../hints';
 import { PROFILE_IDS } from '../profiles';
 import { Palette } from './Palette';
@@ -25,6 +26,9 @@ import { SharePanel } from './SharePanel';
 import { SandboxPanel } from './SandboxPanel';
 
 export function Workspace() {
+  const t = useT();
+  const locale = useStore((s) => s.locale);
+  const setLocale = useStore((s) => s.setLocale);
   const route = useStore((s) => s.route);
   const scenario = useStore((s) => s.scenario);
   const profileId = useStore((s) => s.profileId);
@@ -81,9 +85,9 @@ export function Workspace() {
       <aside className="right-panel">
         <div className="toolbar">
           <button data-testid="back" onClick={openLibrary}>
-            ← Library
+            {t('workspace.back')}
           </button>
-          <h1>{scenario.metadata.title}</h1>
+          <h1>{localizedTitle(scenario.metadata, locale)}</h1>
           {/* mc-63: HUD chips — level context at a glance (sandbox has none) */}
           {isLevel && scenario.kind === 'Level' && (
             <>
@@ -110,6 +114,19 @@ export function Workspace() {
                   {id}
                 </option>
               ))}
+            </select>
+          </label>
+          {/* UI locale (en/ru) — separate from the Terms profile switcher above */}
+          <label className="profile-switch locale-switch">
+            <span className="muted">{t('locale.label')}</span>
+            <select
+              data-testid="locale-switch"
+              value={locale}
+              onChange={(e) => setLocale(e.target.value as Locale)}
+              aria-label="Language"
+            >
+              <option value="en">EN</option>
+              <option value="ru">RU</option>
             </select>
           </label>
           <select
@@ -180,10 +197,10 @@ export function Workspace() {
                 disabled={runStatus === 'running'}
                 aria-label="Level toggle"
               >
-                <option value="">as authored</option>
-                {toggles.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.title}
+                <option value="">{t('toggle.base')}</option>
+                {toggles.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {localizedTitle(v, locale)}
                   </option>
                 ))}
               </select>

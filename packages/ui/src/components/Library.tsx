@@ -10,6 +10,7 @@ import type { Scenario } from '@praxis/schema';
 import { CONTENT } from '../content';
 import { readSolved, subscribeSolved } from '../progress';
 import { useStore } from '../store';
+import { localizedTitle, useT, type Locale } from '../i18n';
 import { CommunityPanel } from './CommunityPanel';
 import { PackPanel } from './PackPanel';
 
@@ -49,6 +50,9 @@ function levelsOfTrack(trackId: string): { id: string; level: Scenario }[] {
 }
 
 export function Library() {
+  const t = useT();
+  const locale = useStore((s) => s.locale);
+  const setLocale = useStore((s) => s.setLocale);
   const openLevel = useStore((s) => s.openLevel);
   const openSandbox = useStore((s) => s.openSandbox);
   const openGlossary = useStore((s) => s.openGlossary);
@@ -64,30 +68,43 @@ export function Library() {
       <div className="toolbar">
         <h1>Praxis — Architecture &amp; Software Simulation</h1>
         <button data-testid="tab-library" className={tab === 'library' ? 'storm-on' : ''} onClick={() => setTab('library')}>
-          Library
+          {t('nav.library')}
         </button>
         <button data-testid="tab-community" className={tab === 'community' ? 'storm-on' : ''} onClick={() => setTab('community')}>
-          Community
+          {t('nav.community')}
         </button>
         <button data-testid="open-glossary" onClick={openGlossary}>
-          Glossary
+          {t('nav.glossary')}
         </button>
+        {/* UI locale (en/ru) — separate from the Terms profile switcher */}
+        <label className="profile-switch">
+          <span className="muted">{t('locale.label')}</span>
+          <select
+            data-testid="locale-switch"
+            value={locale}
+            onChange={(e) => setLocale(e.target.value as Locale)}
+            aria-label="Language"
+          >
+            <option value="en">EN</option>
+            <option value="ru">RU</option>
+          </select>
+        </label>
       </div>
-      <p className="muted">Build block graphs, run the deterministic simulation, hit the objectives.</p>
+      <p className="muted">{t('library.tagline')}</p>
       {tab === 'community' ? (
         <CommunityPanel />
       ) : (
       <>
       <div className="row">
         <label className="param-row">
-          <span>Mode</span>
+          <span>{t('filter.mode')}</span>
           <select
             data-testid="mode-filter"
             value={modeFilter}
             onChange={(e) => setModeFilter(e.target.value)}
             aria-label="Mode filter"
           >
-            <option value="all">all modes</option>
+            <option value="all">{t('filter.allModes')}</option>
             {CORE_MODES.map((m) => (
               <option key={m} value={m}>
                 {m}
@@ -104,21 +121,26 @@ export function Library() {
         if (levels.length === 0) return null;
         const manifest = CONTENT.tracks.get(trackId);
         const fallback = TRACK_TITLES[trackId];
-        const title = manifest?.metadata.title ?? fallback?.title ?? trackId;
-        const titleRu = manifest?.metadata.titleRu ?? fallback?.titleRu;
+        const meta = {
+          title: manifest?.metadata.title ?? fallback?.title ?? trackId,
+          titleRu: manifest?.metadata.titleRu ?? fallback?.titleRu,
+        };
+        const title = localizedTitle(meta, locale);
+        // the card stays bilingual: the other language under the title
+        const altTitle = locale === 'ru' ? meta.title : meta.titleRu;
         // mission progress: x/y solved across the WHOLE track (no mode filter)
         const solvedCount = trackLevels.filter(({ id }) => solved[id]?.solved).length;
         const pct = trackLevels.length ? Math.round((100 * solvedCount) / trackLevels.length) : 0;
         return (
           <section key={trackId} className="card" data-testid={`track-${trackId}`}>
             <h2>{title}</h2>
-            {titleRu && <p className="muted">{titleRu}</p>}
+            {altTitle && altTitle !== title && <p className="muted">{altTitle}</p>}
             <div className="progress">
               <div className="progress-track">
                 <div className="progress-fill" style={{ width: `${pct}%` }} />
               </div>
               <span data-testid={`track-progress-${trackId}`}>
-                {solvedCount}/{trackLevels.length} solved
+                {t('progress.solved', { solved: solvedCount, total: trackLevels.length })}
               </span>
             </div>
             <ul className="level-list">
@@ -127,7 +149,7 @@ export function Library() {
                 return (
                   <li key={id} data-solved={solved[id]?.solved ? 'true' : 'false'}>
                     <button data-testid={`level-${id}`} onClick={() => openLevel(id)}>
-                      {level.metadata.title}
+                      {localizedTitle(level.metadata, locale)}
                       {diff && (
                         <span className="diff" title={`difficulty ${diff}/5`}>
                           {'●'.repeat(diff)}
@@ -155,9 +177,9 @@ export function Library() {
         role="button"
         aria-label="Open sandbox"
       >
-        <h2>Sandbox</h2>
-        <p className="muted">Free building: define your own parameters and objectives, wire blocks, run.</p>
-        <button onClick={openSandbox}>Open sandbox</button>
+        <h2>{t('sandbox.title')}</h2>
+        <p className="muted">{t('sandbox.tagline')}</p>
+        <button onClick={openSandbox}>{t('sandbox.open')}</button>
       </section>
       </>
       )}

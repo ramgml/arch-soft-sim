@@ -112,6 +112,10 @@ function slot(n: number): { x: number; y: number } {
 
 test.describe('A-track end-to-end', () => {
   test('A1 bounded-contexts: carve the shared kernel into three bounded contexts', async ({ page }) => {
+    // ~50 editor actions on top of the two runs. Must be test.setTimeout — the
+    // test() third-arg timeout is silently ignored by the pinned Playwright, so
+    // the config's 90s used to cut this test off mid-fix.
+    test.setTimeout(180_000);
     await openLevel(page, 'bounded-contexts');
     await run(page);
     await expect(page.locator('[data-testid="run-status"]')).toHaveText('completed', { timeout: 30_000 });
@@ -153,7 +157,7 @@ test.describe('A-track end-to-end', () => {
     await run(page);
     await expectWin(page);
     await expect(page.locator('[data-testid="objective-0"]')).toContainText('check: context-isolation');
-  }, 180_000); // ~50 editor actions on top of the two runs
+  });
 
   test('A2 aggregates-invariants: route the bypass through the aggregate', async ({ page }) => {
     await openLevel(page, 'aggregates-invariants');

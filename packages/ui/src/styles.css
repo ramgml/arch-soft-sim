@@ -415,6 +415,13 @@ button:focus-visible {
   font-size: 12px;
 }
 
+/* i18n: UI-locale switcher (locale-switch) — same look as profile-switch;
+   in the workspace toolbar it sits next to the Terms switcher, so the auto
+   margin stays on the first control only */
+.locale-switch {
+  margin-left: 0;
+}
+
 /* mc-63: HUD chips next to the level title (track, difficulty) */
 .hud-chip {
   display: inline-block;
