@@ -1,9 +1,12 @@
 // PixiJS v8 canvas — blocks (120×48), ports (12 px hit radius), edges with
 // arrowheads, drag/wire/select/delete interactions, rubber band and playback
-// dots. Scene coords == CSS pixels, identity transform, no pan/zoom;
-// canvas 1280×800 at the host's top-left. Hit testing is geometric and
-// single-dispatch (port > edge > block > empty) so overlapping hit areas
-// resolve deterministically.
+// dots. The scene (world 1280×800) lives in a `world` container with a
+// pan+zoom camera (task 59): wheel zooms to the cursor (0.5–2), dragging
+// empty space pans, +/-/fit/reset controls sit above the canvas. Everything
+// geometric (hit testing, drags, wires, stickers) works in world coordinates
+// via `world.toLocal(ev.global)`; the camera never reaches the store.
+// Hit testing is geometric and single-dispatch (port > edge > block > empty)
+// so overlapping hit areas resolve deterministically.
 import { useEffect, useRef, useState } from 'react';
 import { Application, Container, Graphics, Text } from 'pixi.js';
 import type { FederatedPointerEvent } from 'pixi.js';
@@ -15,6 +18,7 @@ import { playback } from '../playback';
 import { blockLabel, blockTooltip } from '../profiles';
 import { checkViolations } from '../violations';
 import { BLOCK_H, BLOCK_W, blockHit, edgeHit, portHit, portPos } from '../geometry';
+import { IDENTITY, fitView, zoomAt, zoomCenter, type View } from '../camera';
 
 /** Block decl for rendering/hit-testing: core catalog (§ 3) or a loaded pack
  *  decl (§ 8 presets registered by the content loader under `<packId>/<id>`). */
@@ -87,32 +91,90 @@ function edgeArrow(g: Graphics, x2: number, y2: number, angle: number, color: nu
 export function CanvasHost() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   // hover tooltip (mc-20): abstraction + active profile term for the block
-  // under the pointer; scene coords == CSS pixels within the host
+  // under the pointer; positioned in canvas CSS px (`ev.global` is the
+  // renderer's screen space — the world camera does not affect it)
   const [tooltip, setTooltip] = useState<{ x: number; y: number; text: string } | null>(null);
+  // camera (task 59): mirrored into React state for the controls overlay;
+  // the Pixi handlers read `viewRef` so listeners never see a stale closure
+  const [view, setView] = useState<View>(IDENTITY);
+  const viewRef = useRef<View>(IDENTITY);
+  const worldRef = useRef<Container | null>(null);
+  const appRef = useRef<Application | null>(null);
+  const applyView = (v: View): void => {
+    viewRef.current = v;
+    const w = worldRef.current;
+    if (w) {
+      w.position.set(v.x, v.y);
+      w.scale.set(v.scale, v.scale);
+    }
+    setView(v);
+  };
+  const zoomBy = (factor: number): void => {
+    const app = appRef.current;
+    if (!app) return;
+    applyView(zoomCenter(viewRef.current, app.screen.width, app.screen.height, factor));
+  };
+  const fit = (): void => {
+    const app = appRef.current;
+    if (!app) return;
+    applyView(fitView(app.screen.width, app.screen.height, CANVAS_W, CANVAS_H));
+  };
 
   useEffect(() => {
     let disposed = false;
     let teardown: (() => void) | null = null;
 
     (async () => {
+      // responsive host (task 59): the renderer fills the flex-grown host;
+      // ResizeObserver below keeps it in sync on window resizes
+      const host = hostRef.current!;
+      const box = host.getBoundingClientRect();
       const app = new Application();
-      await app.init({ width: CANVAS_W, height: CANVAS_H, background: COLORS.bg, antialias: true });
+      await app.init({
+        width: Math.max(1, Math.round(box.width)) || CANVAS_W,
+        height: Math.max(1, Math.round(box.height)) || CANVAS_H,
+        background: COLORS.bg,
+        antialias: true,
+        resizeTo: host,
+      });
       if (disposed || !hostRef.current) {
         app.destroy({ removeView: true }, { children: true });
         return;
       }
+      appRef.current = app;
 
       const canvas = app.canvas;
       canvas.style.display = 'block';
+      canvas.style.touchAction = 'none';
       canvas.setAttribute('data-testid', 'canvas');
       hostRef.current.appendChild(canvas);
 
+      const world = new Container();
       const edgeLayer = new Container();
       const blockLayer = new Container();
       const overlayLayer = new Container();
-      app.stage.addChild(edgeLayer, blockLayer, overlayLayer);
+      app.stage.addChild(world);
+      world.addChild(edgeLayer, blockLayer, overlayLayer);
       app.stage.eventMode = 'static';
       app.stage.hitArea = app.screen;
+      worldRef.current = world;
+      // camera starts at identity — CSS px == world px, so coordinate-based
+      // e2e clicks keep working without any reset preamble
+      world.position.set(viewRef.current.x, viewRef.current.y);
+      world.scale.set(viewRef.current.scale, viewRef.current.scale);
+
+      // wheel zoom to the cursor: a native non-passive listener so
+      // preventDefault reliably stops the page from scrolling
+      const onWheel = (e: WheelEvent): void => {
+        e.preventDefault();
+        applyView(zoomAt(viewRef.current, e.offsetX, e.offsetY, e.deltaY < 0 ? 1.1 : 1 / 1.1));
+      };
+      canvas.addEventListener('wheel', onWheel, { passive: false });
+      const ro = new ResizeObserver(() => {
+        app.resize();
+        app.stage.hitArea = app.screen;
+      });
+      ro.observe(host);
 
       const rubber = new Graphics();
       const dots = new Graphics();
@@ -120,8 +182,13 @@ export function CanvasHost() {
       overlayLayer.addChild(rubber, dots, faultG);
 
       let drag: { id: string; dx: number; dy: number } | null = null;
+      // camera pan in progress: pointer start (screen px) + camera origin
+      let pan: { sx: number; sy: number; ox: number; oy: number } | null = null;
       const cursor = { x: 0, y: 0 };
       let renderedViolations = 0;
+
+      /** `ev.global` (renderer screen px) → world coordinates under the camera. */
+      const toWorld = (ev: FederatedPointerEvent): { x: number; y: number } => world.toLocal(ev.global);
 
       const render = () => {
         for (const layer of [edgeLayer, blockLayer]) {
@@ -195,10 +262,15 @@ export function CanvasHost() {
 
       // ---- single-dispatch pointer interactions (deterministic priority)
       app.stage.on('pointerdown', (ev: FederatedPointerEvent) => {
+        // middle button pans from anywhere, even over blocks and edges
+        if (ev.button === 1) {
+          pan = { sx: ev.global.x, sy: ev.global.y, ox: viewRef.current.x, oy: viewRef.current.y };
+          return;
+        }
         const st = useStore.getState();
         const sc = st.scenario;
         if (!sc) return;
-        const pt = { x: ev.global.x, y: ev.global.y };
+        const pt = toWorld(ev);
         const hitPort = portHit(sc.blocks, pt, (type) => declOf(type)?.ports ?? []);
         if (hitPort) {
           if (hitPort.port === 'out') {
@@ -230,21 +302,33 @@ export function CanvasHost() {
         }
         st.select(null);
         st.cancelWire();
+        // empty left-drag pans the camera
+        pan = { sx: ev.global.x, sy: ev.global.y, ox: viewRef.current.x, oy: viewRef.current.y };
       });
       app.stage.on('pointermove', (ev: FederatedPointerEvent) => {
         cursor.x = ev.global.x;
         cursor.y = ev.global.y;
+        if (pan) {
+          setTooltip(null);
+          applyView({ scale: viewRef.current.scale, x: pan.ox + (ev.global.x - pan.sx), y: pan.oy + (ev.global.y - pan.sy) });
+          return;
+        }
         if (drag) {
           setTooltip(null);
-          useStore
-            .getState()
-            .moveBlock(drag.id, Math.max(0, Math.round(ev.global.x - drag.dx)), Math.max(0, Math.round(ev.global.y - drag.dy)));
+          const pt = toWorld(ev);
+          // clamped to the world on all sides — a block can never be parked
+          // outside the 1280×800 scene (task 59)
+          useStore.getState().moveBlock(
+            drag.id,
+            Math.min(Math.max(0, Math.round(pt.x - drag.dx)), CANVAS_W - BLOCK_W),
+            Math.min(Math.max(0, Math.round(pt.y - drag.dy)), CANVAS_H - BLOCK_H),
+          );
           return;
         }
         // hover tooltip: abstraction + profile term of the block under the pointer
         const sc = useStore.getState().scenario;
         if (!sc) return;
-        const hit = blockHit(sc.blocks, { x: ev.global.x, y: ev.global.y });
+        const hit = blockHit(sc.blocks, toWorld(ev));
         if (!hit) {
           setTooltip(null);
           return;
@@ -255,6 +339,7 @@ export function CanvasHost() {
       app.stage.on('pointerleave', () => setTooltip(null));
       const endDrag = () => {
         drag = null;
+        pan = null;
       };
       app.stage.on('pointerup', endDrag);
       app.stage.on('pointerupoutside', endDrag);
@@ -348,11 +433,20 @@ export function CanvasHost() {
           const b = useStore.getState().scenario?.blocks.find((bl) => bl.id === id);
           return b ? { x: b.x, y: b.y } : null;
         },
+        // camera (task 59): current view, identity reset and content fit for
+        // e2e — coordinate clicks assume the identity camera
+        view: () => viewRef.current,
+        resetView: () => applyView(IDENTITY),
+        fitView: () => fit(),
       };
 
       teardown = () => {
+        ro.disconnect();
+        canvas.removeEventListener('wheel', onWheel);
         unsubscribe();
         app.destroy({ removeView: true }, { children: true });
+        appRef.current = null;
+        worldRef.current = null;
       };
     })();
 
@@ -365,6 +459,23 @@ export function CanvasHost() {
 
   return (
     <div id="canvas-host" ref={hostRef} className="canvas-host">
+      <div className="canvas-controls" data-testid="canvas-controls">
+        <button type="button" aria-label="Zoom in" data-testid="zoom-in" onClick={() => zoomBy(1.25)}>
+          +
+        </button>
+        <button type="button" aria-label="Zoom out" data-testid="zoom-out" onClick={() => zoomBy(1 / 1.25)}>
+          −
+        </button>
+        <button type="button" aria-label="Fit scene" data-testid="zoom-fit" onClick={fit}>
+          ⤢
+        </button>
+        <button type="button" aria-label="Reset view" data-testid="zoom-reset" onClick={() => applyView(IDENTITY)}>
+          1:1
+        </button>
+        <span className="canvas-zoom" data-testid="zoom-level">
+          {Math.round(view.scale * 100)}%
+        </span>
+      </div>
       {tooltip && (
         <div className="block-tooltip" data-testid="block-tooltip" style={{ left: tooltip.x, top: tooltip.y }}>
           {tooltip.text}

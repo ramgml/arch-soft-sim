@@ -121,13 +121,14 @@ select {
 
 /* ---- workspace ---- */
 
-/* Flex row of three non-overlapping columns: palette (180) + canvas (1280) +
-   right panel (340). The palette must never cover the canvas — scene points
-   with x < 180 (grid slot 0) stay clickable. */
+/* Flex row of three non-overlapping columns: palette (180) + canvas (fills
+   the rest) + right panel (340). No fixed min-width — the canvas host
+   flex-grows/shrinks (task 59), the renderer resizes with it; the palette
+   must never cover the canvas — scene points with x < 180 (grid slot 0)
+   stay clickable. */
 .workspace {
   display: flex;
   align-items: stretch;
-  min-width: 1800px;
   height: 100vh;
   overflow: hidden;
 }
@@ -212,13 +213,44 @@ select {
   max-width: 100%;
 }
 
-/* Scene is 1280×800 CSS px at the host's top-left: scene coords == CSS px
-   inside the canvas. `position: relative` anchors the hover tooltip. */
+/* The host fills the workspace column between the palette and the right
+   panel; the world (1280×800) is shown through a pan/zoom camera (task 59).
+   `position: relative` anchors the hover tooltip and the camera controls. */
 .canvas-host {
   position: relative;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   background: #f1f5f9;
+}
+
+/* task 59: camera controls floating over the canvas top-right */
+.canvas-controls {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  z-index: 10;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+
+.canvas-controls button {
+  min-width: 26px;
+  padding: 2px 6px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.canvas-zoom {
+  min-width: 40px;
+  text-align: center;
+  font-size: 11px;
+  color: #475569;
 }
 
 /* mc-20: hover tooltip for canvas blocks (abstraction + profile term) */
