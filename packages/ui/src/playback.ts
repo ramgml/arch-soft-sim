@@ -14,7 +14,7 @@ interface Waypoint {
 const FRAME_STEP_US = 1000 / 60; // wall ms per 60 fps frame
 const MIN_TRANSIT_US = 2000;
 
-class PlaybackController {
+export class PlaybackController {
   /** taskId → waypoint timeline (dynamic membership → Map). */
   private tasks = new Map<string, Waypoint[]>();
   private endT = 0;
@@ -30,11 +30,21 @@ class PlaybackController {
     let endT = 0;
     for (const ev of events) {
       if (ev.time > endT) endT = ev.time;
-      if (!ev.taskId || !ev.blockId) continue;
-      const b = byId.get(ev.blockId);
-      if (!b) continue;
+      if (!ev.taskId) continue;
+      const b = ev.blockId ? byId.get(ev.blockId) : undefined;
+      if (!b) {
+        // Event without a mappable block (`task-dropped` carries no blockId).
+        // Freeze the dot at its current spot until this event's time, so the
+        // dot dies with the task instead of sticking on the canvas forever.
+        const wps = this.tasks.get(ev.taskId);
+        if (wps && wps.length > 0) {
+          const tail = wps[wps.length - 1]!;
+          if (ev.time > tail.t) wps.push({ t: ev.time, x: tail.x, y: tail.y });
+        }
+        continue;
+      }
       const prev = last.get(ev.taskId);
-      last.set(ev.taskId, { blockId: ev.blockId, t: ev.time });
+      last.set(ev.taskId, { blockId: ev.blockId!, t: ev.time });
       if (!prev) {
         const c = blockCenter(b);
         this.tasks.set(ev.taskId, [{ t: ev.time, x: c.x, y: c.y }]);
