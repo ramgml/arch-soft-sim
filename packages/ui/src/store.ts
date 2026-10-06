@@ -93,6 +93,9 @@ interface EditorState {
   packNote: string;
   /** Findings of the last pack import/removal (§ 8 atomic rejection → readable list). */
   packFindings: Finding[];
+  /** Last share-link decode failure (architecture § 6) — shown app-wide (App.tsx);
+   *  the decode counterpart of the community rateNote (set by shareRoute). */
+  shareNote: string;
 
   openLibrary(): void;
   openLevel(levelId: string): void;
@@ -266,6 +269,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   contentVersion: 0,
   packNote: '',
   packFindings: [],
+  shareNote: '',
 
   openLibrary: () => {
     playback.reset();

@@ -11,7 +11,7 @@ import { encodeShare } from '@praxis/schema';
 import type { ItemSummary } from '@praxis/schema';
 import { CommunityError, getItem, listItems } from '../community';
 import { outboxSize, submitRating, syncProgress } from '../progress';
-import { openShareFromLocation } from '../shareRoute';
+import { openShareFromLocation, shareUrl } from '../shareRoute';
 
 const RATING_VALUES = [1, 2, 3, 4, 5];
 
@@ -53,7 +53,10 @@ export function CommunityPanel() {
   }, [kind, sort]);
 
   // opening an item = replaying a share link (mc-31): the published run
-  // (snapshot + params + seed) round-trips through the same codec and routing
+  // (snapshot + params + seed) round-trips through the same codec and routing.
+  // The URL is updated via replaceState (no hashchange event) and the decode
+  // runs exactly once here — assigning `location.hash` AND calling the router
+  // would decode the same fragment twice and race two openShared calls.
   const openItem = async (id: string) => {
     try {
       const item = await getItem(id);
@@ -62,8 +65,9 @@ export function CommunityPanel() {
         params: item.payload.run.params,
         seed: item.payload.run.seed,
       });
-      window.location.hash = `s=${fragment}`;
-      await openShareFromLocation();
+      history.replaceState(null, '', shareUrl(fragment));
+      const opened = await openShareFromLocation();
+      if (!opened) setNote('open failed — the share link did not decode (see the decode note)');
     } catch (e) {
       setNote(e instanceof CommunityError ? `open failed (${e.code}): ${e.message}` : `open failed: ${String(e)}`);
     }
