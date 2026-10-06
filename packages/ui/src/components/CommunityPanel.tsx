@@ -10,16 +10,21 @@ import { useEffect, useState } from 'react';
 import { encodeShare } from '@praxis/schema';
 import type { ItemSummary } from '@praxis/schema';
 import { CommunityError, getItem, listItems } from '../community';
+import { formatMessage, localizedTitle, useT } from '../i18n';
+import type { Message } from '../i18n';
 import { outboxSize, submitRating, syncProgress } from '../progress';
+import { useStore } from '../store';
 import { openShareFromLocation, shareUrl } from '../shareRoute';
 
 const RATING_VALUES = [1, 2, 3, 4, 5];
 
 export function CommunityPanel() {
+  const t = useT();
+  const locale = useStore((s) => s.locale);
   const [items, setItems] = useState<ItemSummary[]>([]);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'unavailable'>('loading');
-  const [note, setNote] = useState('');
-  const [rateNote, setRateNote] = useState('');
+  const [note, setNote] = useState<Message | null>(null);
+  const [rateNote, setRateNote] = useState<Message | null>(null);
   const [kind, setKind] = useState<'all' | 'scenario' | 'level'>('all');
   const [sort, setSort] = useState<'recent' | 'rating'>('recent');
 
@@ -29,7 +34,7 @@ export function CommunityPanel() {
   // phase instead of failing silently — nothing is lost, but the user sees it.
   useEffect(() => {
     void syncProgress().then(() => {
-      if (outboxSize() > 0) setNote('some operations are still queued for the community service');
+      if (outboxSize() > 0) setNote({ key: 'community.queued' });
     });
   }, []);
 
@@ -45,7 +50,12 @@ export function CommunityPanel() {
       .catch((e: unknown) => {
         if (cancelled) return;
         setPhase('unavailable');
-        setNote(e instanceof CommunityError ? e.message : 'community service is unreachable');
+        // community-backend messages pass through untranslated
+        setNote(
+          e instanceof CommunityError
+            ? { key: 'community.reason', params: { message: e.message } }
+            : { key: 'community.unreachable' },
+        );
       });
     return () => {
       cancelled = true;
@@ -67,9 +77,13 @@ export function CommunityPanel() {
       });
       history.replaceState(null, '', shareUrl(fragment));
       const opened = await openShareFromLocation();
-      if (!opened) setNote('open failed — the share link did not decode (see the decode note)');
+      if (!opened) setNote({ key: 'community.openNotDecoded' });
     } catch (e) {
-      setNote(e instanceof CommunityError ? `open failed (${e.code}): ${e.message}` : `open failed: ${String(e)}`);
+      setNote(
+        e instanceof CommunityError
+          ? { key: 'community.openFailedCode', params: { code: e.code, message: e.message } }
+          : { key: 'community.openFailed', params: { message: String(e) } },
+      );
     }
   };
 
@@ -78,11 +92,11 @@ export function CommunityPanel() {
   // queues the rating in the outbox — it replays on the next sync and the
   // aggregate catches up then.
   const rate = async (id: string, value: number) => {
-    setRateNote('');
+    setRateNote(null);
     try {
       const res = await submitRating(id, value);
       if (res.queued) {
-        setRateNote(`rating ${value}/5 queued — service unavailable, will sync`);
+        setRateNote({ key: 'community.rateQueued', params: { value } });
         return;
       }
       const aggregate = res.aggregate;
@@ -90,53 +104,58 @@ export function CommunityPanel() {
         setItems((prev) => prev.map((it) => (it.metadata.id === id ? { ...it, rating: aggregate } : it)));
       }
     } catch (e) {
-      setRateNote(e instanceof CommunityError ? `rating failed (${e.code}): ${e.message}` : `rating failed: ${String(e)}`);
+      setRateNote(
+        e instanceof CommunityError
+          ? { key: 'community.rateFailedCode', params: { code: e.code, message: e.message } }
+          : { key: 'community.rateFailed', params: { message: String(e) } },
+      );
     }
   };
 
   return (
     <section className="card" data-testid="community-panel">
-      <h2>Community</h2>
-      <p className="muted">Scenarios and levels published by other builders — open one to replay its run.</p>
+      <h2>{t('community.title')}</h2>
+      <p className="muted">{t('community.intro')}</p>
       <div className="row">
         <label className="param-row">
-          <span>Kind</span>
-          <select data-testid="community-kind" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} aria-label="Kind filter">
-            <option value="all">all</option>
-            <option value="scenario">scenario</option>
-            <option value="level">level</option>
+          <span>{t('community.kind')}</span>
+          <select data-testid="community-kind" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} aria-label={t('community.kindFilter')}>
+            <option value="all">{t('community.kindAll')}</option>
+            <option value="scenario">{t('community.kindScenario')}</option>
+            <option value="level">{t('community.kindLevel')}</option>
           </select>
         </label>
         <label className="param-row">
-          <span>Sort</span>
-          <select data-testid="community-sort" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort">
-            <option value="recent">recent</option>
-            <option value="rating">rating</option>
+          <span>{t('community.sort')}</span>
+          <select data-testid="community-sort" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label={t('community.sort')}>
+            <option value="recent">{t('community.sortRecent')}</option>
+            <option value="rating">{t('community.sortRating')}</option>
           </select>
         </label>
       </div>
-      {phase === 'loading' && <p data-testid="community-note" className="muted">loading…</p>}
+      {phase === 'loading' && <p data-testid="community-note" className="muted">{t('community.loading')}</p>}
       {phase === 'unavailable' && (
         <p data-testid="community-note" className="muted">
-          community service unavailable ({note}) — share links keep working
+          {t('community.unavailable', { note: note ? formatMessage(note, locale) : t('community.unreachable') })}
         </p>
       )}
       {phase === 'ready' && note && (
         // a background failure after a successful load (sync/rate) must stay
         // visible — degrading silently hides lost operations
         <p data-testid="community-note" className="muted">
-          sync problem: {note}
+          {t('community.syncProblem', { note: formatMessage(note, locale) })}
         </p>
       )}
       {phase === 'ready' && items.length === 0 && (
-        <p data-testid="community-note" className="muted">nothing published yet</p>
+        <p data-testid="community-note" className="muted">{t('community.empty')}</p>
       )}
       <ul className="level-list" data-testid="community-list">
         {items.map((item) => (
           <li key={item.metadata.id} data-testid="community-item" data-item-id={item.metadata.id}>
             <button data-testid="community-open" onClick={() => void openItem(item.metadata.id)}>
-              {item.metadata.title}
+              {localizedTitle(item.metadata, locale)}
             </button>
+            {/* item kind is an entity id — untranslated */}
             <span className="muted">
               {' '}
               {item.metadata.kind} · {item.metadata.createdAt.slice(0, 10)} ·
@@ -144,12 +163,12 @@ export function CommunityPanel() {
             <span className="rating" data-testid="community-rating">
               ★ {item.rating.value.toFixed(1)} ({item.rating.count})
             </span>{' '}
-            <span className="rating" role="group" aria-label={`rate ${item.metadata.title}`}>
+            <span className="rating" role="group" aria-label={t('community.rateGroup', { title: localizedTitle(item.metadata, locale) })}>
               {RATING_VALUES.map((v) => (
                 <button
                   key={v}
                   data-testid={`community-rate-${v}`}
-                  title={`rate ${v}/5`}
+                  title={t('community.rateValue', { value: v })}
                   onClick={() => void rate(item.metadata.id, v)}
                 >
                   {v}
@@ -159,9 +178,9 @@ export function CommunityPanel() {
           </li>
         ))}
       </ul>
-      {rateNote !== '' && (
+      {rateNote && (
         <p data-testid="community-rate-note" className="muted">
-          {rateNote}
+          {formatMessage(rateNote, locale)}
         </p>
       )}
     </section>

@@ -4,14 +4,18 @@
 import { useState } from 'react';
 import { encodeShare } from '@praxis/schema';
 import type { Finding } from '@praxis/schema';
+import { formatMessage, useT } from '../i18n';
+import type { Message } from '../i18n';
 import { useStore } from '../store';
 import { shareUrl } from '../shareRoute';
 
 export function SharePanel() {
+  const t = useT();
+  const locale = useStore((s) => s.locale);
   const sharePayload = useStore((s) => s.sharePayload);
   const importScenario = useStore((s) => s.importScenario);
   const [link, setLink] = useState('');
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState<Message | null>(null);
   const [text, setText] = useState('');
   const [errors, setErrors] = useState<Finding[]>([]);
 
@@ -22,9 +26,9 @@ export function SharePanel() {
     setLink(url);
     try {
       await navigator.clipboard.writeText(url);
-      setNote('link copied to clipboard');
+      setNote({ key: 'share.copied' });
     } catch {
-      setNote('clipboard unavailable — copy the link below');
+      setNote({ key: 'share.noClipboard' });
     }
   };
 
@@ -33,38 +37,38 @@ export function SharePanel() {
     setErrors(res.errors);
     if (res.ok) {
       setText('');
-      setNote('scenario imported');
+      setNote({ key: 'share.imported' });
     } else {
-      setNote('import rejected — see the findings below');
+      setNote({ key: 'share.importRejected' });
     }
   };
 
   return (
     <section data-testid="share-panel" className="editor">
-      <h2>Share &amp; import</h2>
+      <h2>{t('share.title')}</h2>
       <div className="row">
         <button data-testid="share-btn" onClick={share}>
-          Share
+          {t('share.share')}
         </button>
       </div>
       {link !== '' && (
-        <input data-testid="share-link" readOnly value={link} aria-label="Share link" onFocus={(e) => e.target.select()} />
+        <input data-testid="share-link" readOnly value={link} aria-label={t('share.link')} onFocus={(e) => e.target.select()} />
       )}
-      <h3>Import YAML</h3>
+      <h3>{t('share.importYaml')}</h3>
       <textarea
         data-testid="import-text"
         rows={4}
-        placeholder="paste a praxis/v1 scenario YAML here"
+        placeholder={t('share.placeholder')}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        aria-label="Scenario YAML"
+        aria-label={t('share.yaml')}
       />
       <div className="row">
         <input
           data-testid="import-file"
           type="file"
           accept=".yaml,.yml,text/yaml"
-          aria-label="Import YAML file"
+          aria-label={t('share.file')}
           onChange={(e) => {
             const file = e.target.files?.[0];
             if (!file) return;
@@ -76,20 +80,21 @@ export function SharePanel() {
           }}
         />
         <button data-testid="import-btn" onClick={() => runImport(text)}>
-          Import
+          {t('share.import')}
         </button>
       </div>
-      {note !== '' && (
+      {note && (
         <p data-testid="share-note" className="muted">
-          {note}
+          {formatMessage(note, locale)}
         </p>
       )}
       {errors.length > 0 && (
         <ul data-testid="import-errors" className="import-errors">
+          {/* findings (path/rule/message) come from packages/schema — untranslated */}
           {errors.map((f, i) => (
             <li key={i} data-rule={f.rule}>
               <code>{f.path}</code> [{f.rule}] {f.message}
-              {f.line !== undefined ? ` (line ${f.line}, col ${f.col ?? 1})` : ''}
+              {f.line !== undefined ? t('share.findingLine', { line: f.line, col: f.col ?? 1 }) : ''}
             </li>
           ))}
         </ul>

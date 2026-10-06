@@ -12,7 +12,7 @@ import { modeOfAbstraction } from './profiles';
 import { engine } from './engineClient';
 import { playback } from './playback';
 import { importPack, readPacksState, safeStorage, uninstallPack, writePacksState, type StorageLike } from './packs';
-import { LOCALE_KEY, type Locale } from './i18n';
+import { LOCALE_KEY, type Locale, type Message } from './i18n';
 import { markLevelSolved } from './progress';
 import { clearLevelSnapshot, loadLevelSnapshot, saveLevelSnapshot } from './levelPersist';
 import { SANDBOX_DEFAULT_SEED, SANDBOX_KEY, emptySandbox } from './sandbox';
@@ -92,8 +92,9 @@ interface EditorState {
   heat: boolean;
   /** Bumped whenever the content registry changes (pack import/removal) — components re-read CONTENT. */
   contentVersion: number;
-  /** Last pack import/removal outcome note (Library Extension packs panel). */
-  packNote: string;
+  /** Last pack import/removal outcome note (Library Extension packs panel) as
+   *  a dictionary message — the panel renders it in the active locale. */
+  packNote: Message | null;
   /** Findings of the last pack import/removal (§ 8 atomic rejection → readable list). */
   packFindings: Finding[];
   /** Last share-link decode failure (architecture § 6) — shown app-wide (App.tsx);
@@ -276,7 +277,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   stormGroup: null,
   heat: false,
   contentVersion: 0,
-  packNote: '',
+  packNote: null,
   packFindings: [],
   shareNote: '',
 
@@ -828,11 +829,11 @@ export const useStore = create<EditorState>()((set, get) => ({
       applyContent(res.content);
       set({
         contentVersion: get().contentVersion + 1,
-        packNote: `pack ${res.packId} installed`,
+        packNote: { key: 'pack.installed', params: { id: res.packId ?? '' } },
         packFindings: res.findings,
       });
     } else {
-      set({ packNote: 'import rejected — nothing was registered', packFindings: res.findings });
+      set({ packNote: { key: 'pack.importRejected' }, packFindings: res.findings });
     }
   },
 
@@ -844,11 +845,11 @@ export const useStore = create<EditorState>()((set, get) => ({
       applyContent(res.content);
       set({
         contentVersion: get().contentVersion + 1,
-        packNote: `pack ${packId} removed`,
+        packNote: { key: 'pack.removed', params: { id: packId } },
         packFindings: res.findings,
       });
     } else {
-      set({ packNote: `removal of ${packId} rejected`, packFindings: res.findings });
+      set({ packNote: { key: 'pack.removalRejected', params: { id: packId } }, packFindings: res.findings });
     }
   },
 }));

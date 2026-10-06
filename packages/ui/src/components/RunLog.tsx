@@ -3,6 +3,7 @@
 // прогона события помечены"): fault actions, breaker transitions, invariant
 // violations, and task failures with a fault-semantics reason (engine § 6.2).
 import { useStore } from '../store';
+import { useT } from '../i18n';
 import { blockTerm } from '../profiles';
 import type { LogEvent } from '@praxis/engine';
 
@@ -42,6 +43,7 @@ function formatTime(us: number): string {
 }
 
 export function RunLog() {
+  const t = useT();
   const events = useStore((s) => s.events);
   const runStatus = useStore((s) => s.runStatus);
   const scenario = useStore((s) => s.scenario);
@@ -61,9 +63,10 @@ export function RunLog() {
   return (
     <section data-testid="run-log" className="editor run-log">
       <h2>
-        Run log <span className="muted">({events.length} events, {faultCount} fault)</span>
+        {t('runLog.title')} <span className="muted">{t('runLog.events', { events: events.length, faults: faultCount })}</span>
       </h2>
       <ul>
+        {/* event types, task/block ids and payloads are engine data — untranslated */}
         {rows.map((e) => (
           <li key={e.seq} data-fault={isFaultEvent(e) ? 'true' : undefined}>
             <span className="log-t">{formatTime(e.time)}</span> {e.type}
@@ -73,7 +76,7 @@ export function RunLog() {
           </li>
         ))}
       </ul>
-      {runStatus === 'running' && <p className="muted">running…</p>}
+      {runStatus === 'running' && <p className="muted">{t('runLog.running')}</p>}
     </section>
   );
 }
