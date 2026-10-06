@@ -602,7 +602,12 @@ engine.on({
   end: (m) => {
     const objectives = m.objectives as ObjectiveResult[];
     const st = useStore.getState();
-    useStore.setState({ runStatus: m.status as RunStatus, objectives });
+    useStore.setState({ runStatus: m.status as RunStatus, objectives, playing: false });
+    // The run is over — every task in flight is dead. Drop the dot animation
+    // now: otherwise the last batches keep their dots frozen on canvas until
+    // the next run, and dragging blocks afterwards leaves them pointing at
+    // stale coordinates (off-wire residue).
+    playback.reset();
     // Level win (all objectives satisfied — the RunControls banner condition)
     // records progress: local record + queued service sync (architecture § 7).
     if (
