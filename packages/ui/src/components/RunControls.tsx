@@ -3,9 +3,35 @@
 // `completed` + all objectives satisfied — the same predicate run:end uses to
 // record progress (store.ts `isWin`). The Run button is disabled while a run is
 // in flight (run() refuses a second run anyway).
+import { useMemo } from 'react';
 import { isWin, useStore } from '../store';
 
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
+
+const CONFETTI_COLORS = ['#0891b2', '#7c3aed', '#16a34a', '#f59e0b', '#e11d48', '#0ea5e9'];
+
+/** Victory juice (mc-63): 36 falling pieces; randomness lives only in the
+ *  overlay presentation — the simulation itself stays deterministic. */
+function Confetti(): React.JSX.Element {
+  const pieces = useMemo(
+    () =>
+      Array.from({ length: 36 }, (_, i) => ({
+        key: i,
+        left: `${(i * 97) % 100}%`,
+        delay: `${((i * 37) % 12) / 10}s`,
+        duration: `${2.2 + ((i * 53) % 15) / 10}s`,
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+      })),
+    [],
+  );
+  return (
+    <div className="confetti" aria-hidden="true">
+      {pieces.map((p) => (
+        <i key={p.key} style={{ left: p.left, animationDelay: p.delay, animationDuration: p.duration, background: p.color }} />
+      ))}
+    </div>
+  );
+}
 
 export function RunControls() {
   const run = useStore((s) => s.run);
@@ -43,9 +69,13 @@ export function RunControls() {
         {runStatus ?? 'idle'}
       </div>
       {won && (
-        <div data-testid="level-complete" className="banner">
-          Level complete
-        </div>
+        <>
+          <div data-testid="level-complete" className="banner">
+            <span className="banner-title">Level complete</span>
+            <span className="banner-sub">all objectives satisfied</span>
+          </div>
+          <Confetti />
+        </>
       )}
     </section>
   );

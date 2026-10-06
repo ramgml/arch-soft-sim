@@ -1,3 +1,23 @@
+/* Playground skin (mc-63): light game theme — white mission cards on a soft
+   background, juicy accents, quest checklists, victory juice. Presentation
+   only: every class name and data-testid contract stays as it was. */
+
+:root {
+  --bg: #f6f8fc;
+  --panel: #ffffff;
+  --line: #e2e8f0;
+  --text: #0f172a;
+  --muted: #64748b;
+  --accent: #0891b2;
+  --accent-2: #7c3aed;
+  --good: #16a34a;
+  --bad: #dc2626;
+  --warn: #d97706;
+  --radius: 14px;
+  --shadow: 0 10px 30px rgb(15 23 42 / 0.08);
+  --shadow-lift: 0 14px 34px rgb(15 23 42 / 0.14);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -5,21 +25,28 @@
 body {
   margin: 0;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-  color: #0f172a;
-  background: #f8fafc;
+  color: var(--text);
+  /* soft pastel washes (cyan/violet ≤10% alpha) over the light base */
+  background:
+    radial-gradient(900px 520px at 6% -8%, rgb(8 145 178 / 0.09), transparent 60%),
+    radial-gradient(900px 540px at 98% -4%, rgb(124 58 237 / 0.08), transparent 58%),
+    radial-gradient(700px 420px at 50% 110%, rgb(22 163 74 / 0.05), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
 }
 
 h1 {
   font-size: 18px;
   margin: 0;
+  letter-spacing: -0.01em;
 }
 
 h2 {
-  font-size: 14px;
+  font-size: 13px;
   margin: 0 0 8px;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: #475569;
+  letter-spacing: 0.06em;
+  color: var(--muted);
 }
 
 h3 {
@@ -30,43 +57,66 @@ h3 {
 h4 {
   font-size: 12px;
   margin: 8px 0 4px;
-  color: #475569;
+  color: var(--muted);
 }
 
 button {
   font: inherit;
   cursor: pointer;
-  padding: 4px 10px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: #fff;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 
-button:hover {
-  border-color: #94a3b8;
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+  box-shadow: 0 4px 14px rgb(8 145 178 / 0.18);
+  transform: translateY(-1px);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 button.primary {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  border-color: transparent;
   color: #fff;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgb(8 145 178 / 0.35);
+}
+
+button.primary:hover:not(:disabled) {
+  box-shadow: 0 6px 18px rgb(124 58 237 / 0.4);
 }
 
 input,
 select {
   font: inherit;
-  padding: 3px 6px;
-  border: 1px solid #cbd5e1;
-  border-radius: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   max-width: 100%;
+  background: var(--panel);
+}
+
+input:focus-visible,
+select:focus-visible,
+button:focus-visible {
+  outline: 2px solid rgb(8 145 178 / 0.5);
+  outline-offset: 1px;
 }
 
 .muted {
-  color: #64748b;
+  color: var(--muted);
   font-size: 12px;
 }
 
-/* ---- library ---- */
+/* ---- library: mission cards ---- */
 
 .library {
   max-width: 860px;
@@ -75,15 +125,23 @@ select {
 }
 
 .card {
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   padding: 14px 18px;
   margin: 14px 0;
-  background: #fff;
+  background: var(--panel);
+  box-shadow: var(--shadow);
 }
 
 .card.clickable {
   cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+}
+
+.card.clickable:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-lift);
 }
 
 .level-list {
@@ -95,15 +153,65 @@ select {
   gap: 8px;
 }
 
-/* completion badge — architecture § 7 progress saving (local record first) */
+.level-list li {
+  display: inline-flex;
+  align-items: center;
+}
+
+.level-list button {
+  border-radius: 999px;
+  font-size: 13px;
+  padding: 4px 12px;
+}
+
+/* per-track mission progress: x/y solved across the whole track */
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.progress-track {
+  flex: 0 1 160px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--good), var(--accent));
+}
+
+/* difficulty dots inside level chips (1..5) */
+.diff {
+  margin-left: 6px;
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: var(--warn);
+}
+
+.diff .diff-off {
+  color: var(--line);
+}
+
+/* completion badge — architecture § 7 progress saving (local record first);
+   medal style: golden, round */
 .badge {
   margin-left: 6px;
-  padding: 2px 8px;
-  border-radius: 10px;
-  background: #dcfce7;
-  color: #166534;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fbbf24, #f59e0b);
+  color: #fff;
   font-size: 11px;
+  font-weight: 600;
   white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(245 158 11 / 0.4);
 }
 
 /* community rating — aggregate display + 1..5 upsert buttons */
@@ -115,7 +223,7 @@ select {
 .rating button {
   padding: 1px 6px;
   margin-left: 2px;
-  border-radius: 4px;
+  border-radius: 6px;
   font-size: 11px;
 }
 
@@ -136,9 +244,9 @@ select {
 .palette {
   flex: 0 0 180px;
   overflow-y: auto;
-  border-right: 1px solid #e2e8f0;
+  border-right: 1px solid var(--line);
   padding: 10px;
-  background: #fff;
+  background: var(--panel);
 }
 
 .palette button {
@@ -149,20 +257,21 @@ select {
   text-align: left;
   font-size: 12px;
   font-family: ui-monospace, monospace;
+  border-radius: 8px;
 }
 
 .palette-hint {
   font-size: 11px;
-  color: #64748b;
+  color: var(--muted);
   margin-top: 12px;
   line-height: 1.5;
 }
 
 /* mc-21: glossary term pick — related palette blocks glow, the rest dim. */
 .palette button.palette-hit {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--accent-2);
   outline-offset: 1px;
-  background: #eff6ff;
+  background: rgb(124 58 237 / 0.08);
 }
 
 .palette button.palette-dim {
@@ -179,7 +288,7 @@ select {
 
 .glossary-table th,
 .glossary-table td {
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
   padding: 6px 10px;
   text-align: left;
   vertical-align: top;
@@ -221,7 +330,7 @@ select {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  background: #f1f5f9;
+  background: #eef2f7;
 }
 
 /* task 59: camera controls floating over the canvas top-right */
@@ -233,10 +342,12 @@ select {
   gap: 4px;
   align-items: center;
   z-index: 10;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
+  background: rgb(255 255 255 / 0.92);
+  border: 1px solid var(--line);
+  border-radius: 10px;
   padding: 4px 6px;
+  backdrop-filter: blur(4px);
+  box-shadow: var(--shadow);
 }
 
 .canvas-controls button {
@@ -244,13 +355,14 @@ select {
   padding: 2px 6px;
   font-size: 12px;
   line-height: 1.2;
+  border-radius: 8px;
 }
 
 .canvas-zoom {
   min-width: 40px;
   text-align: center;
   font-size: 11px;
-  color: #475569;
+  color: var(--muted);
 }
 
 /* mc-20: hover tooltip for canvas blocks (abstraction + profile term) */
@@ -259,10 +371,10 @@ select {
   z-index: 20;
   max-width: 260px;
   padding: 4px 8px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: #fff;
-  color: #0f172a;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
   font-size: 12px;
   line-height: 1.4;
   pointer-events: none;
@@ -279,12 +391,31 @@ select {
   font-size: 12px;
 }
 
+/* mc-63: HUD chips next to the level title (track, difficulty) */
+.hud-chip {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-family: ui-monospace, monospace;
+  background: rgb(8 145 178 / 0.08);
+  color: var(--accent);
+  border: 1px solid rgb(8 145 178 / 0.25);
+  white-space: nowrap;
+}
+
+.hud-chip.diff-chip {
+  background: rgb(217 119 6 / 0.08);
+  color: var(--warn);
+  border-color: rgb(217 119 6 / 0.3);
+}
+
 .right-panel {
   flex: 1 0 340px;
-  border-left: 1px solid #e2e8f0;
+  border-left: 1px solid var(--line);
   padding: 12px;
   overflow-y: auto;
-  background: #fff;
+  background: var(--panel);
 }
 
 .toolbar {
@@ -317,17 +448,33 @@ select {
   font-size: 12px;
   font-family: ui-monospace, monospace;
   background: #f1f5f9;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--line);
+  color: var(--muted);
 }
 
 .status-running {
   background: #fef9c3;
   border-color: #facc15;
+  color: #a16207;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(250 204 21 / 0.5);
+  }
+
+  50% {
+    box-shadow: 0 0 0 5px rgb(250 204 21 / 0);
+  }
 }
 
 .status-completed {
   background: #dcfce7;
   border-color: #86efac;
+  color: #15803d;
+  font-weight: 600;
 }
 
 .status-deadline,
@@ -335,16 +482,77 @@ select {
 .status-invalid {
   background: #fee2e2;
   border-color: #fca5a5;
+  color: #b91c1c;
 }
 
+/* victory banner: pop-in + good→cyan gradient; 'Level complete' text and the
+   data-testid stay exact (e2e contract) — the sub-line is a separate element */
 .banner {
   margin-top: 8px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: #16a34a;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--good), var(--accent));
   color: #fff;
-  font-weight: 600;
+  font-weight: 700;
   text-align: center;
+  box-shadow: 0 8px 24px rgb(22 163 74 / 0.35);
+  animation: pop-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.banner-title {
+  display: block;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+}
+
+.banner-sub {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+@keyframes pop-in {
+  from {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* victory confetti: fixed overlay of ~36 falling pieces (inline styles carry
+   left/delay/duration/color per piece) */
+.confetti {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 100;
+}
+
+.confetti i {
+  position: absolute;
+  top: -4vh;
+  display: block;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0.95;
+  animation: confetti-fall linear forwards;
+}
+
+@keyframes confetti-fall {
+  from {
+    transform: translateY(0) rotate(0deg);
+  }
+
+  to {
+    transform: translateY(115vh) rotate(720deg);
+  }
 }
 
 /* ---- inspector ---- */
@@ -386,21 +594,53 @@ select {
 }
 
 .check-violations li {
-  color: #dc2626;
+  color: var(--bad);
   font-size: 12px;
   margin-bottom: 2px;
 }
 
-/* ---- objectives ---- */
+/* ---- objectives: quest checklist ---- */
+
+.objectives-count {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-family: ui-monospace, monospace;
+  background: rgb(8 145 178 / 0.1);
+  color: var(--accent);
+}
 
 .objective {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 8px;
-  border-radius: 6px;
+  padding: 5px 8px 5px 24px;
+  border-radius: 8px;
   margin-bottom: 4px;
   font-size: 12px;
+  position: relative;
+}
+
+/* quest icons: check / open circle keyed off data-satisfied (no DOM change) */
+.objective::before {
+  position: absolute;
+  left: 8px;
+  top: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.objective[data-satisfied='true']::before {
+  content: '✓';
+  color: var(--good);
+  font-weight: 700;
+}
+
+.objective[data-satisfied='false']::before {
+  content: '○';
+  color: var(--muted);
 }
 
 .objective.ok {
@@ -426,15 +666,15 @@ select {
   justify-content: space-between;
   gap: 6px;
   padding: 3px 8px;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   font-size: 11px;
   background: #f8fafc;
 }
 
 .chip-name {
   font-family: ui-monospace, monospace;
-  color: #475569;
+  color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -444,7 +684,7 @@ select {
 .hint {
   margin-top: 10px;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #fffbeb;
   border: 1px solid #fde68a;
   font-size: 12px;
@@ -498,7 +738,7 @@ select {
   list-style: none;
   padding: 4px 6px;
   margin: 4px 0;
-  border-radius: 6px;
+  border-radius: 8px;
   background: #fef2f2;
   border: 1px solid #fecaca;
   color: #b91c1c;
@@ -518,17 +758,18 @@ select {
 }
 
 .run-log li[data-fault='true'] {
-  color: #dc2626;
+  color: var(--bad);
   background: #fef2f2;
 }
 
 .run-log .log-t {
-  color: #64748b;
+  color: var(--muted);
 }
 
-/* mc-24: event-storming workbench toggle */
+/* mc-24: event-storming workbench toggle (active = juicy gradient) */
 .toolbar button.storm-on {
-  background: #2563eb;
-  border-color: #2563eb;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  border-color: transparent;
   color: #fff;
+  font-weight: 600;
 }

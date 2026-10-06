@@ -8,7 +8,7 @@
 // Hit testing is geometric and single-dispatch (port > edge > block > empty)
 // so overlapping hit areas resolve deterministically.
 import { useEffect, useRef, useState } from 'react';
-import { Application, Container, Graphics, Text } from 'pixi.js';
+import { Application, Container, FillGradient, Graphics, Text } from 'pixi.js';
 import type { FederatedPointerEvent } from 'pixi.js';
 import { blockDecl } from '@praxis/schema';
 import { CONTENT } from '../content';
@@ -28,21 +28,43 @@ const CANVAS_W = 1280;
 const CANVAS_H = 800;
 
 const COLORS = {
-  bg: 0xf1f5f9,
+  bg: 0xf6f8fc,
   blockFill: 0xffffff,
-  blockFillSelected: 0xdbeafe,
+  blockFillSelected: 0xecfeff,
   blockStroke: 0x334155,
-  blockStrokeSelected: 0x2563eb,
-  edge: 0x64748b,
+  blockStrokeSelected: 0x0891b2,
+  edge: 0x94a3b8,
   edgeSelected: 0xdc2626,
   /** violating edge highlight (engine § 8.3 details / data-model § 7) */
   edgeViolation: 0xdc2626,
-  dot: 0x2563eb,
-  wire: 0x2563eb,
+  dot: 0x0891b2,
+  wire: 0x0891b2,
   faultStroke: 0xdc2626,
   label: 0x0f172a,
-  portStroke: 0x0f172a,
+  portStroke: 0xffffff,
 };
+
+/** mc-63 category accents (presentation only — hit tests stay geometric):
+ *  the capsule + glyph + stroke make blocks distinguishable at a distance. */
+const CATEGORY_COLOR: Record<string, number> = {
+  concurrency: 0x16a34a,
+  queues: 0xd97706,
+  async: 0x7c3aed,
+  system: 0x0891b2,
+  ddd: 0xea580c,
+  clean: 0xe11d48,
+};
+
+const CATEGORY_GLYPH: Record<string, string> = {
+  concurrency: '⚙',
+  queues: '☰',
+  async: '↻',
+  system: '⬡',
+  ddd: '◈',
+  clean: '⌘',
+};
+
+const categoryColor = (category: string | undefined): number => CATEGORY_COLOR[category ?? ''] ?? 0x64748b;
 
 const PORT_FILL: Record<PortId, number> = {
   in: 0x16a34a,
@@ -179,7 +201,19 @@ export function CanvasHost() {
       const rubber = new Graphics();
       const dots = new Graphics();
       const faultG = new Graphics();
-      overlayLayer.addChild(rubber, dots, faultG);
+      // mc-63: hover ring — one shared stroke, redrawn per frame from the
+      // hovered block id (blocks move, the ring follows)
+      const hoverRing = new Graphics();
+      overlayLayer.addChild(rubber, dots, faultG, hoverRing);
+
+      // mc-63: card volume — a shared vertical white→slate gradient (local
+      // texture space; every card spans the same 0..BLOCK_H local height)
+      const blockGradient = new FillGradient({ type: 'linear', start: { x: 0, y: 0 }, end: { x: 0, y: BLOCK_H } });
+      blockGradient.addColorStop(0, '#ffffff');
+      blockGradient.addColorStop(1, '#f1f5f9');
+      const shadows = new Map<string, Graphics>();
+      let hoveredId: string | null = null;
+      let draggedShadowId: string | null = null;
 
       let drag: { id: string; dx: number; dy: number } | null = null;
       // camera pan in progress: pointer start (screen px) + camera origin
@@ -194,6 +228,7 @@ export function CanvasHost() {
         for (const layer of [edgeLayer, blockLayer]) {
           for (const child of layer.removeChildren()) child.destroy({ children: true });
         }
+        shadows.clear();
         renderedViolations = 0;
         const { scenario, selection, profileId, objectives } = useStore.getState();
         if (!scenario) return;
@@ -221,15 +256,47 @@ export function CanvasHost() {
         // ---- blocks + ports (visual only; hits are resolved geometrically)
         for (const b of scenario.blocks) {
           const selected = selection?.kind === 'block' && selection.id === b.id;
+          const cat = categoryColor(declOf(b.type)?.category);
           const c = new Container();
           c.position.set(b.x, b.y);
 
-          const rect = new Graphics();
-          rect
-            .rect(0, 0, BLOCK_W, BLOCK_H)
-            .fill(selected ? COLORS.blockFillSelected : COLORS.blockFill)
-            .stroke({ width: selected ? 2 : 1, color: selected ? COLORS.blockStrokeSelected : COLORS.blockStroke });
-          c.addChild(rect);
+          // fake soft shadow: two stacked offset round rects (no filters —
+          // per-block blur filters would be too heavy for 60fps replays)
+          const shadow = new Graphics();
+          shadow.roundRect(0, 4, BLOCK_W, BLOCK_H, 10).fill({ color: 0x0f172a, alpha: 0.1 });
+          shadow.roundRect(0, 2, BLOCK_W, BLOCK_H, 10).fill({ color: 0x0f172a, alpha: 0.08 });
+          c.addChild(shadow);
+          shadows.set(b.id, shadow);
+
+          // card: vertical white→slate gradient (cheap volume) + category
+          // stroke — shape is a rounded rect, but the GEOMETRY hit test
+          // (blockHit) still sees the plain 120×48 rect: presentation only
+          const card = new Graphics();
+          card
+            .roundRect(0, 0, BLOCK_W, BLOCK_H, 8)
+            .fill(selected ? COLORS.blockFillSelected : blockGradient)
+            .stroke({ width: selected ? 2.5 : 1.5, color: selected ? COLORS.blockStrokeSelected : cat, alpha: selected ? 1 : 0.85 });
+          c.addChild(card);
+
+          // selected glow ring (cheap: wide translucent stroke behind nothing)
+          if (selected) {
+            const glow = new Graphics();
+            glow.roundRect(-2.5, -2.5, BLOCK_W + 5, BLOCK_H + 5, 10).stroke({ width: 4, color: COLORS.blockStrokeSelected, alpha: 0.3 });
+            c.addChild(glow);
+          }
+
+          // category capsule + glyph before the title — the at-a-distance
+          // category signal (data-model § 3 categories)
+          const capsule = new Graphics();
+          capsule.roundRect(7, 6, 4, BLOCK_H - 12, 2).fill(cat);
+          c.addChild(capsule);
+          const glyph = new Text({
+            text: CATEGORY_GLYPH[declOf(b.type)?.category ?? ''] ?? '',
+            style: { fontFamily: 'system-ui, sans-serif', fontSize: 10, fill: cat },
+          });
+          glyph.anchor.set(0, 0.5);
+          glyph.position.set(15, BLOCK_H / 2);
+          c.addChild(glyph);
 
           const label = new Text({
             text: b.label ?? blockLabel(profileId, b.type),
@@ -244,7 +311,7 @@ export function CanvasHost() {
             },
           });
           label.anchor.set(0.5);
-          label.position.set(BLOCK_W / 2, BLOCK_H / 2);
+          label.position.set(BLOCK_W / 2 + 8, BLOCK_H / 2);
           c.addChild(label);
 
           const decl = declOf(b.type);
@@ -252,7 +319,8 @@ export function CanvasHost() {
             for (const port of decl.ports) {
               const abs = portPos(b, port);
               const pg = new Graphics();
-              pg.circle(abs.x - b.x, abs.y - b.y, 5).fill(PORT_FILL[port]).stroke({ width: 1, color: COLORS.portStroke });
+              // "jack" look: colored fill under a white ring
+              pg.circle(abs.x - b.x, abs.y - b.y, 5.5).fill(PORT_FILL[port]).stroke({ width: 2, color: COLORS.portStroke });
               c.addChild(pg);
             }
           }
@@ -331,6 +399,7 @@ export function CanvasHost() {
         const sc = useStore.getState().scenario;
         if (!sc) return;
         const hit = blockHit(sc.blocks, toWorld(ev));
+        hoveredId = hit;
         if (!hit) {
           setTooltip(null);
           return;
@@ -338,7 +407,10 @@ export function CanvasHost() {
         const b = sc.blocks.find((bl) => bl.id === hit)!;
         setTooltip({ x: ev.global.x + 14, y: ev.global.y + 14, text: blockTooltip(useStore.getState().profileId, b.type) });
       });
-      app.stage.on('pointerleave', () => setTooltip(null));
+      app.stage.on('pointerleave', () => {
+        hoveredId = null;
+        setTooltip(null);
+      });
       const endDrag = () => {
         drag = null;
         pan = null;
@@ -376,6 +448,33 @@ export function CanvasHost() {
             const p = portPos(from, 'out');
             rubber.moveTo(p.x, p.y).lineTo(cursor.x, cursor.y).stroke({ width: 2, color: COLORS.wire });
           }
+        }
+        // mc-63 hover: accent ring around the block under the cursor
+        // (suppressed while dragging — the dragged card carries its own lift)
+        hoverRing.clear();
+        const hovered = hoveredId && !drag ? scenario?.blocks.find((bl) => bl.id === hoveredId) : undefined;
+        if (hovered) {
+          hoverRing
+            .roundRect(hovered.x - 2, hovered.y - 2, BLOCK_W + 4, BLOCK_H + 4, 10)
+            .stroke({ width: 2, color: COLORS.blockStrokeSelected, alpha: 0.9 });
+        }
+        // mc-63 drag: the dragged card's shadow deepens — "lifted card" effect;
+        // only the two affected shadows are redrawn on drag start/end
+        const dragId = drag?.id ?? null;
+        if (dragId !== draggedShadowId) {
+          for (const id of [draggedShadowId, dragId]) {
+            const sh = id ? shadows.get(id) : undefined;
+            if (!sh) continue;
+            sh.clear();
+            if (id === dragId) {
+              sh.roundRect(0, 8, BLOCK_W, BLOCK_H, 10).fill({ color: 0x0f172a, alpha: 0.14 });
+              sh.roundRect(0, 5, BLOCK_W, BLOCK_H, 10).fill({ color: 0x0f172a, alpha: 0.11 });
+            } else {
+              sh.roundRect(0, 4, BLOCK_W, BLOCK_H, 10).fill({ color: 0x0f172a, alpha: 0.1 });
+              sh.roundRect(0, 2, BLOCK_W, BLOCK_H, 10).fill({ color: 0x0f172a, alpha: 0.08 });
+            }
+          }
+          draggedShadowId = dragId;
         }
       });
 
