@@ -81,10 +81,17 @@ test('win → progress on the service → completion badge in Library after relo
     .toContain('sequential-processing');
 
   // the badge survives a reload (local record + service merge, architecture § 7);
-  // mc-44: the reload reopens the level workspace — Library is one `back` away
+  // mc-44: the reload reopens the level workspace — Library is one `back` away.
+  // Probes pin down which side loses the record if this ever flakes again.
+  const docBefore = await page.evaluate(() => localStorage.getItem('praxis.progress.v1'));
   await page.reload();
+  const docAfter = await page.evaluate(() => localStorage.getItem('praxis.progress.v1'));
   await expect(page.locator(canvas)).toBeVisible();
   await page.click('[data-testid="back"]');
+  await expect(
+    docBefore !== null && docBefore.includes('sequential-processing') && docAfter !== null && docAfter.includes('sequential-processing'),
+    `progress doc before=${docBefore} after=${docAfter}`,
+  ).toBe(true);
   await expect(page.locator('[data-testid="level-solved-sequential_processing"]')).toBeVisible();
 });
 
