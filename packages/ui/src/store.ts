@@ -80,6 +80,9 @@ interface EditorState {
    *  (membership = declaration order, data-model § 2). */
   storm: boolean;
   stormGroup: string | null;
+  /** mc-62 heat map: per-block utilization overlay on the canvas. Default
+   *  off — presentation only, hits/selection unchanged. */
+  heat: boolean;
   /** Bumped whenever the content registry changes (pack import/removal) — components re-read CONTENT. */
   contentVersion: number;
   /** Last pack import/removal outcome note (Library Extension packs panel). */
@@ -97,6 +100,7 @@ interface EditorState {
   setMode(mode: string): void;
   addBlock(type: string): void;
   toggleStorm(): void;
+  toggleHeat(): void;
   setStormGroup(id: string | null): void;
   stormPlace(x: number, y: number): void;
   moveBlock(id: string, x: number, y: number): void;
@@ -250,6 +254,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   modeFilter: 'all',
   storm: false,
   stormGroup: null,
+  heat: false,
   contentVersion: 0,
   packNote: '',
   packFindings: [],
@@ -278,6 +283,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       playing: false,
       storm: false,
       stormGroup: null,
+      heat: false,
     });
   },
 
@@ -308,6 +314,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       playing: false,
       storm: false,
       stormGroup: null,
+      heat: false,
     });
   },
 
@@ -337,6 +344,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       playing: false,
       storm: false,
       stormGroup: null,
+      heat: false,
     });
   },
 
@@ -380,6 +388,10 @@ export const useStore = create<EditorState>()((set, get) => ({
   },
 
   toggleStorm: () => set((s) => ({ storm: !s.storm, stormGroup: s.storm ? null : s.stormGroup })),
+
+  // mc-62 heat map: pure presentation toggle — the canvas re-renders and the
+  // overlay derives from store.events (no recomputation of the run)
+  toggleHeat: () => set((s) => ({ heat: !s.heat })),
 
   setStormGroup: (id) => set({ stormGroup: id }),
 
