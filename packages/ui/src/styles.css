@@ -95,6 +95,30 @@ select {
   gap: 8px;
 }
 
+/* completion badge — architecture § 7 progress saving (local record first) */
+.badge {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* community rating — aggregate display + 1..5 upsert buttons */
+.rating {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.rating button {
+  padding: 1px 6px;
+  margin-left: 2px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
 /* ---- workspace ---- */
 
 /* Flex row of three non-overlapping columns: palette (180) + canvas (1280) +

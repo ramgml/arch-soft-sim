@@ -5,7 +5,16 @@
 // token (§ Identification) issued by `POST /devices` and kept in localStorage;
 // no accounts, no personal data, no recovery.
 import { buildPublishRequest } from '@praxis/schema';
-import type { DeviceCredentials, ItemPage, PublishedItem, SharePayload } from '@praxis/schema';
+import type {
+  DeviceCredentials,
+  ItemPage,
+  ProgressList,
+  ProgressRecord,
+  ProgressUpdate,
+  PublishedItem,
+  RatingAggregate,
+  SharePayload,
+} from '@praxis/schema';
 
 /** Service base URL — same-origin `/api/v1` in deployments, local service in dev/e2e. */
 export const COMMUNITY_API: string = import.meta.env.VITE_COMMUNITY_URL ?? 'http://localhost:4174/api/v1';
@@ -22,7 +31,8 @@ export class CommunityError extends Error {
   }
 }
 
-function readDevice(): DeviceCredentials | null {
+/** The persisted anonymous identity (§ Identification) — null until issued. */
+export function readDevice(): DeviceCredentials | null {
   try {
     const raw = globalThis.localStorage?.getItem(DEVICE_KEY);
     if (!raw) return null;
@@ -98,4 +108,23 @@ export async function publishPayload(payload: SharePayload, title: string, title
   await ensureDevice();
   const request = await buildPublishRequest({ ...payload, title, ...(titleRu !== undefined ? { titleRu } : {}) });
   return (await api('/items', { method: 'POST', body: JSON.stringify(request) }, true)) as PublishedItem;
+}
+
+/** `POST /items/{id}/rate` — upserts this device's rating (value 1..5) and
+ *  returns the recomputed aggregate (§ HTTP API). */
+export async function rateItem(id: string, value: number): Promise<RatingAggregate> {
+  await ensureDevice();
+  return (await api(`/items/${id}/rate`, { method: 'POST', body: JSON.stringify({ value }) }, true)) as RatingAggregate;
+}
+
+/** `GET /progress` — the caller's own progress records (§ HTTP API). */
+export async function listProgress(): Promise<ProgressList> {
+  await ensureDevice();
+  return (await api('/progress', {}, true)) as ProgressList;
+}
+
+/** `PUT /progress/{levelId}` — upserts this device's `ProgressRecord` (§ HTTP API). */
+export async function putProgress(levelId: string, update: ProgressUpdate): Promise<ProgressRecord> {
+  await ensureDevice();
+  return (await api(`/progress/${encodeURIComponent(levelId)}`, { method: 'PUT', body: JSON.stringify(update) }, true)) as ProgressRecord;
 }
