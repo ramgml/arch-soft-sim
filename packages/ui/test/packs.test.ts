@@ -8,9 +8,11 @@
 // parses them unchanged and the test stays dependency-free.
 
 import { describe, expect, it } from 'vitest';
+import { gzipSync } from 'node:zlib';
 import type { ContentFile, PackDocument } from '@praxis/schema';
 import {
   PACKS_KEY,
+  documentsOf,
   emptyPacksState,
   effectiveFiles,
   importPack,
@@ -236,5 +238,43 @@ describe('uninstallPack (§ 8 removal persists)', () => {
     const restored = rebuildRegistry(packAsBase('unit-pack'), res.state);
     expect(restored.content?.packs.has('unit-pack')).toBe(false);
     expect(effectiveFiles(packAsBase('unit-pack'), res.state)).toEqual([]);
+  });
+});
+
+describe('documentsOf (uploads → pack documents, npm tarball seam)', () => {
+  const file = (name: string, text: string) => ({
+    name,
+    text: async () => text,
+    arrayBuffer: async () => new TextEncoder().encode(text).buffer as ArrayBuffer,
+  });
+
+  it('passes loose files through unchanged', async () => {
+    const docs = await documentsOf([file('pack.yaml', 'apiVersion: praxis/v1')]);
+    expect(docs).toEqual([{ name: 'pack.yaml', text: 'apiVersion: praxis/v1' }]);
+  });
+
+  it('unpacks an .tgz npm pack tarball into the same document list', async () => {
+    // minimal ustar + gzip: one YAML document inside the npm `package/` root
+    const enc = new TextEncoder();
+    const text = 'apiVersion: praxis/v1';
+    const data = enc.encode(text);
+    const header = new Uint8Array(512);
+    header.set(enc.encode('package/pack.yaml'));
+    header.set(enc.encode(data.length.toString(8).padStart(11, '0') + '\0'), 124);
+    header[156] = '0'.charCodeAt(0);
+    header.set(enc.encode('ustar\0'), 257);
+    const pad = new Uint8Array((512 - (data.length % 512)) % 512);
+    const tar = new Uint8Array(512 + data.length + pad.length + 1024);
+    tar.set(header, 0);
+    tar.set(data, 512);
+    tar.set(pad, 512 + data.length);
+    const docs = await documentsOf([
+      {
+        name: 'praxis-pack-acme-lab-1.0.0.tgz',
+        text: async () => '',
+        arrayBuffer: async () => new Blob([gzipSync(tar)]).arrayBuffer(),
+      },
+    ]);
+    expect(docs).toEqual([{ name: 'pack.yaml', text }]);
   });
 });

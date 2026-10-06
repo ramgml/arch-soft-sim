@@ -24,7 +24,7 @@ const CONTENT = join(REPO, 'content');
 function contentFiles(): ContentFile[] {
   const files: ContentFile[] = [];
   for (const entry of readdirSync(CONTENT, { withFileTypes: true, recursive: true })) {
-    if (!entry.isFile() || !entry.name.endsWith('.yaml')) continue;
+    if (!entry.isFile() || !/\.(?:ya?ml|m?js)$/.test(entry.name)) continue;
     const full = join(entry.parentPath, entry.name);
     files.push({ path: full.slice(CONTENT.length + 1).replaceAll('\\', '/'), text: readFileSync(full, 'utf8') });
   }

@@ -1,7 +1,8 @@
 # agent-lab — the first real ExtensionPack (data-model.md § 8), proving the
 # pack load pipeline end-to-end on content: presets over EXISTING catalog
-# types (§ 8: preset = type + params + label — no new primitives, no code),
-# one Palette and one Track per § 12, four levels and a language profile (§ 9).
+# types (§ 8: preset = type + params + label — no new primitives, no engine
+# code), one Palette and one Track per § 12, four levels, a language profile
+# (§ 9) and a UI visualizer chunk (engine § 9, outside the worker).
 # Vocabulary: LangChain / LangGraph / CrewAI (architecture.md § 5).
 apiVersion: praxis/v1
 kind: ExtensionPack
@@ -28,6 +29,7 @@ provides:
     - levels/handoff-pipeline.yaml
   profiles:
     - profiles/python-ai.yaml
-  visualizers: []   # none: declarative pack
+  visualizers:
+    - ui/graph-view.js   # UI ESM chunk (engine § 9): the `agent-lab/graph-view` view
   metrics: []       # none: code extensions via the plugin API only
   primitives: []    # none: the presets above cover the domain entities

@@ -82,6 +82,7 @@ The main difference: a single environment where the same abstractions work acros
 - [docs/simulation-engine.md](docs/simulation-engine.md) — normative specification of the simulation core: virtual time, determinism, primitives, metrics.
 - [docs/data-model.md](docs/data-model.md) — scenario schema, the core catalog of 20 blocks, entity palettes and track manifests, language profiles, extension packs.
 - [docs/community-backend.md](docs/community-backend.md) — the normative community backend contract (Phase 4): HTTP API, published scenario/level entities, anonymous device identity, moderation, limits.
+- [docs/pack-authoring.md](docs/pack-authoring.md) — the pack authoring guide: the npm package template, semver (`requiresEngine` / `requiresPack`), visualizers, local verification without a CDN.
 - [docs/levels.md](docs/levels.md) — the 18 levels across three core learning tracks: progression, win criteria, traps.
 - [docs/glossary.md](docs/glossary.md) — the terminology translator: 18 abstractions across Go, Java, Python, Rust.
 

@@ -20,8 +20,9 @@ const profileGlob = import.meta.glob('../../../content/profiles/*.yaml', {
   import: 'default',
 }) as Record<string, string>;
 // Extension packs (§ 8): whole packs/<packId>/ subtrees, loaded after core
-// content in requiresPack order by loadContent().
-const packGlob = import.meta.glob('../../../content/packs/**/*.yaml', {
+// content in requiresPack order by loadContent(). `.js`/`.mjs` files are the
+// `provides.visualizers` UI ESM chunks (engine § 9) — carried as raw text.
+const packGlob = import.meta.glob('../../../content/packs/**/*.{yaml,js,mjs}', {
   eager: true,
   query: '?raw',
   import: 'default',
@@ -62,6 +63,7 @@ export function applyContent(next: LoadedContent): void {
   swapMap(CONTENT.profiles, next.profiles);
   swapMap(CONTENT.packs, next.packs);
   swapMap(CONTENT.levels, next.levels);
+  swapMap(CONTENT.visualizers, next.visualizers);
   swapMap(CONTENT.ctx.tracks, next.ctx.tracks);
   swapMap(CONTENT.ctx.blockTypes, next.ctx.blockTypes);
 }
@@ -75,6 +77,7 @@ const EMPTY_CONTENT: LoadedContent = {
   profiles: new Map(),
   packs: new Map(),
   levels: new Map(),
+  visualizers: new Map(),
   ctx: coreContext(),
 };
 export const CONTENT_FALLBACK: LoadedContent = EMPTY_CONTENT;

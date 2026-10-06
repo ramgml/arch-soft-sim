@@ -45,8 +45,16 @@ export interface LoadedContent {
   profiles: Map<string, LanguageProfile>;
   packs: Map<string, ExtensionPackManifest>;
   levels: Map<string, Scenario>;
+  /** `provides.visualizers` UI ESM chunks (engine § 9) by `<packId>/<vizId>`. */
+  visualizers: Map<string, ContentFile>;
   /** ValidationContext over all loaded tracks + pack block types. */
   ctx: ValidationContext;
+}
+
+/** `<packId>/<vizId>` derivation for a `provides.visualizers` file path (§ 8): the vizId is the file stem. */
+export function visualizerIdOf(path: string): string {
+  const name = path.split('/').pop() ?? path;
+  return name.replace(/\.[^.]*$/, '');
 }
 
 const blocksMirrorSchema = z.object({
@@ -85,6 +93,7 @@ export function loadContent(files: readonly ContentFile[]): { findings: Finding[
     profiles: new Map(),
     packs: new Map(),
     levels: new Map(),
+    visualizers: new Map(),
     ctx: { tracks: new Map(), blockTypes: new Map() },
   };
   for (const t of CORE_TRACKS) content.ctx.tracks.set(t.id, { id: t.id, modes: t.modes });
@@ -113,7 +122,7 @@ function resolveContentRefs(content: LoadedContent, findings: Finding[]): void {
   }
   for (const [packId, pack] of content.packs) {
     for (const m of pack.provides.metrics ?? []) knownMetrics.add(m.includes('/') ? m : `${packId}/${m}`);
-    for (const v of pack.provides.visualizers ?? []) knownVisualizers.add(`${packId}/${v.replace(/.*\//, '').replace(/\.[a-z]+$/, '')}`);
+    for (const v of pack.provides.visualizers ?? []) knownVisualizers.add(`${packId}/${visualizerIdOf(v)}`);
   }
   for (const track of content.tracks.values()) {
     const at = (field: string, i: number): string => `tracks/${track.metadata.id}:${field}[${i}]`;
@@ -331,6 +340,21 @@ function loadPackBody(content: LoadedContent, packId: string, manifest: Extensio
   const trackInfos = new Map<string, TrackInfo>();
   const blockTypes = new Map<string, BlockDecl>();
 
+  // § 8 `provides.visualizers` — UI ESM chunks (engine § 9): plain files, not
+  // YAML documents. Declared by path; the view id is `<packId>/<file stem>`.
+  const declaredVisualizers = new Map<string, string>(); // pack-relative path → `<packId>/<vizId>`
+  for (const v of manifest.provides.visualizers ?? []) {
+    const vizId = `${packId}/${visualizerIdOf(v)}`;
+    if (declaredVisualizers.has(v)) continue;
+    if ([...declaredVisualizers.values()].includes(vizId)) {
+      findings.push(finding(`${prefix}:provides.visualizers`, 'id-uniqueness', `visualizer id "${vizId}" is declared by more than one file`));
+      continue;
+    }
+    declaredVisualizers.set(v, vizId);
+  }
+  const visualizers = new Map<string, ContentFile>();
+  const invalidVisualizers = new Set<string>();
+
   // § 8: "a loaded pack cannot be displaced" — any id conflict with already-loaded
   // content (or another file of this pack) rejects the pack; loaded content wins.
   const rejectDup = (path: string, id: string, what: string): void => {
@@ -339,6 +363,18 @@ function loadPackBody(content: LoadedContent, packId: string, manifest: Extensio
 
   for (const file of files) {
     const rel = file.path.slice(prefix.length + 1);
+    const vizId = declaredVisualizers.get(rel);
+    if (vizId !== undefined) {
+      if (!/\.(?:m?js)$/i.test(rel)) {
+        invalidVisualizers.add(vizId);
+        findings.push(finding(file.path, 'schema', `visualizer "${rel}" is not a .js/.mjs UI ESM chunk (engine § 9)`));
+      } else if (visualizers.has(vizId)) {
+        rejectDup(file.path, vizId, 'visualizer');
+      } else {
+        visualizers.set(vizId, file);
+      }
+      continue;
+    }
     const doc = parseDoc(file, findings);
     if (doc === undefined) continue;
     if (rel.startsWith('presets/')) {
@@ -394,6 +430,12 @@ function loadPackBody(content: LoadedContent, packId: string, manifest: Extensio
     }
     findings.push(finding(file.path, 'schema', `unexpected file in pack (§ 8 provides): ${rel}`));
   }
+  // every declared visualizer ships its chunk — a missing file rejects the pack
+  for (const [path, vizId] of declaredVisualizers) {
+    if (!visualizers.has(vizId) && !invalidVisualizers.has(vizId)) {
+      findings.push(finding(`${prefix}:provides.visualizers`, 'schema', `declared visualizer "${path}" has no file in the pack (§ 8 provides)`));
+    }
+  }
 
   // palette block ids resolve against: core catalog, this pack's primitives/presets,
   // or already-loaded content (§ 12 palette rules; loaded content wins, § 8)
@@ -447,6 +489,7 @@ function loadPackBody(content: LoadedContent, packId: string, manifest: Extensio
   for (const [id, palette] of palettes) content.palettes.set(id, palette);
   for (const [id, info] of trackInfos) content.ctx.tracks.set(id, info);
   for (const [id, decl] of blockTypes) content.ctx.blockTypes.set(id, decl);
+  for (const [id, file] of visualizers) content.visualizers.set(id, file);
   return true;
 }
 
@@ -471,8 +514,10 @@ export function classifyPackDocuments(docs: readonly PackDocument[]): { packId: 
   const findings: Finding[] = [];
   const files: ContentFile[] = [];
   const targets = new Map<string, string>();
+  const codeDocs: PackDocument[] = [];
   let packId: string | null = null;
   let sawManifest = false;
+  let declaredVisualizers: string[] = [];
 
   const put = (target: string, doc: PackDocument): void => {
     const prev = targets.get(target);
@@ -487,6 +532,12 @@ export function classifyPackDocuments(docs: readonly PackDocument[]): { packId: 
     `${section}/${typeof id === 'string' && id.length > 0 ? id.split('/').pop()! : doc.name.replace(/\.[^.]*$/, '')}.yaml`;
 
   for (const doc of docs) {
+    // § 8 `provides.visualizers` UI ESM chunks ride along as upload documents;
+    // they map to their declared pack path in the second pass below.
+    if (/\.(?:m?js)$/i.test(doc.name)) {
+      codeDocs.push(doc);
+      continue;
+    }
     if (!/\.ya?ml$/i.test(doc.name)) continue; // drag-and-drop may carry non-YAML junk
     let parsed: unknown;
     try {
@@ -511,6 +562,7 @@ export function classifyPackDocuments(docs: readonly PackDocument[]): { packId: 
         continue;
       }
       packId = manifest.data.metadata.id;
+      declaredVisualizers = manifest.data.provides.visualizers ?? [];
       put('pack.yaml', doc);
       continue;
     }
@@ -525,6 +577,13 @@ export function classifyPackDocuments(docs: readonly PackDocument[]): { packId: 
       continue;
     }
     findings.push(finding(doc.name, 'schema', `unrecognized document kind ${JSON.stringify(kind ?? null)} — pack files are ExtensionPack / BlockPreset / Palette / Track / Level / language profile (§ 8, § 9)`));
+  }
+  // UI ESM chunks map onto their `provides.visualizers` entry (by path or file name)
+  for (const doc of codeDocs) {
+    const base = doc.name.split('/').pop() ?? doc.name;
+    const target = declaredVisualizers.find((v) => v === doc.name || (v.split('/').pop() ?? v) === base);
+    if (target !== undefined) put(target, doc);
+    else findings.push(finding(doc.name, 'schema', `not listed in provides.visualizers — pack code files are declared UI ESM chunks only (§ 8, engine § 9)`));
   }
   if (!sawManifest) findings.push(finding('pack.yaml', 'schema', 'no ExtensionPack manifest (kind: ExtensionPack) among the selected files (§ 8)'));
   return { packId, files, findings };

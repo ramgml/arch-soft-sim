@@ -1,0 +1,24 @@
+{
+  "name": "praxis-pack-acme-lab",
+  "version": "1.0.0",
+  "description": "Praxis ExtensionPack starter — npm package template (see docs/pack-authoring.md)",
+  "type": "module",
+  "license": "MIT",
+  "files": ["dist"],
+  "exports": {
+    ".": "./dist/index.js",
+    "./manifest.json": "./dist/manifest.json",
+    "./pack.yaml": "./dist/pack.yaml",
+    "./ui/*": "./dist/ui/*"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/build.mjs"
+  },
+  "praxis": {
+    "packId": "acme-lab",
+    "apiVersion": "praxis/v1",
+    "requiresEngine": ">=1",
+    "requiresPack": []
+  }
+}

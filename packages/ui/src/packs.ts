@@ -6,7 +6,7 @@
 // packs persist in localStorage (the `praxis.sandbox.v1` precedent) and
 // re-register on every page load; removal persists too (a tombstone keeps a
 // removed bundled pack out after reload).
-import { classifyPackDocuments, finding, loadContent, validateScenario } from '@praxis/schema';
+import { classifyPackDocuments, finding, loadContent, unpackNpmPack, validateScenario } from '@praxis/schema';
 import type { ContentFile, Finding, LoadedContent, PackDocument } from '@praxis/schema';
 import { BASE_FILES, applyContent } from './content';
 
@@ -71,6 +71,30 @@ export function writePacksState(storage: StorageLike | null, state: PacksState):
   } catch {
     // storage full/unavailable — keep the session usable
   }
+}
+
+/** The parts of an upload the import path needs (browser `File` conforms). */
+export interface UploadFile {
+  name: string;
+  text(): Promise<string>;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
+/**
+ * Uploads → pack documents: an `.tgz`/`.tar.gz` npm pack tarball unpacks to the
+ * same flat document list as loose files (Phase 4 npm distribution — the built
+ * tarball installs without a CDN, architecture § 5).
+ */
+export async function documentsOf(files: readonly UploadFile[]): Promise<PackDocument[]> {
+  const docs: PackDocument[] = [];
+  for (const file of files) {
+    if (/\.(?:tgz|tar\.gz)$/i.test(file.name)) {
+      docs.push(...(await unpackNpmPack(new Uint8Array(await file.arrayBuffer()))));
+    } else {
+      docs.push({ name: file.name, text: await file.text() });
+    }
+  }
+  return docs;
 }
 
 /** `packs/<packId>/…` → packId; core content → null. */

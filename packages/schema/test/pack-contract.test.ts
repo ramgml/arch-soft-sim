@@ -7,6 +7,8 @@
 //     EXISTING catalog types — no new primitives in a declarative pack;
 //   - § 12 Track `agent-lab/agents-track`: palettes/modes/levels/terms resolve,
 //     modes come from the § 6 allowed-mode table;
+//   - § 8 `provides.visualizers` ships one UI ESM chunk (engine § 9): the
+//     `agent-lab/graph-view` view loads from the pack files;
 //   - every pack level is kind: Level with metadata.track = agent-lab/agents-track
 //     and passes the § 6 validator against the loaded context;
 //   - § 9 profile covers the track terms and speaks the LangChain / LangGraph /
@@ -28,7 +30,7 @@ const TRACK = 'agent-lab/agents-track';
 function contentFiles(): ContentFile[] {
   const files: ContentFile[] = [];
   for (const entry of readdirSync(CONTENT, { withFileTypes: true, recursive: true })) {
-    if (!entry.isFile() || !entry.name.endsWith('.yaml')) continue;
+    if (!entry.isFile() || !/\.(?:ya?ml|m?js)$/.test(entry.name)) continue;
     const full = join(entry.parentPath, entry.name);
     files.push({ path: full.slice(CONTENT.length + 1).replaceAll('\\', '/'), text: readFileSync(full, 'utf8') });
   }
@@ -80,9 +82,16 @@ describe(`extension pack ${PACK} (§ 8 load pipeline, real content/)`, () => {
     expect(track!.palettes).toEqual([PALETTE]);
     for (const mode of track!.modes) expect(CORE_MODES, `mode "${mode}" from the § 6 table`).toContain(mode);
     expect(track!.metrics).toEqual([]);
-    expect(track!.visualizers).toEqual([]);
+    expect(track!.visualizers).toEqual(['agent-lab/graph-view']);
     expect(track!.levels.length).toBeGreaterThanOrEqual(3);
     expect(track!.levels.length).toBeLessThanOrEqual(5);
+  });
+
+  it('provides.visualizers ships one UI ESM chunk registered as agent-lab/graph-view (engine § 9)', () => {
+    expect(pack!.provides.visualizers).toEqual(['ui/graph-view.js']);
+    const chunk = content!.visualizers.get(`${PACK}/graph-view`);
+    expect(chunk, `visualizer ${PACK}/graph-view loaded from the pack files`).toBeDefined();
+    expect(chunk!.text).toContain('export default');
   });
 
   it('every track level is kind: Level on agent-lab/agents-track and validates clean (§ 6)', () => {

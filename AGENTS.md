@@ -15,6 +15,7 @@ Praxis — a no-code platform for learning concurrency and system design through
 | [docs/simulation-engine.md](docs/simulation-engine.md) | normative spec of the simulation core: virtual time, determinism, primitives, metrics, run protocol, extension seams — **the source of metric names** |
 | [docs/data-model.md](docs/data-model.md) | scenario schema, core block catalog, palettes & track authoring, language profiles, extension packs — **the single source of ids** |
 | [docs/community-backend.md](docs/community-backend.md) | normative community backend contract (Phase 4): HTTP API, published entities, device identity, moderation, limits |
+| [docs/pack-authoring.md](docs/pack-authoring.md) | pack authoring guide: npm package template, semver (`requiresEngine`/`requiresPack`), visualizers, local verification |
 | [docs/levels.md](docs/levels.md) | 18 levels across three core tracks: progression, win criteria, traps |
 | [docs/glossary.md](docs/glossary.md) | terminology translator: 18 abstractions in Go, Java, Python, Rust |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | human workflow: branching, PR policy, commit/tag conventions |
