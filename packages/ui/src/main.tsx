@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { restoreInstalledPacks } from './packs';
-import { syncProgress } from './progress';
+import { startSyncScheduler, syncProgress } from './progress';
 import { initShareRouting } from './shareRoute';
 import './styles.css';
 
@@ -13,6 +13,7 @@ initShareRouting();
 // sync is best-effort — it flushes the offline outbox and merges the device's
 // service-side records; an unreachable service changes nothing locally.
 void syncProgress();
+startSyncScheduler();
 
 // Extension packs (data-model § 8): persisted installs re-register before the
 // first render; a pack that no longer loads is dropped from persistence

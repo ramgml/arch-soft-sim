@@ -11,7 +11,7 @@
 // identity may hold progress solved on another device.
 
 import type { RatingAggregate } from '@praxis/schema';
-import { CommunityError, listProgress, putProgress, rateItem as postRating, readDevice } from './community';
+import { CommunityError, clearDevice, ensureDevice, listProgress, putProgress, rateItem as postRating, readDevice } from './community';
 
 export const PROGRESS_KEY = 'praxis.progress.v1';
 export const OUTBOX_KEY = 'praxis.outbox.v1';
@@ -118,7 +118,7 @@ function targetOf(op: OutboxOp): string {
 }
 
 /** Queues one write per target: a re-win / re-rate upserts the queued entry. */
-function enqueue(op: OutboxOp): void {
+export function enqueue(op: OutboxOp): void {
   const ops = loadOps().filter((o) => targetOf(o) !== targetOf(op));
   ops.push(op);
   writeOps(ops);
@@ -149,7 +149,11 @@ export function markLevelSolved(levelId: string, at: Date = new Date()): void {
  */
 export async function submitRating(itemId: string, value: number): Promise<{ aggregate: RatingAggregate | null; queued: boolean }> {
   try {
-    return { aggregate: await postRating(itemId, value), queued: false };
+    const r = await postRating(itemId, value);
+    // a direct success supersedes any queued rate for the same item — replaying
+    // it later would overwrite the fresher value with the older one
+    writeOps(loadOps().filter((o) => !(o.kind === 'rate' && o.itemId === itemId)));
+    return { aggregate: r, queued: false };
   } catch (e) {
     if (retryable(e)) {
       enqueue({ kind: 'rate', itemId, value });
@@ -160,15 +164,28 @@ export async function submitRating(itemId: string, value: number): Promise<{ agg
 }
 
 /**
- * Flushes the outbox in order: each op is delivered through its upsert
- * endpoint and dropped on success (or on a definitive rejection — a poison op
- * must not block the queue). A retryable error keeps the op and the rest of
- * the queue for the next sync.
+ * Flushes the outbox in order. Single-flight: concurrent callers (boot,
+ * Community tab open, a win) join one run instead of racing copies of the
+ * queue; the head is removed by identity from a freshly-read queue so an op
+ * enqueued mid-flush is never lost. Unauthorized means the device identity is
+ * gone server-side: credentials are re-issued and the same op retried —
+ * nothing is dropped as poison while a re-issue can still succeed. A
+ * retryable error keeps the op for the next sync; any other definitive error
+ * drops the single op so it cannot block the queue.
  */
-export async function flushOutbox(): Promise<void> {
-  let ops = loadOps();
-  while (ops.length > 0) {
-    const op = ops[0]!;
+let flushing: Promise<void> = Promise.resolve();
+
+export function flushOutbox(): Promise<void> {
+  const run = flushing.catch(() => undefined).then(flushOnce);
+  flushing = run;
+  return run;
+}
+
+async function flushOnce(): Promise<void> {
+  for (;;) {
+    const ops = loadOps();
+    const op = ops[0];
+    if (!op) return;
     try {
       if (op.kind === 'progress') {
         await putProgress(op.levelId, {
@@ -179,10 +196,21 @@ export async function flushOutbox(): Promise<void> {
         await postRating(op.itemId, op.value);
       }
     } catch (e) {
+      if (e instanceof CommunityError && e.code === 'unauthorized') {
+        clearDevice();
+        await ensureDevice();
+        continue; // same op, fresh token
+      }
       if (retryable(e)) return;
+      // definitive rejection (validation, not-found) — a poison op must not
+      // block the queue; drop it and move on
     }
-    ops = ops.slice(1);
-    writeOps(ops);
+    // Remove exactly the op we sent (ops are plain JSON objects freshly parsed
+    // on every read — identity comparison across generations never matches).
+    // A same-target op enqueued while the PUT was in flight serializes
+    // differently and survives: the newer value must win.
+    const sent = JSON.stringify(op);
+    writeOps(loadOps().filter((o) => JSON.stringify(o) !== sent));
   }
 }
 
@@ -212,4 +240,27 @@ export async function syncProgress(): Promise<void> {
     next[record.levelId] = { solved: true, ...(solvedAt !== undefined ? { solvedAt } : {}), updatedAt: record.updatedAt };
   }
   if (changed) commit(next);
+}
+
+// ---- sync scheduling ---------------------------------------------------------
+
+let schedulerStarted = false;
+
+/**
+ * Flush/sync triggers beyond the explicit ones (boot, Community tab open, a
+ * win): a regained network connection flushes immediately, and a slow interval
+ * sweeps anything that aged while offline. Idempotent — StrictMode or multiple
+ * imports must not stack schedules.
+ */
+export function startSyncScheduler(): void {
+  if (schedulerStarted || typeof window === 'undefined') return;
+  schedulerStarted = true;
+  window.addEventListener('online', () => void syncProgress());
+  setInterval(() => void syncProgress(), 60_000);
+}
+
+/** Number of operations still queued for the service (CommunityPanel surfaces
+ *  a stuck outbox in the ready phase instead of failing silently). */
+export function outboxSize(): number {
+  return loadOps().length;
 }
