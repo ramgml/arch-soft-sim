@@ -19,13 +19,15 @@ export function Palette({ mode }: { mode: string }) {
       <h3>Blocks</h3>
       {allowed.map((b) => {
         const hit = BLOCK_ABSTRACTION[b.id] === paletteHit;
+        // catalog hint pair (EN + RU, mc-38) plus the profile term line under an active profile
+        const title = [b.doc, b.docRu, blockTooltip(profileId, b.id)].filter(Boolean).join('\n');
         return (
           <button
             key={b.id}
             data-testid={`palette-${b.id}`}
             className={hit ? 'palette-hit' : anyHit ? 'palette-dim' : undefined}
             onClick={() => addBlock(b.id)}
-            title={blockTooltip(profileId, b.id)}
+            title={title}
           >
             {blockLabel(profileId, b.id)}
           </button>
