@@ -1,6 +1,7 @@
 apiVersion: praxis/v1
 kind: Track
 metadata: { id: architecture, title: 'Architecture', titleRu: 'Архитектура', version: 1, requiresEngine: '>=1' }
+palettes: [architecture]
 modes: [ddd, clean]
 levels: [bounded-contexts, aggregates-invariants, ports-adapters, dependency-rule, anti-corruption-layer]
 terms: [aggregate, bounded-context, domain-event, port, adapter, dependency-rule]

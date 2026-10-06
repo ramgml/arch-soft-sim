@@ -284,13 +284,37 @@ export interface CoreTrackDecl {
   id: string;
   /** allowed `mode` values */
   modes: readonly string[];
+  /** § 12 core entity palettes (content/palettes/*.yaml) — the track's
+   *  allowed block types are their union. */
+  palettes: readonly string[];
 }
 
 export const CORE_TRACKS: readonly CoreTrackDecl[] = [
-  { id: 'runtime', modes: ['concurrency', 'async', 'queues'] },
-  { id: 'system-design', modes: ['system'] },
-  { id: 'architecture', modes: ['ddd', 'clean'] },
+  { id: 'runtime', modes: ['concurrency', 'async', 'queues'], palettes: ['runtime'] },
+  { id: 'system-design', modes: ['system'], palettes: ['system-design'] },
+  { id: 'architecture', modes: ['ddd', 'clean'], palettes: ['architecture'] },
 ];
+
+/** § 12 core entity palettes — catalog mirror of content/palettes/*.yaml
+ *  (same pattern as blocks.yaml mirroring § 3). Authored subsets of the core
+ *  20; a core level's types MUST be inside its track's union (§ 6 rule 5). */
+export const CORE_PALETTES: Readonly<Record<string, readonly string[]>> = {
+  runtime: ['source', 'sink', 'worker-pool', 'queue', 'mutex', 'event-loop', 'timeout-retry', 'database', 'service'],
+  'system-design': ['source', 'sink', 'worker-pool', 'queue', 'load-balancer', 'cache', 'circuit-breaker', 'database', 'service'],
+  architecture: [
+    'source',
+    'sink',
+    'timeout-retry',
+    'database',
+    'service',
+    'bounded-context',
+    'aggregate',
+    'domain-event',
+    'port',
+    'adapter',
+    'layer',
+  ],
+};
 
 export const CORE_TRACK_IDS: Record<string, true> = Object.fromEntries(CORE_TRACKS.map((t) => [t.id, true as const]));
 

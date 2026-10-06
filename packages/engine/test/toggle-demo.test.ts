@@ -16,7 +16,7 @@ const CONTENT_ROOT = join(import.meta.dirname, '../../../content');
 
 function loadCore() {
   const files = [{ path: 'blocks.yaml', text: readFileSync(join(CONTENT_ROOT, 'blocks.yaml'), 'utf8') }];
-  for (const dir of ['tracks', 'levels'] as const) {
+  for (const dir of ['tracks', 'palettes', 'levels'] as const) {
     for (const f of readdirSync(join(CONTENT_ROOT, dir)).sort()) {
       files.push({ path: `${dir}/${f}`, text: readFileSync(join(CONTENT_ROOT, dir, f), 'utf8') });
     }

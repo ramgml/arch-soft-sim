@@ -68,11 +68,11 @@ Each level belongs to a track; the track fixes its modes:
 
 | track | allowed `mode` values | block types |
 |---|---|---|
-| `runtime` | `concurrency`, `async`, `queues` | mode → categories table (below) |
-| `system-design` | `system` | mode → categories table |
-| `architecture` | `ddd`, `clean` | mode → categories table |
+| `runtime` | `concurrency`, `async`, `queues` | union of the track's palettes (§ 12) |
+| `system-design` | `system` | union of the track's palettes (§ 12) |
+| `architecture` | `ddd`, `clean` | union of the track's palettes (§ 12) |
 
-The palette and default metrics of a level follow its track's mode family.
+The palette and default metrics of a level follow its track (§ 12): the allowed block types are the union of the track's palettes.
 
 Modes do not fork semantics: a `mutex` behaves identically in `concurrency` and in `ddd`. Adding a mode = a new overlay descriptor (allowed categories + default metrics + visualizer set), not an engine change.
 

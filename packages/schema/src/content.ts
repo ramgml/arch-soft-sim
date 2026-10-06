@@ -126,6 +126,14 @@ function resolveContentRefs(content: LoadedContent, findings: Finding[]): void {
   }
   for (const track of content.tracks.values()) {
     const at = (field: string, i: number): string => `tracks/${track.metadata.id}:${field}[${i}]`;
+    // § 6 rule 5 (unified): EVERY track's allowed block types = union of its
+    // palettes (§ 12); core and pack tracks follow the same rule now.
+    const allowed = new Set<string>();
+    for (const paletteId of track.palettes ?? []) {
+      const palette = content.palettes.get(paletteId);
+      if (palette) for (const t of palette.blocks) allowed.add(t);
+    }
+    content.ctx.tracks.set(track.metadata.id, { id: track.metadata.id, modes: track.modes, allowedTypes: allowed });
     track.modes.forEach((mode, i) => {
       if (!track.metadata.id.includes('/') && !CORE_MODES.includes(mode)) {
         findings.push(finding(at('modes', i), 'mode-allowed', `core track mode "${mode}" is not one of the six core modes`));
@@ -163,6 +171,26 @@ function loadCore(content: LoadedContent, files: readonly ContentFile[], finding
     }
     if (file.path.startsWith('tracks/')) {
       loadTrack(content, file.path, doc, findings);
+      continue;
+    }
+    if (file.path.startsWith('palettes/')) {
+      // § 12 core entity palette: kind: Palette, id WITHOUT the pack prefix
+      // (pack palettes are namespaced `<packId>/<paletteId>`).
+      const parsed = paletteSchema.safeParse(doc);
+      if (!parsed.success) {
+        findings.push(finding(file.path, 'schema', issuesToString(parsed.error)));
+        continue;
+      }
+      const palette = parsed.data;
+      if (palette.metadata.id.includes('/')) {
+        findings.push(finding(`${file.path}:metadata:id`, 'schema', `core palette id must not contain "/", got "${palette.metadata.id}" (§ 12)`));
+        continue;
+      }
+      if (content.palettes.has(palette.metadata.id)) {
+        findings.push(finding(file.path, 'id-uniqueness', `duplicate palette id "${palette.metadata.id}"`));
+        continue;
+      }
+      content.palettes.set(palette.metadata.id, palette);
       continue;
     }
     if (file.path.startsWith('levels/')) {
@@ -209,13 +237,9 @@ function loadTrack(content: LoadedContent, path: string, doc: unknown, findings:
     return;
   }
   const track = parsed.data;
-  const isCore = !track.metadata.id.includes('/');
-  // § 12: core tracks omit `palettes`; tracks outside core REQUIRE ≥ 1 palette.
-  if (!isCore && (!track.palettes || track.palettes.length === 0)) {
-    findings.push(finding(`${path}:palettes`, 'schema', `track "${track.metadata.id}" is outside core and requires ≥ 1 palette (§ 12)`));
-  }
-  if (isCore && track.palettes !== undefined) {
-    findings.push(finding(`${path}:palettes`, 'schema', 'core tracks MUST omit "palettes" (§ 12, the only special case of the model)'));
+  // § 12: `palettes` is REQUIRED for every track — core and pack alike.
+  if (!track.palettes || track.palettes.length === 0) {
+    findings.push(finding(`${path}:palettes`, 'schema', `track "${track.metadata.id}" requires ≥ 1 palette (§ 12)`));
   }
   if (content.tracks.has(track.metadata.id)) {
     findings.push(finding(path, 'id-uniqueness', `duplicate track id "${track.metadata.id}"`));

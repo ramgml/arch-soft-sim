@@ -1,6 +1,7 @@
 apiVersion: praxis/v1
 kind: Track
 metadata: { id: runtime, title: 'Concurrency & Async', titleRu: 'Многопоточность и асинхронность', version: 1, requiresEngine: '>=1' }
+palettes: [runtime]
 modes: [concurrency, async, queues]
 levels: [sequential-processing, worker-pool, races-and-locks, queues-backpressure, event-loop, deadlock-starvation, timeouts-retries-dlq]
 terms: [execution-unit, queue, channel, mutex, atomic, wait-select, timeout, backoff-retry, event-loop, future, backpressure]
