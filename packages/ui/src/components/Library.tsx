@@ -1,10 +1,13 @@
 // Library — one card per track (Track manifests first, then any track a loaded
 // level belongs to), the level list filtered by the selected mode (switching
-// the mode swaps the available levels in place), plus the Sandbox card.
+// the mode swaps the available levels in place), plus the Sandbox card and the
+// Community tab (published scenarios/levels — community-backend § HTTP API).
+import { useState } from 'react';
 import { CORE_MODES } from '@praxis/schema';
 import type { Scenario } from '@praxis/schema';
 import { CONTENT } from '../content';
 import { useStore } from '../store';
+import { CommunityPanel } from './CommunityPanel';
 import { PackPanel } from './PackPanel';
 
 const TRACK_ORDER = ['runtime', 'system-design', 'architecture'];
@@ -50,15 +53,26 @@ export function Library() {
   const setModeFilter = useStore((s) => s.setModeFilter);
   // re-render on pack import/removal — the track list reads CONTENT at render
   const contentVersion = useStore((s) => s.contentVersion);
+  const [tab, setTab] = useState<'library' | 'community'>('library');
   return (
     <div className="library" data-version={contentVersion}>
       <div className="toolbar">
         <h1>Praxis — Architecture &amp; Software Simulation</h1>
+        <button data-testid="tab-library" className={tab === 'library' ? 'storm-on' : ''} onClick={() => setTab('library')}>
+          Library
+        </button>
+        <button data-testid="tab-community" className={tab === 'community' ? 'storm-on' : ''} onClick={() => setTab('community')}>
+          Community
+        </button>
         <button data-testid="open-glossary" onClick={openGlossary}>
           Glossary
         </button>
       </div>
       <p className="muted">Build block graphs, run the deterministic simulation, hit the objectives.</p>
+      {tab === 'community' ? (
+        <CommunityPanel />
+      ) : (
+      <>
       <div className="row">
         <label className="param-row">
           <span>Mode</span>
@@ -114,6 +128,8 @@ export function Library() {
         <p className="muted">Free building: define your own parameters and objectives, wire blocks, run.</p>
         <button onClick={openSandbox}>Open sandbox</button>
       </section>
+      </>
+      )}
     </div>
   );
 }

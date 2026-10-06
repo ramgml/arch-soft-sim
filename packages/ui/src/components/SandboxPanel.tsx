@@ -1,8 +1,11 @@
 // Sandbox extras — save/export, seed, objective editor (metric + check) and
-// parameter editor (add/remove), per contract § Right panel.
+// parameter editor (add/remove), per contract § Right panel; plus publishing
+// the workspace to the community service (community-backend § HTTP API — the
+// publishable blob is the § 6 triple: snapshot + params + seed).
 import { useState } from 'react';
 import { CORE_CHECK_RULES, CORE_METRICS, METRIC_COMPARATORS } from '@praxis/schema';
 import type { ScenarioParamType } from '@praxis/schema';
+import { CommunityError, publishPayload } from '../community';
 import { useStore } from '../store';
 import { COMPARATOR_TEXT } from '../format';
 
@@ -19,6 +22,7 @@ export function SandboxPanel() {
   const removeObjective = useStore((s) => s.removeObjective);
   const addParameter = useStore((s) => s.addParameter);
   const removeParameter = useStore((s) => s.removeParameter);
+  const sharePayload = useStore((s) => s.sharePayload);
 
   const [metric, setMetric] = useState<string>(CORE_METRICS[0]);
   const [comparator, setComparator] = useState<string>('<=');
@@ -30,8 +34,29 @@ export function SandboxPanel() {
   const [paramMax, setParamMax] = useState('100');
   const [paramDefault, setParamDefault] = useState('0');
   const [paramEnum, setParamEnum] = useState('a,b');
+  const [pubTitle, setPubTitle] = useState('');
+  const [pubNote, setPubNote] = useState('');
 
   if (!scenario) return null;
+
+  // Publish (Опубликовать) — publishes snapshot + params + seed as an
+  // ExtensionPack blob + published run; the service assigns id/createdAt.
+  const publish = async () => {
+    const payload = sharePayload();
+    if (!payload) return;
+    const title = (pubTitle.trim() || payload.scenario.metadata.title).slice(0, 120);
+    setPubNote('publishing…');
+    try {
+      const item = await publishPayload(payload, title);
+      setPubNote(`published ${item.metadata.id}`);
+    } catch (e) {
+      setPubNote(
+        e instanceof CommunityError
+          ? `publish failed (${e.code}): ${e.message}`
+          : `publish failed: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+  };
 
   const addParam = () => {
     const id = paramId.trim();
@@ -172,6 +197,27 @@ export function SandboxPanel() {
             Add parameter
           </button>
         </div>
+      </section>
+
+      <section data-testid="publish-panel" className="editor">
+        <h3>Community</h3>
+        <div className="row">
+          <input
+            data-testid="publish-title"
+            placeholder="title"
+            value={pubTitle}
+            onChange={(e) => setPubTitle(e.target.value)}
+            aria-label="Publish title"
+          />
+          <button data-testid="publish-btn" onClick={() => void publish()}>
+            Опубликовать
+          </button>
+        </div>
+        {pubNote !== '' && (
+          <p data-testid="publish-note" className="muted">
+            {pubNote}
+          </p>
+        )}
       </section>
     </section>
   );

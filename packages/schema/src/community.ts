@@ -61,6 +61,113 @@ export const ratingSchema = z.strictObject({
   updatedAt: isoDateTime,
 });
 
+// ---- community-backend § HTTP API wire shapes ------------------------------
+
+/** `DeviceCredentials` — § Identification: `{ deviceId, token }`. */
+export interface DeviceCredentials {
+  deviceId: string;
+  token: string;
+}
+
+/** `RatingAggregate` — `{ value: float, count: int }`, derived, never authored. */
+export interface RatingAggregate {
+  value: number;
+  count: number;
+}
+
+/** `ItemPage.items` entry: a `PublishedItem` summary — metadata, author, the
+ *  rating aggregate and moderation, but not `payload` (§ HTTP API). */
+export interface ItemSummary {
+  apiVersion: 'praxis/v1';
+  kind: 'PublishedItem';
+  metadata: PublishedItem['metadata'];
+  author: PublishedItem['author'];
+  rating: RatingAggregate;
+  moderation: { hidden: boolean };
+}
+
+/** `ItemPage` — `{ items: [PublishedItem summary], nextCursor: string | null }`. */
+export interface ItemPage {
+  items: ItemSummary[];
+  nextCursor: string | null;
+}
+
+/** `ProgressRecord` — § Entities and storage; at most one per (device, level). */
+export interface ProgressRecord {
+  deviceId: string;
+  levelId: string;
+  solved: boolean;
+  solvedAt?: string;
+  updatedAt: string;
+}
+
+/** `ProgressList` — `{ items: [ProgressRecord] }`, the caller's own records. */
+export interface ProgressList {
+  items: ProgressRecord[];
+}
+
+/** The non-2xx error envelope (§ HTTP API); `code` is from the closed catalog. */
+export interface ErrorEnvelope {
+  error: { code: string; message: string; details?: Record<string, unknown> };
+}
+
+/** `RatingValue` request body — `{ value: 1..5 }` (§ Limits). */
+export const ratingValueSchema = z.strictObject({
+  value: z.number().int().min(1).max(5),
+});
+
+/** Level id of the ProgressRecord: core kebab or `<packId>/<levelId>` (§ Entities and storage). */
+const levelId = z.string().refine((s) => KEBAB_RE.test(s) || /^[a-z0-9]+(?:-[a-z0-9]+)*\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s), 'core level id or <packId>/<levelId> expected');
+
+/** `PUT /progress/{levelId}` request body: the device fields are server-assigned. */
+export const progressUpdateSchema = z.strictObject({
+  solved: z.boolean(),
+  solvedAt: isoDateTime.optional(),
+});
+
+/** Full `ProgressRecord` as returned by the service (§ Entities and storage). */
+export const progressRecordSchema = z.strictObject({
+  deviceId,
+  levelId,
+  solved: z.boolean(),
+  solvedAt: isoDateTime.optional(),
+  updatedAt: isoDateTime,
+});
+
+/** `POST /items` request body — a `PublishedItem` without the server fields
+ *  (`metadata.id`, `metadata.createdAt`, `moderation`; `author` is checked
+ *  against the device token). `payload.pack.content` is the wire-only base64
+ *  of the ExtensionPack blob; the persisted entity keeps only its reference
+ *  and the server stores the bytes content-addressed (§ Entities and storage). */
+export const publishRequestSchema = z.strictObject({
+  apiVersion: z.literal('praxis/v1'),
+  kind: z.literal('PublishedItem'),
+  metadata: z.strictObject({
+    kind: z.enum(['scenario', 'level']),
+    title: z.string().min(1).max(120),
+    titleRu: z.string().min(1).max(120).optional(),
+  }),
+  author: z.strictObject({ deviceId }).optional(),
+  payload: z.strictObject({
+    pack: z.strictObject({
+      format: z.literal('praxis/pack+zip'),
+      bytes: z.number().int().min(1),
+      sha256: sha256Hex,
+      files: z.array(z.string().min(1)).min(2),
+      content: z.string().min(1),
+    }),
+    run: z.strictObject({
+      snapshot: scenarioSchema,
+      params: z.record(z.string().min(1), z.union([z.number(), z.boolean(), z.string()])).default({}),
+      seed: z.number().int().min(0),
+    }),
+  }),
+});
+
+export type PublishRequest = z.infer<typeof publishRequestSchema>;
+export type RatingValue = z.infer<typeof ratingValueSchema>;
+export type ProgressUpdate = z.infer<typeof progressUpdateSchema>;
+
 // ---- community-backend § HTTP API ------------------------------------------
 
 const httpMethod = z.enum(['GET', 'POST', 'PUT', 'DELETE']);
