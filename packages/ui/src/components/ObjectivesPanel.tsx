@@ -19,9 +19,17 @@ export function ObjectivesPanel() {
   const objectives = useStore((s) => s.objectives);
   const scenario = useStore((s) => s.scenario);
   const hasObjectives = (scenario?.objective.length ?? 0) > 0;
+  const satisfied = objectives?.filter((o) => o.satisfied).length ?? 0;
   return (
     <section className="objectives">
-      <h2>Objectives</h2>
+      <h2>
+        Objectives
+        {objectives && (
+          <span className="objectives-count" data-testid="objectives-count">
+            {satisfied}/{objectives.length}
+          </span>
+        )}
+      </h2>
       {!objectives && <p className="muted">{hasObjectives ? 'Run to evaluate objectives.' : 'No objectives.'}</p>}
       {objectives?.map((o, i) => (
         <div key={i} data-testid={`objective-${i}`} data-satisfied={String(o.satisfied)} className={`objective ${o.satisfied ? 'ok' : 'bad'}`}>

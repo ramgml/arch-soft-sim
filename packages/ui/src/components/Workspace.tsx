@@ -84,6 +84,18 @@ export function Workspace() {
             ← Library
           </button>
           <h1>{scenario.metadata.title}</h1>
+          {/* mc-63: HUD chips — level context at a glance (sandbox has none) */}
+          {isLevel && scenario.kind === 'Level' && (
+            <>
+              <span className="hud-chip" title="track">
+                {scenario.metadata.track}
+              </span>
+              <span className="hud-chip diff-chip" title={`difficulty ${scenario.metadata.difficulty}/5`}>
+                {'★'.repeat(scenario.metadata.difficulty)}
+                <span className="muted">{'★'.repeat(5 - scenario.metadata.difficulty)}</span>
+              </span>
+            </>
+          )}
           <label className="profile-switch">
             <span className="muted">Terms</span>
             <select

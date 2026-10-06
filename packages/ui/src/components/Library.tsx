@@ -97,7 +97,8 @@ export function Library() {
         </label>
       </div>
       {orderedTrackIds().map((trackId) => {
-        const levels = levelsOfTrack(trackId).filter(
+        const trackLevels = levelsOfTrack(trackId);
+        const levels = trackLevels.filter(
           ({ level }) => modeFilter === 'all' || level.metadata.mode === modeFilter,
         );
         if (levels.length === 0) return null;
@@ -105,23 +106,43 @@ export function Library() {
         const fallback = TRACK_TITLES[trackId];
         const title = manifest?.metadata.title ?? fallback?.title ?? trackId;
         const titleRu = manifest?.metadata.titleRu ?? fallback?.titleRu;
+        // mission progress: x/y solved across the WHOLE track (no mode filter)
+        const solvedCount = trackLevels.filter(({ id }) => solved[id]?.solved).length;
+        const pct = trackLevels.length ? Math.round((100 * solvedCount) / trackLevels.length) : 0;
         return (
           <section key={trackId} className="card" data-testid={`track-${trackId}`}>
             <h2>{title}</h2>
             {titleRu && <p className="muted">{titleRu}</p>}
+            <div className="progress">
+              <div className="progress-track">
+                <div className="progress-fill" style={{ width: `${pct}%` }} />
+              </div>
+              <span data-testid={`track-progress-${trackId}`}>
+                {solvedCount}/{trackLevels.length} solved
+              </span>
+            </div>
             <ul className="level-list">
-              {levels.map(({ id, level }) => (
-                <li key={id} data-solved={solved[id]?.solved ? 'true' : 'false'}>
-                  <button data-testid={`level-${id}`} onClick={() => openLevel(id)}>
-                    {level.metadata.title}
-                  </button>
-                  {solved[id]?.solved && (
-                    <span data-testid={`level-solved-${id}`} className="badge" title="completed">
-                      ✓ completed
-                    </span>
-                  )}
-                </li>
-              ))}
+              {levels.map(({ id, level }) => {
+                const diff = level.kind === 'Level' ? level.metadata.difficulty : null;
+                return (
+                  <li key={id} data-solved={solved[id]?.solved ? 'true' : 'false'}>
+                    <button data-testid={`level-${id}`} onClick={() => openLevel(id)}>
+                      {level.metadata.title}
+                      {diff && (
+                        <span className="diff" title={`difficulty ${diff}/5`}>
+                          {'●'.repeat(diff)}
+                          <span className="diff-off">{'●'.repeat(5 - diff)}</span>
+                        </span>
+                      )}
+                    </button>
+                    {solved[id]?.solved && (
+                      <span data-testid={`level-solved-${id}`} className="badge" title="completed">
+                        ✓ completed
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </section>
         );
