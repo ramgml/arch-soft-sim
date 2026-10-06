@@ -93,7 +93,7 @@ test('storming: sticker placement and grouping into a bounded-context and an agg
 
   // the autosaved scenario stays a valid SandboxScenario (strict schema on load)
   await page.reload();
-  await page.click('[data-testid="sandbox-card"]');
+  // mc-44: the route is persisted — the sandbox reopens directly
   await expect(page.locator(canvas)).toBeVisible();
   expect(await order(page)).toEqual([
     'bounded-context-1', 'domain-event-4', 'domain-event-3', 'aggregate-2', 'domain-event-5',

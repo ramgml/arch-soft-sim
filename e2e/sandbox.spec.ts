@@ -43,7 +43,7 @@ test('sandbox opens empty, persists a placed block, exports valid YAML', async (
   await expect(page.locator('[data-testid="sandbox-save"]')).toBeVisible();
   await page.click('[data-testid="sandbox-save"]');
   await page.reload();
-  await page.click('[data-testid="sandbox-card"]');
+  // mc-44: the route itself is persisted — reload reopens the sandbox directly
   await expect(page.locator(canvas)).toBeVisible();
 
   const restoredYaml = await exportYaml(page);

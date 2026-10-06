@@ -88,7 +88,7 @@ test('fault injection panel: add fault → run → marked log, active target, YA
 test('faults persist across reload (sandbox autosave restores the panel)', async ({ page }) => {
   await openFaultChain(page);
   await page.reload();
-  await page.click('[data-testid="sandbox-card"]');
+  // mc-44: the route is persisted — the sandbox reopens directly
   await expect(page.locator(canvas)).toBeVisible();
   await expect(page.locator('[data-testid="fault-row-0"]')).toContainText('service-down');
 

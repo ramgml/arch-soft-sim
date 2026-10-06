@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { restoreInstalledPacks } from './packs';
 import { startSyncScheduler, syncProgress } from './progress';
+import { restoreRoute, startRoutePersistence } from './routePersist';
 import { initShareRouting } from './shareRoute';
 import './styles.css';
 
@@ -20,6 +21,11 @@ startSyncScheduler();
 // (per-pack atomic rejection) — its findings stay visible in the console.
 const packFindings = restoreInstalledPacks();
 if (packFindings.length > 0) console.warn('persisted pack load findings:', packFindings);
+
+// Route persistence (mc-44): after pack installs (pack levels must be
+// registered) and before the first render; share links outrank it.
+restoreRoute();
+startRoutePersistence();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
