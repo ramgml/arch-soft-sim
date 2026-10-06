@@ -5,15 +5,48 @@
 import { useStore } from '../store';
 import { blockTerm } from '../profiles';
 import { checkViolations } from '../violations';
+import { CORE_BLOCKS } from '@praxis/schema';
 import type { ScenarioParam } from '@praxis/schema';
 
-/** Selected-block header (mc-20): type id + the active profile's term. */
+/** Selected-block header (mc-20): type id + the active profile's term — the
+ *  node keeps its exact one-line contract (e2e toHaveText). The catalog hint
+ *  pair (mc-38) renders as sibling lines beneath: what this block is, EN+RU. */
 function BlockTermLine({ type, id, profileId }: { type: string; id: string; profileId: string | null }) {
   const t = blockTerm(profileId, type);
+  const decl = CORE_BLOCKS.find((b) => b.id === type);
   return (
-    <p className="muted" data-testid="inspector-block">
-      {id} · {t ? `${t.abstraction} — ${t.term}` : type}
-    </p>
+    <>
+      <p className="muted" data-testid="inspector-block">
+        {id} · {t ? `${t.abstraction} — ${t.term}` : type}
+      </p>
+      {decl?.doc && (
+        <p className="muted" data-testid="inspector-block-doc">
+          {decl.doc}
+          {decl.docRu ? `\n${decl.docRu}` : ''}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Read-only reference of the selected block's catalog parameters (mc-38 hints):
+ *  the catalog is the only source — no invented mappings for level params. */
+function BlockParamHints({ type }: { type: string }) {
+  const decl = CORE_BLOCKS.find((b) => b.id === type);
+  const entries = Object.entries(decl?.params ?? {});
+  if (entries.length === 0) return null;
+  return (
+    <div className="muted" data-testid="inspector-block-params">
+      <h3>Block parameters (defaults)</h3>
+      <ul>
+        {entries.map(([name, p]) => (
+          <li key={name}>
+            <code>{name}</code> — {p.doc}
+            {p.docRu ? ` / ${p.docRu}` : ''}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -74,6 +107,7 @@ export function Inspector() {
     <section className="inspector">
       <h2>Inspector</h2>
       {selected && <BlockTermLine type={selected.type} id={selected.id} profileId={profileId} />}
+      {selected && <BlockParamHints type={selected.type} />}
       {scenario.parameters.length === 0 && <p className="muted">No parameters.</p>}
       {scenario.parameters.map((p) => (
         <label key={p.id} className="param-row">
