@@ -1,7 +1,7 @@
 // Editor state (Zustand) — routing, scenario mutations, inspector values,
 // run assembly + engine message routing, sandbox persistence, pack registry.
 import { create } from 'zustand';
-import { applyToggle, blockDecl, dumpScenario, loadScenarioText, sandboxScenarioSchema } from '@praxis/schema';
+import { applyToggle, blockDecl, dumpScenario, loadScenarioText } from '@praxis/schema';
 import type { Finding, LevelToggle, PackDocument, Scenario, ScenarioFault, SandboxScenario, SharePayload, ValidationResult } from '@praxis/schema';
 import type { ObjectiveResult, RunConfig, RunStatus } from '@praxis/engine';
 import type { LogEvent } from '@praxis/engine';
@@ -12,7 +12,8 @@ import { playback } from './playback';
 import { importPack, readPacksState, safeStorage, uninstallPack, writePacksState, type StorageLike } from './packs';
 import { LOCALE_KEY, type Locale } from './i18n';
 import { markLevelSolved } from './progress';
-import { SANDBOX_DEFAULT_SEED, SANDBOX_KEY, emptySandbox } from './sandbox';
+import { SANDBOX_BACKUP_KEY, SANDBOX_DEFAULT_SEED, emptySandbox, readSandbox, writeSandbox } from './sandbox';
+import type { ParamValue } from './sandbox';
 
 export type Route =
   | { view: 'library' }
@@ -24,7 +25,7 @@ export type Route =
 
 export type Selection = { kind: 'block'; id: string } | { kind: 'edge'; id: string } | null;
 
-export type ParamValue = number | boolean | string;
+export type { ParamValue };
 
 export interface NewParamInput {
   id: string;
@@ -93,6 +94,10 @@ interface EditorState {
   packNote: string;
   /** Findings of the last pack import/removal (§ 8 atomic rejection → readable list). */
   packFindings: Finding[];
+  /** Sandbox recovery warning (sandbox.ts): set when openSandbox found an
+   *  unparsable payload and backed it up to praxis.sandbox.v1.bak — the panel
+   *  warns the user before the fresh scenario replaces the old bytes. */
+  sandboxRecovered: boolean;
 
   openLibrary(): void;
   openLevel(levelId: string): void;
@@ -266,6 +271,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   contentVersion: 0,
   packNote: '',
   packFindings: [],
+  sandboxRecovered: false,
 
   openLibrary: () => {
     playback.reset();
@@ -300,14 +306,13 @@ export const useStore = create<EditorState>()((set, get) => ({
     // a mode chosen in the Library carries into the fresh sandbox scenario
     const { modeFilter } = get();
     if (modeFilter !== 'all') scenario.metadata.mode = modeFilter;
-    try {
-      const raw = localStorage.getItem(SANDBOX_KEY);
-      if (raw) {
-        const parsed = sandboxScenarioSchema.safeParse(JSON.parse(raw));
-        if (parsed.success) scenario = parsed.data;
-      }
-    } catch {
-      // corrupted sandbox state → start fresh
+    // the persisted pair (scenario + paramValues); an unparsable payload is
+    // already backed up to praxis.sandbox.v1.bak by readSandbox — warn before
+    // the fresh scenario overwrites the slot
+    const loaded = readSandbox(safeStorage());
+    if (loaded.scenario) scenario = loaded.scenario;
+    if (loaded.recovered) {
+      console.warn(`sandbox payload could not be parsed — raw bytes kept in ${SANDBOX_BACKUP_KEY}`);
     }
     playback.reset();
     set({
@@ -315,7 +320,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       scenario,
       baseScenario: null,
       activeToggle: null,
-      paramValues: defaultsOf(scenario),
+      paramValues: { ...defaultsOf(scenario), ...loaded.paramValues },
       seed: scenario.seed ?? SANDBOX_DEFAULT_SEED,
       ...RESET_RUN,
       paletteHit: null,
@@ -323,6 +328,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       storm: false,
       stormGroup: null,
       heat: false,
+      sandboxRecovered: loaded.recovered,
     });
   },
 
@@ -365,7 +371,9 @@ export const useStore = create<EditorState>()((set, get) => ({
     if (!st.scenario) return;
     const next = structuredClone(st.scenario);
     next.metadata.mode = modeOfAbstraction(abstraction);
-    set({ scenario: next, paramValues: defaultsOf(next), paletteHit: abstraction });
+    // the mode switch touches no `parameters` — the paramValues restored by
+    // openSandbox stay valid and must not be reset to defaults
+    set({ scenario: next, paletteHit: abstraction });
   },
 
   setModeFilter: (mode) => set({ modeFilter: mode }),
@@ -622,13 +630,9 @@ export const useStore = create<EditorState>()((set, get) => ({
   },
 
   saveSandbox: () => {
-    const { scenario } = get();
+    const { scenario, paramValues } = get();
     if (!scenario) return;
-    try {
-      localStorage.setItem(SANDBOX_KEY, JSON.stringify(scenario));
-    } catch {
-      // storage full/unavailable — keep the session usable
-    }
+    writeSandbox(safeStorage(), scenario, paramValues);
   },
 
   exportSandbox: () => {
@@ -861,13 +865,11 @@ engine.on({
   },
 });
 
-// Sandbox autosave — every mutation while the sandbox workspace is open.
+// Sandbox autosave — every mutation while the sandbox workspace is open. The
+// slot keeps the scenario AND the Inspector param values together, so the
+// tuned parameters survive a close/open cycle and a reload.
 useStore.subscribe((state) => {
   if (state.route.view === 'workspace' && state.route.kind === 'sandbox' && state.scenario) {
-    try {
-      localStorage.setItem(SANDBOX_KEY, JSON.stringify(state.scenario));
-    } catch {
-      // ignore storage failures on the autosave path
-    }
+    writeSandbox(safeStorage(), state.scenario, state.paramValues);
   }
 });

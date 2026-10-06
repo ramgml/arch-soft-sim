@@ -7,12 +7,16 @@ import { CORE_CHECK_RULES, CORE_METRICS, METRIC_COMPARATORS } from '@praxis/sche
 import type { ScenarioParamType } from '@praxis/schema';
 import { CommunityError, publishPayload } from '../community';
 import { useStore } from '../store';
+import { useT } from '../i18n';
+import { SANDBOX_BACKUP_KEY } from '../sandbox';
 import { COMPARATOR_TEXT } from '../format';
 
 const PARAM_TYPES: ScenarioParamType[] = ['int', 'float', 'bool', 'enum'];
 
 export function SandboxPanel() {
+  const t = useT();
   const scenario = useStore((s) => s.scenario);
+  const sandboxRecovered = useStore((s) => s.sandboxRecovered);
   const seed = useStore((s) => s.seed);
   const setSeed = useStore((s) => s.setSeed);
   const saveSandbox = useStore((s) => s.saveSandbox);
@@ -81,6 +85,11 @@ export function SandboxPanel() {
   return (
     <section className="sandbox-panel">
       <h2>Sandbox</h2>
+      {sandboxRecovered && (
+        <p className="hint" data-testid="sandbox-recovered">
+          {t('sandbox.recovered', { key: SANDBOX_BACKUP_KEY })}
+        </p>
+      )}
       <div className="row">
         <label className="param-row">
           <span>Seed</span>
