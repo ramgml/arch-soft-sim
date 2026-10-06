@@ -10,6 +10,7 @@ import { modeOfAbstraction } from './profiles';
 import { engine } from './engineClient';
 import { playback } from './playback';
 import { importPack, readPacksState, safeStorage, uninstallPack, writePacksState } from './packs';
+import { markLevelSolved } from './progress';
 import { SANDBOX_DEFAULT_SEED, SANDBOX_KEY, emptySandbox } from './sandbox';
 
 export type Route =
@@ -568,8 +569,21 @@ engine.on({
     playback.play();
     useStore.setState({ events, playing: true });
   },
-  end: (m) =>
-    useStore.setState({ runStatus: m.status as RunStatus, objectives: m.objectives as ObjectiveResult[] }),
+  end: (m) => {
+    const objectives = m.objectives as ObjectiveResult[];
+    const st = useStore.getState();
+    useStore.setState({ runStatus: m.status as RunStatus, objectives });
+    // Level win (all objectives satisfied — the RunControls banner condition)
+    // records progress: local record + queued service sync (architecture § 7).
+    if (
+      st.route.view === 'workspace' &&
+      st.route.kind === 'level' &&
+      objectives.length > 0 &&
+      objectives.every((o) => o.satisfied)
+    ) {
+      markLevelSolved(st.route.levelId);
+    }
+  },
 });
 
 // Sandbox autosave — every mutation while the sandbox workspace is open.

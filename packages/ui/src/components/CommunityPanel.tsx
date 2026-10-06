@@ -1,21 +1,33 @@
 // Community — the Library tab over the community service (community-backend
 // § HTTP API): published scenarios and levels, opening one replays it through
 // the shareable-link mechanism (architecture § 6 — the item's published run is
-// the same triple a share URL encodes, so the replay is bit-for-bit). Without a
-// reachable service the panel degrades to a note (§ 1: the SPA stays
-// self-sufficient).
+// the same triple a share URL encodes, so the replay is bit-for-bit), and each
+// row carries the rating aggregate (★ average + count) with 1–5 rating buttons
+// (§ /items/{id}/rate — one rating per device, upsert). Without a reachable
+// service the panel degrades to a note (§ 1: the SPA stays self-sufficient) and
+// ratings queue locally in the outbox (progress.ts) instead of being lost.
 import { useEffect, useState } from 'react';
 import { encodeShare } from '@praxis/schema';
 import type { ItemSummary } from '@praxis/schema';
 import { CommunityError, getItem, listItems } from '../community';
+import { submitRating, syncProgress } from '../progress';
 import { openShareFromLocation } from '../shareRoute';
+
+const RATING_VALUES = [1, 2, 3, 4, 5];
 
 export function CommunityPanel() {
   const [items, setItems] = useState<ItemSummary[]>([]);
   const [phase, setPhase] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [note, setNote] = useState('');
+  const [rateNote, setRateNote] = useState('');
   const [kind, setKind] = useState<'all' | 'scenario' | 'level'>('all');
   const [sort, setSort] = useState<'recent' | 'rating'>('recent');
+
+  // opening the tab is also a sync point: the outbox flushes and the device's
+  // service-side progress merges into the local badge map (architecture § 7)
+  useEffect(() => {
+    void syncProgress();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,6 +62,27 @@ export function CommunityPanel() {
       await openShareFromLocation();
     } catch (e) {
       setNote(e instanceof CommunityError ? `open failed (${e.code}): ${e.message}` : `open failed: ${String(e)}`);
+    }
+  };
+
+  // Ratings (§ /items/{id}/rate): upsert value 1..5, the row aggregate is
+  // refreshed from the service response. An unreachable/over-quota service
+  // queues the rating in the outbox — it replays on the next sync and the
+  // aggregate catches up then.
+  const rate = async (id: string, value: number) => {
+    setRateNote('');
+    try {
+      const res = await submitRating(id, value);
+      if (res.queued) {
+        setRateNote(`rating ${value}/5 queued — service unavailable, will sync`);
+        return;
+      }
+      const aggregate = res.aggregate;
+      if (aggregate) {
+        setItems((prev) => prev.map((it) => (it.metadata.id === id ? { ...it, rating: aggregate } : it)));
+      }
+    } catch (e) {
+      setRateNote(e instanceof CommunityError ? `rating failed (${e.code}): ${e.message}` : `rating failed: ${String(e)}`);
     }
   };
 
@@ -91,11 +124,31 @@ export function CommunityPanel() {
             </button>
             <span className="muted">
               {' '}
-              {item.metadata.kind} · {item.metadata.createdAt.slice(0, 10)} · ★ {item.rating.value.toFixed(1)} ({item.rating.count})
+              {item.metadata.kind} · {item.metadata.createdAt.slice(0, 10)} ·
+            </span>{' '}
+            <span className="rating" data-testid="community-rating">
+              ★ {item.rating.value.toFixed(1)} ({item.rating.count})
+            </span>{' '}
+            <span className="rating" role="group" aria-label={`rate ${item.metadata.title}`}>
+              {RATING_VALUES.map((v) => (
+                <button
+                  key={v}
+                  data-testid={`community-rate-${v}`}
+                  title={`rate ${v}/5`}
+                  onClick={() => void rate(item.metadata.id, v)}
+                >
+                  {v}
+                </button>
+              ))}
             </span>
           </li>
         ))}
       </ul>
+      {rateNote !== '' && (
+        <p data-testid="community-rate-note" className="muted">
+          {rateNote}
+        </p>
+      )}
     </section>
   );
 }

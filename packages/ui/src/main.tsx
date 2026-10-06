@@ -2,11 +2,17 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { restoreInstalledPacks } from './packs';
+import { syncProgress } from './progress';
 import { initShareRouting } from './shareRoute';
 import './styles.css';
 
 // `#s=<fragment>` share links restore scenario + params + seed (architecture § 6)
 initShareRouting();
+
+// Level progress (architecture § 7): the local record is already complete, the
+// sync is best-effort — it flushes the offline outbox and merges the device's
+// service-side records; an unreachable service changes nothing locally.
+void syncProgress();
 
 // Extension packs (data-model § 8): persisted installs re-register before the
 // first render; a pack that no longer loads is dropped from persistence

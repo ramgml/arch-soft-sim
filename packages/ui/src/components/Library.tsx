@@ -2,10 +2,13 @@
 // level belongs to), the level list filtered by the selected mode (switching
 // the mode swaps the available levels in place), plus the Sandbox card and the
 // Community tab (published scenarios/levels — community-backend § HTTP API).
-import { useState } from 'react';
+// Solved levels carry a completion badge (architecture § 7 progress saving):
+// the local record renders even with the community service unreachable.
+import { useSyncExternalStore, useState } from 'react';
 import { CORE_MODES } from '@praxis/schema';
 import type { Scenario } from '@praxis/schema';
 import { CONTENT } from '../content';
+import { readSolved, subscribeSolved } from '../progress';
 import { useStore } from '../store';
 import { CommunityPanel } from './CommunityPanel';
 import { PackPanel } from './PackPanel';
@@ -53,6 +56,8 @@ export function Library() {
   const setModeFilter = useStore((s) => s.setModeFilter);
   // re-render on pack import/removal — the track list reads CONTENT at render
   const contentVersion = useStore((s) => s.contentVersion);
+  // completion badges: local solved map (localStorage) merged with service records
+  const solved = useSyncExternalStore(subscribeSolved, readSolved);
   const [tab, setTab] = useState<'library' | 'community'>('library');
   return (
     <div className="library" data-version={contentVersion}>
@@ -106,10 +111,15 @@ export function Library() {
             {titleRu && <p className="muted">{titleRu}</p>}
             <ul className="level-list">
               {levels.map(({ id, level }) => (
-                <li key={id}>
+                <li key={id} data-solved={solved[id]?.solved ? 'true' : 'false'}>
                   <button data-testid={`level-${id}`} onClick={() => openLevel(id)}>
                     {level.metadata.title}
                   </button>
+                  {solved[id]?.solved && (
+                    <span data-testid={`level-solved-${id}`} className="badge" title="completed">
+                      ✓ completed
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
