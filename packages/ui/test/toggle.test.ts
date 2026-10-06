@@ -3,7 +3,9 @@
 // touches only the listed blocks/edges), is idempotent, reversible, and is a
 // pre-run control (refused while a run is in flight).
 import { describe, expect, it } from 'vitest';
-import { useStore } from '../src/store';
+import type { SandboxScenario, Scenario } from '@praxis/schema';
+import { useStore, visibleToggles } from '../src/store';
+import { emptySandbox } from '../src/sandbox';
 
 describe('level toggle (store)', () => {
   it('setToggle swaps the adapter without touching the domain blocks', () => {
@@ -42,5 +44,61 @@ describe('level toggle (store)', () => {
     expect(useStore.getState().activeToggle).toBeNull();
     expect(useStore.getState().scenario).toStrictEqual(useStore.getState().baseScenario);
     useStore.setState({ runStatus: null });
+  });
+});
+
+// openShared regression — the Variant selector is a level-workspace control
+// only. openShared (share links, YAML import, community) must drop the
+// level-toggle state: a stale baseScenario/activeToggle used to render a
+// foreign Variant dropdown in the shared workspace, and selecting a variant
+// replaced the user's shared/imported snapshot with a variant of the
+// previously visited level (applyToggle over the stale base) — silent loss of
+// work.
+describe('shared workspace vs level toggles (openShared regression)', () => {
+  /** A user-owned snapshot (share/import) — distinct from any level variant. */
+  function importedSandbox(): SandboxScenario {
+    return {
+      ...emptySandbox(),
+      metadata: { ...emptySandbox().metadata, id: 'imported', title: 'Imported' },
+      blocks: [{ id: 'source-1', type: 'source', x: 80, y: 200, params: {} }],
+    };
+  }
+
+  /** The bug reproduction: visit a level with toggles, pick a variant, then
+   *  open a shared/imported snapshot on top of that state. Returns the shared
+   *  snapshot and the stale level variant that must never resurface. */
+  function openSharedAfterToggledLevel(): { shared: SandboxScenario; staleVariant: Scenario } {
+    useStore.getState().openLevel('ports-adapters');
+    // contrast: on the level route the selector is visible
+    expect(visibleToggles(useStore.getState()).map((t) => t.id)).toEqual(['in-memory']);
+    useStore.getState().setToggle('in-memory');
+    const staleVariant = structuredClone(useStore.getState().scenario!);
+    const shared = importedSandbox();
+    useStore.getState().openShared({ scenario: structuredClone(shared), params: {}, seed: 7 });
+    return { shared, staleVariant };
+  }
+
+  it('openShared resets baseScenario/activeToggle — the selector is hidden', () => {
+    openSharedAfterToggledLevel();
+    const st = useStore.getState();
+    expect(st.route).toStrictEqual({ view: 'workspace', kind: 'shared' });
+    expect(st.baseScenario).toBeNull();
+    expect(st.activeToggle).toBeNull();
+    // no level toggles on a shared route → no Variant selector is rendered
+    expect(visibleToggles(st)).toEqual([]);
+  });
+
+  it('setToggle cannot replace the shared snapshot with a stale level variant', () => {
+    const { shared, staleVariant } = openSharedAfterToggledLevel();
+    const st = useStore.getState();
+    expect(st.scenario).toStrictEqual(shared);
+    st.setToggle('in-memory');
+    st.setToggle(null);
+    const after = useStore.getState();
+    // the user's shared/imported snapshot is untouched — never swapped for
+    // the old level's variant (or its base document)
+    expect(after.scenario).toStrictEqual(shared);
+    expect(after.scenario).not.toStrictEqual(staleVariant);
+    expect(after.activeToggle).toBeNull();
   });
 });
