@@ -38,6 +38,7 @@ Authority relations: ids come from data-model (§ 3 catalog, § 12 Palette/Track
 ## Git
 
 - Branch model: trunk-based; short-lived `docs/…`, `spec/…`, `feat/…`, `fix/…`; squash-merge. Details: [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Agents work in dedicated worktrees** — `git worktree add /work/kwork/arch-soft-sim-task-<id> <branch>` — and never switch branches in the main checkout (`/work/projects/arch-soft-sim`): parallel agents and the user's dev server live there. PRs are pushed from the worktree; the worktree and its branch are removed after merge. A bare `git worktree add … <branch>` fails while the branch is checked out elsewhere — and inside a `cmd | tail` pipeline the fatal is masked by `pipe_exit_status`; run bare worktree/branch commands without pipes.
 - Commits: Conventional Commits with per-file scopes (`docs(data-model): …`, `spec(engine): …`). `spec:` = normative semantics change → minor tag (`v0.2.0`, …) after a coherent portion lands.
 - Tags mark contract revisions, not feature releases. `engine-v1.0.0` will anchor `requiresEngine` when code exists.
 
