@@ -43,6 +43,29 @@ if (!loaded.content) {
   throw new Error(`content failed to load: ${JSON.stringify(loaded.findings)}`);
 }
 
+/** The bundled `content/` tree — the base every registry rebuild starts from (§ 8). */
+export const BASE_FILES: readonly ContentFile[] = files;
+
+function swapMap<K, V>(target: Map<K, V>, source: ReadonlyMap<K, V>): void {
+  target.clear();
+  for (const [key, value] of source) target.set(key, value);
+}
+
+/**
+ * Swaps a freshly loaded registry into the stable `CONTENT` object (§ 8 pack
+ * import/removal at runtime) — modules holding `CONTENT` keep seeing the new
+ * maps without re-importing.
+ */
+export function applyContent(next: LoadedContent): void {
+  swapMap(CONTENT.palettes, next.palettes);
+  swapMap(CONTENT.tracks, next.tracks);
+  swapMap(CONTENT.profiles, next.profiles);
+  swapMap(CONTENT.packs, next.packs);
+  swapMap(CONTENT.levels, next.levels);
+  swapMap(CONTENT.ctx.tracks, next.ctx.tracks);
+  swapMap(CONTENT.ctx.blockTypes, next.ctx.blockTypes);
+}
+
 export const CONTENT: LoadedContent = loaded.content;
 export const CONTENT_FINDINGS = loaded.findings;
 

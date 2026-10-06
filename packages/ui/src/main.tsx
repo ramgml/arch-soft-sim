@@ -1,11 +1,18 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { restoreInstalledPacks } from './packs';
 import { initShareRouting } from './shareRoute';
 import './styles.css';
 
 // `#s=<fragment>` share links restore scenario + params + seed (architecture § 6)
 initShareRouting();
+
+// Extension packs (data-model § 8): persisted installs re-register before the
+// first render; a pack that no longer loads is dropped from persistence
+// (per-pack atomic rejection) — its findings stay visible in the console.
+const packFindings = restoreInstalledPacks();
+if (packFindings.length > 0) console.warn('persisted pack load findings:', packFindings);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

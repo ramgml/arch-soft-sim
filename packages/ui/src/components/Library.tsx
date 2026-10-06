@@ -5,6 +5,7 @@ import { CORE_MODES } from '@praxis/schema';
 import type { Scenario } from '@praxis/schema';
 import { CONTENT } from '../content';
 import { useStore } from '../store';
+import { PackPanel } from './PackPanel';
 
 const TRACK_ORDER = ['runtime', 'system-design', 'architecture'];
 
@@ -47,8 +48,10 @@ export function Library() {
   const openGlossary = useStore((s) => s.openGlossary);
   const modeFilter = useStore((s) => s.modeFilter);
   const setModeFilter = useStore((s) => s.setModeFilter);
+  // re-render on pack import/removal — the track list reads CONTENT at render
+  const contentVersion = useStore((s) => s.contentVersion);
   return (
-    <div className="library">
+    <div className="library" data-version={contentVersion}>
       <div className="toolbar">
         <h1>Praxis — Architecture &amp; Software Simulation</h1>
         <button data-testid="open-glossary" onClick={openGlossary}>
@@ -99,6 +102,7 @@ export function Library() {
           </section>
         );
       })}
+      <PackPanel />
       <section
         className="card clickable"
         data-testid="sandbox-card"
