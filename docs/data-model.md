@@ -162,6 +162,8 @@ seed: 12345
 
 Core catalog: **exactly 20 core types**. New domains define additional types (`<packId>/<type>`) via the plugin API (`PrimitiveRegistry`, [simulation-engine.md](simulation-engine.md) § 9) or as presets (§ 8), then group them into palettes (§ 12) — nothing else. Ports: `in` — task ingress, `out` — successful egress, `fail` — error path, `miss` — cache miss, `dlq` — dead-letter. Params are `name: type range = default` (µs are integers). Semantics: [simulation-engine.md](simulation-engine.md) § 4.
 
+UI hints: each catalog block and param additionally carries a learner-facing `doc`/`docRu` text pair (EN + RU, the `titleRu` precedent) in the schema catalog — a parallel description channel for palette tooltips and the Inspector. Hints never extend the model: ids, ports, param names/ranges/defaults below are the contract, and a hint that contradicts this table is a bug in the hint, not in the table.
+
 | id | category | ports | params |
 |---|---|---|---|
 | `source` | concurrency | `out` | `rate: float 0.1..100000 tasks/s = 10`, `pattern: constant\|poisson\|burst\|ramp = constant`, `burstSize: int 1..10000 = 10`, `taskCount: int 0..10⁷ = 1000`, `key: string = ""`, `writeShare: float 0..1 = 0`, `blockingShare: float 0..1 = 0`, `blockingUs: int 1..10⁷ µs = 1000000` |
