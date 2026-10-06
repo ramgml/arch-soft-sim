@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { gzipSync } from 'node:zlib';
 import type { ContentFile, PackDocument } from '@praxis/schema';
+import type { PacksState, StorageLike } from '../src/packs';
 import {
   PACKS_KEY,
   documentsOf,
@@ -22,7 +23,6 @@ import {
   uninstallPack,
   writePacksState,
 } from '../src/packs';
-import type { StorageLike } from '../src/packs';
 import { BASE_FILES } from '../src/content';
 
 const yaml = (doc: unknown): string => JSON.stringify(doc, null, 2);
@@ -205,7 +205,7 @@ describe('persistence → re-registration (повторная регистрац
     expect(findings.filter((f) => f.severity === 'error')).toEqual([]);
   });
 
-  it('drops a persisted pack that no longer loads (self-healing, § 8 per-pack rejection)', () => {
+  it('quarantines a persisted pack that no longer loads — files stay, findings recorded (mc-51)', () => {
     const storage = memoryStorage({
       [PACKS_KEY]: JSON.stringify({
         installed: [{ packId: 'broken-pack', files: [{ path: 'packs/broken-pack/pack.yaml', text: 'kind: [ExtensionPack' }] }],
@@ -214,7 +214,114 @@ describe('persistence → re-registration (повторная регистрац
     });
     const findings = restoreInstalledPacks(storage);
     expect(findings.some((f) => f.rule === 'yaml')).toBe(true);
-    expect(readPacksState(storage).installed).toEqual([]);
+    const restored = readPacksState(storage);
+    expect(restored.installed).toHaveLength(1);
+    expect(restored.installed[0].packId).toBe('broken-pack');
+    expect(restored.installed[0].broken).toBe(true);
+    expect(restored.installed[0].files.map((f) => f.path)).toEqual(['packs/broken-pack/pack.yaml']);
+    expect(restored.installed[0].findings?.some((f) => f.rule === 'yaml')).toBe(true);
+  });
+});
+
+describe('quarantine (mc-51 — a failed boot load is kept, not deleted)', () => {
+  const aBrokenFiles = [{ path: 'packs/a-pack/pack.yaml', text: 'kind: [ExtensionPack' }];
+  // canonical § 8 layout (the import path canonicalizes flat uploads; persisted
+  // state stores the canonical paths as the importer wrote them)
+  const bPackFiles = (): ContentFile[] => {
+    const canonical = (name: string): string => {
+      if (name === 'pack.yaml') return 'pack.yaml';
+      const [dir] = name.split('.');
+      return `${dir}s/${name}`;
+    };
+    return packDocs('b-pack').map((d) => {
+      if (d.name !== 'pack.yaml') return { path: `packs/b-pack/${canonical(d.name)}`, text: d.text };
+      const m = JSON.parse(d.text) as { metadata: { requiresPack: Array<{ id: string; version: string }> } };
+      m.metadata.requiresPack = [{ id: 'a-pack', version: '1' }];
+      return { path: 'packs/b-pack/pack.yaml', text: yaml(m) };
+    });
+  };
+
+  it('quarantines the dependents of a broken pack — their files stay too', () => {
+    const state: PacksState = {
+      installed: [
+        { packId: 'a-pack', files: aBrokenFiles },
+        { packId: 'b-pack', files: bPackFiles() },
+      ],
+      removed: [],
+    };
+    const res = rebuildRegistry([], state);
+    expect(res.content?.packs.size ?? 0).toBe(0);
+    expect(res.state.installed).toHaveLength(2);
+    expect(res.state.installed.every((p) => p.broken === true)).toBe(true);
+    expect(res.state.installed.map((p) => p.packId)).toEqual(['a-pack', 'b-pack']);
+    expect(res.state.installed[1].files.map((f) => f.path)).toContain('packs/b-pack/levels/level.yaml');
+    // b-pack's reason is its own: requiresPack does not resolve
+    expect(res.state.installed[1].findings?.some((f) => f.message.includes('a-pack'))).toBe(true);
+  });
+
+  it('a base/core load failure leaves the installed packs untouched', () => {
+    const storage = memoryStorage();
+    const imported = importPack(packDocs('unit-pack'), [], emptyPacksState(), new Set());
+    writePacksState(storage, imported.state);
+    const before = readPacksState(storage);
+    const res = rebuildRegistry([{ path: 'content/levels/broken.yaml', text: 'kind: [Level' }], before);
+    expect(res.content).toBeUndefined();
+    expect(res.state).toEqual(before);
+    expect(readPacksState(storage).installed).toHaveLength(1);
+  });
+
+  it('re-import over a quarantine displaces it and heals dependent quarantines', () => {
+    const bFiles = bPackFiles();
+    const storage = memoryStorage({
+      [PACKS_KEY]: JSON.stringify({
+        installed: [
+          { packId: 'a-pack', files: aBrokenFiles, broken: true, findings: [{ path: 'packs/a-pack/pack.yaml', rule: 'yaml', message: 'broken', severity: 'error' }] },
+          { packId: 'b-pack', files: bFiles, broken: true, findings: [{ path: 'packs/b-pack', rule: 'pack-ref', message: 'requiresPack a-pack missing', severity: 'error' }] },
+        ],
+        removed: [],
+      }),
+    });
+    const res = importPack(packDocs('a-pack'), [], readPacksState(storage), new Set());
+    expect(res.ok).toBe(true);
+    const healed = res.state.installed.find((p) => p.packId === 'b-pack');
+    expect(healed).toEqual({ packId: 'b-pack', files: bFiles });
+    expect(res.content?.packs.has('a-pack')).toBe(true);
+    expect(res.content?.packs.has('b-pack')).toBe(true);
+    // the healed state round-trips the next boot without errors or quarantines
+    writePacksState(storage, res.state);
+    const findings = restoreInstalledPacks(storage);
+    expect(findings.filter((f) => f.severity === 'error')).toEqual([]);
+    expect(readPacksState(storage).installed.every((p) => p.broken !== true)).toBe(true);
+  });
+
+  it('re-import of bad bytes over a quarantine is rejected and keeps the old quarantine', () => {
+    const storage = memoryStorage({
+      [PACKS_KEY]: JSON.stringify({
+        installed: [{ packId: 'a-pack', files: aBrokenFiles, broken: true, findings: [{ path: 'packs/a-pack/pack.yaml', rule: 'yaml', message: 'old reason', severity: 'error' }] }],
+        removed: [],
+      }),
+    });
+    const before = readPacksState(storage);
+    const res = importPack(packDocs('a-pack', { palette: paletteDoc('palette', ['no-such-type']) }), [], before, new Set());
+    expect(res.ok).toBe(false);
+    expect(res.state).toEqual(before);
+    expect(res.state.installed[0].findings?.[0]?.message).toBe('old reason');
+  });
+
+  it('a healthy installed pack still cannot be displaced', () => {
+    const imported = importPack(packDocs('unit-pack'), [], emptyPacksState(), new Set());
+    expect(imported.ok).toBe(true);
+    const res = importPack(packDocs('unit-pack'), [], imported.state, new Set());
+    expect(res.ok).toBe(false);
+    expect(res.findings.some((f) => f.rule === 'id-uniqueness')).toBe(true);
+  });
+
+  it('removes a quarantined pack explicitly', () => {
+    const state: PacksState = { installed: [{ packId: 'a-pack', files: aBrokenFiles, broken: true }], removed: [] };
+    const res = uninstallPack('a-pack', [], state);
+    expect(res.ok).toBe(true);
+    expect(res.state.installed).toEqual([]);
+    expect(res.content?.packs.size ?? 0).toBe(0);
   });
 });
 

@@ -1,12 +1,15 @@
 // Extension packs in the Library (data-model § 8) — import a pack from files
 // (multi-select picker or drag-and-drop), readable findings when the import is
-// rejected atomically (§ 8: nothing is registered), and the registered pack
-// list with removal. The registry itself is rebuilt in ../packs (persistence in
+// rejected atomically (§ 8: nothing is registered), the registered pack list
+// with removal, and the quarantine list (mc-51): a pack that fails its boot
+// registration keeps its persisted files and is shown here with the reason —
+// recovery is re-import (displaces the quarantine) or explicit removal.
+// The registry itself is rebuilt in ../packs (persistence in
 // localStorage + re-registration on every page load).
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { PackDocument } from '@praxis/schema';
 import { CONTENT } from '../content';
-import { documentsOf } from '../packs';
+import { documentsOf, quarantinedPacks } from '../packs';
 import { useStore } from '../store';
 
 async function docsOf(list: FileList | null): Promise<PackDocument[]> {
@@ -21,6 +24,11 @@ export function PackPanel() {
   const removePack = useStore((s) => s.removePack);
   const [dragOver, setDragOver] = useState(false);
   const packs = [...CONTENT.packs.values()].map((p) => p.metadata).sort((a, b) => a.id.localeCompare(b.id));
+  // mc-51: packs that failed their boot registration stay persisted and are
+  // listed here with the reason — the recovery paths are re-import (displaces
+  // the quarantine) and explicit removal. contentVersion re-reads the state
+  // after import/remove rewrites it.
+  const quarantined = useMemo(() => quarantinedPacks(), [contentVersion]);
   return (
     <section className="card" data-testid="pack-panel" data-version={contentVersion}>
       <h2>Extension packs</h2>
@@ -63,6 +71,30 @@ export function PackPanel() {
           {packFindings.map((f, i) => (
             <li key={i} data-testid="pack-finding" data-rule={f.rule} data-severity={f.severity}>
               <code>{f.path}</code> [{f.rule}] {f.message}
+            </li>
+          ))}
+        </ul>
+      )}
+      {quarantined.length > 0 && (
+        <ul className="editor-list" data-testid="broken-packs">
+          {quarantined.map((p) => (
+            <li key={p.packId} data-testid={`broken-pack-${p.packId}`}>
+              <span>
+                <span data-testid={`broken-badge-${p.packId}`}>broken</span> {p.packId}{' '}
+                <span className="muted">— files kept on this machine; re-import the pack to restore it, or remove it</span>
+              </span>
+              <button data-testid={`remove-pack-${p.packId}`} onClick={() => removePack(p.packId)}>
+                Remove
+              </button>
+              {(p.findings ?? []).length > 0 && (
+                <ul className="import-errors">
+                  {p.findings!.slice(0, 4).map((f, i) => (
+                    <li key={i} data-rule={f.rule} data-severity={f.severity}>
+                      <code>{f.path}</code> [{f.rule}] {f.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>

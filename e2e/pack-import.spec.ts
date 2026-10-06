@@ -183,4 +183,58 @@ test.describe('ExtensionPack import from files (§ 8)', () => {
     await expect(page.locator(`[data-testid="${TRACK}"]`)).toHaveCount(0);
     await expect(page.locator('[data-testid="pack-agent-lab"]')).toHaveCount(0);
   });
+
+  test('a pack that stops loading after reload is quarantined — files kept, reason shown, re-import heals', async ({ page }) => {
+    await page.goto('/');
+    await page.setInputFiles('[data-testid="pack-file-input"]', testPack('e2e-quarantine', 'source'));
+    await expect(page.locator('[data-testid="pack-note"]')).toContainText('installed');
+    await expect(page.locator('[data-testid="track-e2e-quarantine/track"]')).toBeVisible();
+
+    // simulate what an app update / core change does to a once-valid pack:
+    // its persisted pack.yaml no longer parses on the next boot
+    await page.evaluate(() => {
+      const key = 'praxis.packs.v1';
+      const state = JSON.parse(localStorage.getItem(key)!);
+      for (const f of state.installed[0].files) if (f.path === 'packs/e2e-quarantine/pack.yaml') f.text = 'kind: [ExtensionPack';
+      localStorage.setItem(key, JSON.stringify(state));
+    });
+    await page.reload();
+
+    // mc-51: the pack is quarantined, not deleted — the panel shows it with
+    // the reason, and the files stay persisted
+    await expect(page.locator('[data-testid="broken-pack-e2e-quarantine"]')).toBeVisible();
+    await expect(page.locator('[data-testid="broken-badge-e2e-quarantine"]')).toBeVisible();
+    await expect(page.locator('[data-testid="broken-pack-e2e-quarantine"] [data-rule="yaml"]').first()).toBeVisible();
+    const kept = await page.evaluate(() => {
+      const entry = JSON.parse(localStorage.getItem('praxis.packs.v1')!).installed.find((p: { packId: string }) => p.packId === 'e2e-quarantine');
+      return entry !== undefined && entry.broken === true && entry.files.length === 4;
+    });
+    expect(kept).toBe(true);
+    await expect(page.locator('[data-testid="track-e2e-quarantine/track"]')).toHaveCount(0);
+
+    // recovery path 1: re-import displaces the quarantine and restores the pack
+    await page.setInputFiles('[data-testid="pack-file-input"]', testPack('e2e-quarantine', 'source'));
+    await expect(page.locator('[data-testid="pack-note"]')).toContainText('installed');
+    await expect(page.locator('[data-testid="broken-packs"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="track-e2e-quarantine/track"]')).toBeVisible();
+
+    // the healed state survives the next reload without reappearing
+    await page.reload();
+    await expect(page.locator('[data-testid="broken-packs"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="track-e2e-quarantine/track"]')).toBeVisible();
+
+    // recovery path 2: a quarantined pack can be removed explicitly
+    await page.evaluate(() => {
+      const key = 'praxis.packs.v1';
+      const state = JSON.parse(localStorage.getItem(key)!);
+      for (const f of state.installed[0].files) if (f.path === 'packs/e2e-quarantine/pack.yaml') f.text = 'kind: [ExtensionPack';
+      localStorage.setItem(key, JSON.stringify(state));
+    });
+    await page.reload();
+    await expect(page.locator('[data-testid="broken-pack-e2e-quarantine"]')).toBeVisible();
+    await page.click('[data-testid="remove-pack-e2e-quarantine"]');
+    await expect(page.locator('[data-testid="broken-packs"]')).toHaveCount(0);
+    const installed = await page.evaluate(() => JSON.parse(localStorage.getItem('praxis.packs.v1')!).installed);
+    expect(installed).toEqual([]);
+  });
 });
