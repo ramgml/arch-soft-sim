@@ -46,4 +46,86 @@ describe('playback dots for dropped tasks', () => {
     expect(p.dots()).toHaveLength(0);
     expect(p.virtualTime).toBe(20);
   });
+
+  it('a single-waypoint dot expires by vt instead of sticking', () => {
+    const p = new PlaybackController();
+    // one waypoint only — e.g. a task created and dropped at the same instant
+    p.load([ev(0, 5, 'task-created', 't1', 'src')], blocks);
+    p.play();
+    p.tick(0.003); // vt = 3 µs — before its only waypoint: not born yet
+    expect(p.dots()).toHaveLength(0);
+    p.tick(0.002); // vt = 5 µs — at its last waypoint: expired already
+    expect(p.dots()).toHaveLength(0);
+    p.tick(0.002); // vt = 7 µs — past it: still nothing (was stuck forever)
+    expect(p.dots()).toHaveLength(0);
+  });
+});
+
+describe('playback lifecycle', () => {
+  const log = [
+    ev(0, 0, 'task-created', 't1', 'src'),
+    ev(1, 10_000, 'task-enqueued', 't1', 'queue'),
+    ev(2, 20_000, 'task-dequeued', 't1', 'queue'),
+  ];
+
+  it('run:end mid-replay keeps the timeline — the dots animate on to endT', () => {
+    const p = new PlaybackController();
+    p.load(log, blocks);
+    p.autoplay();
+    p.tick(5); // vt = 5 ms — mid-replay (the worker bursts events + end)
+    p.finish(); // run:end must NOT wipe the timeline
+    expect(p.virtualTime).toBe(5_000);
+    expect(p.dots().length).toBeGreaterThan(0);
+    p.tick(20); // the ticker runs the replay out to the end of the log
+    expect(p.dots()).toHaveLength(0);
+    expect(p.playing).toBe(false);
+  });
+
+  it('vt parks at endT (sticky fault highlight) only when the replay finishes', () => {
+    const p = new PlaybackController();
+    p.load(log, blocks);
+    p.autoplay();
+    p.tick(5);
+    p.finish(); // run:end — replay not finished: no vt jump
+    expect(p.virtualTime).toBe(5_000);
+    p.tick(20); // …completion parks it at the end of the log
+    expect(p.virtualTime).toBe(20_000);
+  });
+
+  it('reset() zeroes endT — Step during the next run cannot flash old faults', () => {
+    const p = new PlaybackController();
+    p.load(log, blocks); // endT = 20 ms of virtual time
+    p.reset();
+    p.step(); // no log loaded — no-op
+    expect(p.virtualTime).toBe(0);
+    // a stale endT would let vt advance into the previous log's range
+    p.play();
+    p.tick(16);
+    expect(p.virtualTime).toBe(0);
+  });
+
+  it('toggle and step before a log is loaded are safe no-ops', () => {
+    const p = new PlaybackController();
+    p.toggle();
+    expect(p.playing).toBe(false);
+    p.toggle();
+    expect(p.playing).toBe(false);
+    p.step();
+    expect(p.virtualTime).toBe(0);
+    expect(p.dots()).toEqual([]);
+  });
+
+  it('an explicit user pause is not overwritten by autoplay', () => {
+    const p = new PlaybackController();
+    p.load(log, blocks);
+    p.autoplay();
+    expect(p.playing).toBe(true);
+    p.pause(); // the user stops the replay explicitly
+    p.load(log, blocks); // the next events batch autoplays — except it must not
+    p.autoplay();
+    expect(p.playing).toBe(false);
+    // …while a plain play() (a fresh manual start) resumes normally
+    p.play();
+    expect(p.playing).toBe(true);
+  });
 });

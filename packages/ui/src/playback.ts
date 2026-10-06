@@ -19,6 +19,10 @@ export class PlaybackController {
   private tasks = new Map<string, Waypoint[]>();
   private endT = 0;
   private vt = 0;
+  /** A log is loaded → toggle/step are meaningful; before that they are no-ops. */
+  private loaded = false;
+  /** Explicit user pause — never overwritten by autoplay (log:events). */
+  private userPaused = false;
   playing = false;
   speed = 1;
 
@@ -65,34 +69,59 @@ export class PlaybackController {
     }
     this.endT = endT;
     this.vt = 0;
+    this.loaded = true;
   }
 
   reset(): void {
     this.tasks.clear();
     this.vt = 0;
+    this.endT = 0;
+    this.loaded = false;
+    this.userPaused = false;
     this.playing = false;
   }
 
-  /** Run is over: drop the dots and jump `vt` to the end of the log — the
-   * canvas fault highlight (`activeFaultTargets`) stays sticky after the run.
-   * (`vt` cannot be merely preserved: `load()` restarts it at 0 on every
-   * events batch, so at `end` it is far below the last fault moment.) */
+  /** `run:end` — the LOG is complete, the REPLAY is not. The timeline survives
+   * (the worker posts log:events and run:end in one burst) so the ticker can
+   * animate the remaining dots to endT, where they all go out; wiping here used
+   * to kill the replay the instant it loaded, leaving Speed/Pause/Step dead.
+   * The `vt` jump to endT survives only for the sticky fault highlight
+   * (`activeFaultTargets`, e2e faults.spec.ts) and only fires once the replay
+   * has factually finished. */
   finish(): void {
+    if (this.vt < this.endT) return; // replay in progress — let it run its course
+    this.complete();
+  }
+
+  /** Replay complete: all dots out, `vt` parked at endT so every fault in the
+   *  log stays highlighted on the canvas. */
+  private complete(): void {
     this.tasks.clear();
     this.vt = this.endT;
     this.playing = false;
+    this.userPaused = false;
   }
 
   play(): void {
+    this.userPaused = false;
     this.playing = true;
   }
 
   pause(): void {
+    this.userPaused = true;
     this.playing = false;
   }
 
+  /** Autoplay on a fresh events batch — an explicit user pause wins over it. */
+  autoplay(): void {
+    if (this.userPaused) return;
+    this.playing = true;
+  }
+
   toggle(): void {
-    this.playing = !this.playing;
+    if (!this.loaded) return; // meaningful only with a loaded log (§ 6.1)
+    if (this.playing) this.pause();
+    else this.play();
   }
 
   setSpeed(speed: number): void {
@@ -106,20 +135,29 @@ export class PlaybackController {
 
   /** One paused step advances a 60 fps frame worth of sim time at current speed. */
   step(): void {
-    this.vt = Math.min(this.vt + FRAME_STEP_US * 1000 * this.speed, this.endT);
+    if (!this.loaded) return; // meaningful only with a loaded log (§ 6.1)
+    this.pause();
+    this.advance(FRAME_STEP_US * 1000 * this.speed);
   }
 
   /** Called every ticker frame; deltaMS is wall ms. */
   tick(deltaMs: number): void {
     if (!this.playing) return;
-    this.vt = Math.min(this.vt + deltaMs * 1000 * this.speed, this.endT);
+    this.advance(deltaMs * 1000 * this.speed);
+  }
+
+  private advance(stepUs: number): void {
+    this.vt = Math.min(this.vt + stepUs, this.endT);
+    if (this.vt >= this.endT) this.complete(); // end of log — replay is done
   }
 
   private posAt(wps: Waypoint[], vt: number): Pt | null {
     if (wps.length === 0 || vt < wps[0].t) return null;
     const last = wps[wps.length - 1];
-    if (wps.length === 1) return { x: last.x, y: last.y };
+    // expired at its last event — also for a single-waypoint timeline (the
+    // unconditional return here used to pin such dots on the canvas forever)
     if (vt >= last.t) return null; // task finished — dot gone
+    if (wps.length === 1) return { x: last.x, y: last.y };
     let k = 0;
     while (k + 1 < wps.length && wps[k + 1].t <= vt) k++;
     const a = wps[k];

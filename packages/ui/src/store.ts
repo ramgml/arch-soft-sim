@@ -507,9 +507,10 @@ export const useStore = create<EditorState>()((set, get) => ({
   },
 
   stepPlayback: () => {
-    playback.pause();
+    // one paused frame of sim time (pauses the replay — manual control);
+    // no-op until a log is loaded
     playback.step();
-    set({ playing: false });
+    set({ playing: playback.playing });
   },
 
   setSeed: (seed) => {
@@ -678,8 +679,9 @@ engine.on({
     if (m.runId !== st.activeRunId) return;
     const events = m.events as LogEvent[];
     playback.load(events, st.scenario?.blocks ?? []);
-    playback.play();
-    useStore.setState({ events, playing: true });
+    // autoplay the fresh log — unless the user paused playback explicitly
+    playback.autoplay();
+    useStore.setState({ events, playing: playback.playing });
   },
   end: (m) => {
     const ctx = runContexts.get(m.runId);
@@ -692,13 +694,19 @@ engine.on({
     if (isWin(m.status, objectives) && ctx.levelId !== null) markLevelSolved(ctx.levelId);
     const st = useStore.getState();
     if (m.runId !== st.activeRunId) return; // orphaned run — outcome recorded above
-    useStore.setState({ runStatus: m.status as RunStatus, objectives, playing: false, activeRunId: null });
-    // The run is over — every task in flight is dead. Drop the dot animation
-    // now: otherwise the last batches keep their dots frozen on canvas until
-    // the next run, and dragging blocks afterwards leaves them pointing at
-    // stale coordinates (off-wire residue). `finish` keeps `vt` so the sticky
-    // fault highlight survives (e2e faults.spec.ts).
+    // The log is complete — the replay is NOT: the dots keep animating to the
+    // end of the log and all go out there (fix #32 residue dies with the last
+    // waypoint, not by wiping the timeline the moment it loaded — that used to
+    // teleport `vt` and leave Speed/Pause/Step dead). `vt` parks at endT only
+    // once the replay has factually finished, so the sticky fault highlight
+    // (e2e faults.spec.ts) keeps its meaning.
     playback.finish();
+    useStore.setState({
+      runStatus: m.status as RunStatus,
+      objectives,
+      activeRunId: null,
+      playing: playback.playing,
+    });
   },
 });
 

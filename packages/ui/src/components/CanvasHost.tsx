@@ -262,6 +262,12 @@ export function CanvasHost() {
       // ---- per-frame: playback dots + fault highlights + pending-wire rubber band
       app.ticker.add(() => {
         playback.tick(app.ticker.deltaMS);
+        // the replay completing (or stepping to the end of the log) flips
+        // playback.playing — mirror it so the RunControls Play/Pause label
+        // does not drift out of sync with the controller
+        if (useStore.getState().playing !== playback.playing) {
+          useStore.setState({ playing: playback.playing });
+        }
         dots.clear();
         for (const d of playback.dots()) {
           dots.circle(d.x, d.y, 4).fill(COLORS.dot);
@@ -324,6 +330,10 @@ export function CanvasHost() {
         selection: () => useStore.getState().selection,
         // run summary metrics (engine § 5.2), e.g. completed_tasks after a run
         metrics: () => useStore.getState().metrics,
+        // playback replay state (§ 6.1): dot positions on the canvas and the
+        // replay's current virtual time — e2e observes the animation here
+        dots: () => playback.dots(),
+        virtualTime: () => playback.virtualTime,
         // a placed block's effective params (catalog defaults + sandbox edits)
         blockParams: (id: string) => useStore.getState().scenario?.blocks.find((b) => b.id === id)?.params ?? null,
         faultActive: () => {
