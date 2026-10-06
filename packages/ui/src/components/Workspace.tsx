@@ -39,12 +39,23 @@ export function Workspace() {
   const setToggle = useStore((s) => s.setToggle);
   const baseScenario = useStore((s) => s.baseScenario);
   const runStatus = useStore((s) => s.runStatus);
+  const undoCount = useStore((s) => s.undoStack.length);
+  const redoCount = useStore((s) => s.redoStack.length);
+  const undo = useStore((s) => s.undo);
+  const redo = useStore((s) => s.redo);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (document.activeElement?.tagName ?? '').toLowerCase();
       if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
       const st = useStore.getState();
+      // mc-60: Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z (and Ctrl+Y) redoes
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y')) {
+        e.preventDefault();
+        if (e.shiftKey || e.key.toLowerCase() === 'y') st.redo();
+        else st.undo();
+        return;
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') st.deleteSelection();
       if (e.key === 'Escape') {
         st.cancelWire();
@@ -101,6 +112,22 @@ export function Workspace() {
               </option>
             ))}
           </select>
+          <button
+            data-testid="undo-btn"
+            onClick={undo}
+            disabled={undoCount === 0}
+            title="Undo (Ctrl+Z)"
+          >
+            ↶
+          </button>
+          <button
+            data-testid="redo-btn"
+            onClick={redo}
+            disabled={redoCount === 0}
+            title="Redo (Ctrl+Shift+Z)"
+          >
+            ↷
+          </button>
           {!isLevel && (scenario.metadata.mode === 'ddd' || scenario.metadata.mode === 'clean') && (
             <>
               <button
