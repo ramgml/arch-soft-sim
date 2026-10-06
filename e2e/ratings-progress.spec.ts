@@ -80,9 +80,12 @@ test('win → progress on the service → completion badge in Library after relo
     .poll(() => solvedLevels(API, request, token), { timeout: 15_000 })
     .toContain('sequential-processing');
 
-  // the badge survives a reload (local record + service merge, architecture § 7)
+  // the badge survives a reload (local record + service merge, architecture § 7);
+  // mc-44: the reload reopens the level workspace — Library is one `back` away
   await page.reload();
-  await expect(page.locator('[data-testid="level-solved-sequential-processing"]')).toBeVisible();
+  await expect(page.locator(canvas)).toBeVisible();
+  await page.click('[data-testid="back"]');
+  await expect(page.locator('[data-testid="level-solved-sequential_processing"]')).toBeVisible();
 });
 
 test('rate 1–5 → the average recomputes and other devices see it', async ({ page, browser }) => {

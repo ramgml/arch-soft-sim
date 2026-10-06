@@ -9,6 +9,9 @@ const canvas = '[data-testid="canvas"]';
 
 async function openLevel(page: Page, levelId: string): Promise<void> {
   await page.goto('/');
+  // mc-44: goto restores the persisted route — leave the workspace if open
+  const back = page.locator('[data-testid="back"]');
+  if (await back.isVisible()) await back.click();
   await page.click(`[data-testid="level-${levelId}"]`);
   await expect(page.locator(canvas)).toBeVisible();
 }
