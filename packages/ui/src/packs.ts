@@ -1,0 +1,219 @@
+// ExtensionPack import & persistence (data-model § 8) — user packs arrive as
+// uploaded documents (Library file picker or drag-and-drop), are classified
+// onto the § 1 pack layout (classifyPackDocuments) and validated by the schema
+// loader (loadContent → loadPacks). Import is atomic: any finding rejects the
+// pack and neither the registry nor the persisted state changes. Installed
+// packs persist in localStorage (the `praxis.sandbox.v1` precedent) and
+// re-register on every page load; removal persists too (a tombstone keeps a
+// removed bundled pack out after reload).
+import { classifyPackDocuments, finding, loadContent, validateScenario } from '@praxis/schema';
+import type { ContentFile, Finding, LoadedContent, PackDocument } from '@praxis/schema';
+import { BASE_FILES, applyContent } from './content';
+
+export const PACKS_KEY = 'praxis.packs.v1';
+
+/** One installed pack: its uploaded documents as `packs/<packId>/…` files. */
+export interface InstalledPack {
+  packId: string;
+  files: ContentFile[];
+}
+
+/** Persisted pack state: installed packs + tombstones for deleted bundled packs. */
+export interface PacksState {
+  installed: InstalledPack[];
+  /** `packId`s of bundled `content/packs/` packs the user removed — kept out of the registry. */
+  removed: string[];
+}
+
+export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+
+export function safeStorage(): StorageLike | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function emptyPacksState(): PacksState {
+  return { installed: [], removed: [] };
+}
+
+/** Tolerant reader — corrupted or outdated payloads degrade to an empty state. */
+export function readPacksState(storage: StorageLike | null): PacksState {
+  if (!storage) return emptyPacksState();
+  try {
+    const raw = storage.getItem(PACKS_KEY);
+    if (!raw) return emptyPacksState();
+    const doc = JSON.parse(raw) as { installed?: unknown; removed?: unknown };
+    const installed: InstalledPack[] = [];
+    for (const entry of Array.isArray(doc.installed) ? doc.installed : []) {
+      const e = entry as { packId?: unknown; files?: unknown };
+      if (typeof e.packId !== 'string' || !Array.isArray(e.files)) continue;
+      const files: ContentFile[] = [];
+      for (const f of e.files) {
+        const file = f as { path?: unknown; text?: unknown };
+        if (typeof file.path === 'string' && typeof file.text === 'string') files.push({ path: file.path, text: file.text });
+      }
+      installed.push({ packId: e.packId, files });
+    }
+    const removed = (Array.isArray(doc.removed) ? doc.removed : []).filter((x): x is string => typeof x === 'string');
+    return { installed, removed };
+  } catch {
+    return emptyPacksState();
+  }
+}
+
+export function writePacksState(storage: StorageLike | null, state: PacksState): void {
+  if (!storage) return;
+  try {
+    storage.setItem(PACKS_KEY, JSON.stringify(state));
+  } catch {
+    // storage full/unavailable — keep the session usable
+  }
+}
+
+/** `packs/<packId>/…` → packId; core content → null. */
+function packIdOf(path: string): string | null {
+  return path.startsWith('packs/') ? path.split('/')[1] ?? null : null;
+}
+
+/** Base minus packs removed or replaced by an install. */
+function baseFiles(base: readonly ContentFile[], state: PacksState): ContentFile[] {
+  const dropped = new Set([...state.removed, ...state.installed.map((p) => p.packId)]);
+  return base.filter((f) => {
+    const id = packIdOf(f.path);
+    return id === null || !dropped.has(id);
+  });
+}
+
+/** Base minus packs removed or replaced by an install, plus the installed pack files. */
+export function effectiveFiles(base: readonly ContentFile[], state: PacksState): ContentFile[] {
+  const files = baseFiles(base, state);
+  for (const pack of state.installed) files.push(...pack.files);
+  return files;
+}
+
+export interface RebuildResult {
+  content?: LoadedContent;
+  state: PacksState;
+  findings: Finding[];
+}
+
+/**
+ * Rebuilds the whole registry from base + installed packs. Installed packs
+ * register one at a time in install order (= topological order — a pack can
+ * only install after its `requiresPack` dependencies, § 8); a pack that no
+ * longer loads is dropped atomically and its findings returned — § 8 per-pack
+ * rejection, self-healing persistence.
+ */
+export function rebuildRegistry(base: readonly ContentFile[], state: PacksState): RebuildResult {
+  const findings: Finding[] = [];
+  let files = baseFiles(base, state);
+  const first = loadContent(files);
+  findings.push(...first.findings);
+  if (!first.content) return { state: { installed: [], removed: state.removed }, findings };
+  let content = first.content;
+  const kept: InstalledPack[] = [];
+  for (const pack of state.installed) {
+    const res = loadContent([...files, ...pack.files]);
+    if (!res.content) {
+      findings.push(...res.findings);
+      continue;
+    }
+    kept.push(pack);
+    files = [...files, ...pack.files];
+    content = res.content;
+  }
+  return { content, state: { installed: kept, removed: state.removed }, findings };
+}
+
+/** Re-registers persisted packs before first render; returns the load findings. */
+export function restoreInstalledPacks(storage: StorageLike | null = safeStorage()): Finding[] {
+  const state = readPacksState(storage);
+  if (state.installed.length === 0 && state.removed.length === 0) return [];
+  const res = rebuildRegistry(BASE_FILES, state);
+  if (res.content) applyContent(res.content);
+  if (res.state.installed.length !== state.installed.length) writePacksState(storage, res.state);
+  return res.findings;
+}
+
+export interface PackImportResult {
+  ok: boolean;
+  packId: string | null;
+  /** Unchanged input state when `ok` is false — nothing is registered (§ 8). */
+  state: PacksState;
+  content?: LoadedContent;
+  findings: Finding[];
+}
+
+/**
+ * § 8 runtime import: classify the uploaded documents, then register the pack
+ * against the already-loaded content (`loadedPacks` = registered pack ids).
+ * Atomic: on any finding nothing is registered and `state` comes back
+ * unchanged. "A loaded pack cannot be displaced" — an id conflict rejects the
+ * new pack (loaded content wins).
+ */
+export function importPack(
+  docs: readonly PackDocument[],
+  base: readonly ContentFile[],
+  state: PacksState,
+  loadedPacks: ReadonlySet<string>,
+): PackImportResult {
+  const classified = classifyPackDocuments(docs);
+  const findings = [...classified.findings];
+  const packId = classified.packId;
+  const fail = (): PackImportResult => ({ ok: false, packId, state, findings });
+  if (findings.some((f) => f.severity === 'error') || packId === null) return fail();
+  if (loadedPacks.has(packId) || state.installed.some((p) => p.packId === packId)) {
+    findings.push(finding('pack.yaml', 'id-uniqueness', `pack "${packId}" is already loaded — a loaded pack cannot be displaced (§ 8)`));
+    return fail();
+  }
+  const files = classified.files.map((f) => ({ path: `packs/${packId}/${f.path}`, text: f.text }));
+  const candidate: PacksState = { installed: [...state.installed, { packId, files }], removed: state.removed };
+  const res = rebuildRegistry(base, candidate);
+  findings.push(...res.findings);
+  const registered = res.content !== undefined && res.state.installed.some((p) => p.packId === packId);
+  if (!registered || !res.content) return fail();
+
+  // § 8: "Pack files additionally pass the validation rules of § 6" — level
+  // graphs validate against the rebuilt context; errors reject the pack too.
+  const levelFindings: Finding[] = [];
+  for (const [id, level] of res.content.levels) {
+    if (!id.startsWith(`${packId}/`)) continue;
+    levelFindings.push(...validateScenario(level, res.content.ctx).map((f) => ({ ...f, path: `${id}: ${f.path}` })));
+  }
+  findings.push(...levelFindings);
+  if (levelFindings.some((f) => f.severity === 'error')) return fail();
+
+  return { ok: true, packId, state: res.state, content: res.content, findings };
+}
+
+export interface PackRemovalResult {
+  ok: boolean;
+  state: PacksState;
+  content?: LoadedContent;
+  findings: Finding[];
+}
+
+/**
+ * Removes a pack from the registry and persists the removal: installed packs
+ * are uninstalled, bundled packs get a tombstone so they stay out after reload.
+ */
+export function uninstallPack(packId: string, base: readonly ContentFile[], state: PacksState): PackRemovalResult {
+  const bundled = base.some((f) => packIdOf(f.path) === packId);
+  const installed = state.installed.some((p) => p.packId === packId);
+  if (!bundled && !installed) {
+    return {
+      ok: false,
+      state,
+      findings: [finding(`packs/${packId}/pack.yaml`, 'schema', `pack "${packId}" is not registered`)],
+    };
+  }
+  const next: PacksState = {
+    installed: state.installed.filter((p) => p.packId !== packId),
+    removed: bundled && !state.removed.includes(packId) ? [...state.removed, packId] : state.removed,
+  };
+  const res = rebuildRegistry(base, next);
+  return { ok: res.content !== undefined, state: res.content !== undefined ? res.state : state, content: res.content, findings: res.findings };
+}

@@ -1,14 +1,15 @@
 // Editor state (Zustand) — routing, scenario mutations, inspector values,
-// run assembly + engine message routing, sandbox persistence.
+// run assembly + engine message routing, sandbox persistence, pack registry.
 import { create } from 'zustand';
 import { blockDecl, dumpScenario, loadScenarioText, sandboxScenarioSchema } from '@praxis/schema';
-import type { Scenario, ScenarioFault, SandboxScenario, SharePayload, ValidationResult } from '@praxis/schema';
+import type { Finding, PackDocument, Scenario, ScenarioFault, SandboxScenario, SharePayload, ValidationResult } from '@praxis/schema';
 import type { ObjectiveResult, RunConfig, RunStatus } from '@praxis/engine';
 import type { LogEvent } from '@praxis/engine';
-import { CONTENT } from './content';
+import { BASE_FILES, CONTENT, applyContent } from './content';
 import { modeOfAbstraction } from './profiles';
 import { engine } from './engineClient';
 import { playback } from './playback';
+import { importPack, readPacksState, safeStorage, uninstallPack, writePacksState } from './packs';
 import { SANDBOX_DEFAULT_SEED, SANDBOX_KEY, emptySandbox } from './sandbox';
 
 export type Route =
@@ -58,6 +59,12 @@ interface EditorState {
    *  (membership = declaration order, data-model § 2). */
   storm: boolean;
   stormGroup: string | null;
+  /** Bumped whenever the content registry changes (pack import/removal) — components re-read CONTENT. */
+  contentVersion: number;
+  /** Last pack import/removal outcome note (Library Extension packs panel). */
+  packNote: string;
+  /** Findings of the last pack import/removal (§ 8 atomic rejection → readable list). */
+  packFindings: Finding[];
 
   openLibrary(): void;
   openLevel(levelId: string): void;
@@ -95,6 +102,10 @@ interface EditorState {
   removeParameter(index: number): void;
   addFault(fault: ScenarioFault): void;
   removeFault(index: number): void;
+  /** ExtensionPack import (§ 8): atomic — on any finding nothing is registered. */
+  importPackFiles(docs: PackDocument[]): void;
+  /** ExtensionPack removal (§ 8): uninstalled/tombstoned and persisted. */
+  removePack(packId: string): void;
 }
 
 function defaultsOf(scenario: Scenario): Record<string, ParamValue> {
@@ -151,6 +162,9 @@ export const useStore = create<EditorState>()((set, get) => ({
   modeFilter: 'all',
   storm: false,
   stormGroup: null,
+  contentVersion: 0,
+  packNote: '',
+  packFindings: [],
 
   openLibrary: () => {
     playback.reset();
@@ -505,6 +519,41 @@ export const useStore = create<EditorState>()((set, get) => ({
     set(withScenario(get(), (s) => {
       s.faults.splice(index, 1);
     }));
+  },
+
+  // ExtensionPack import (data-model § 8) — the uploaded documents register as
+  // one pack against the loaded content; atomic refusal keeps both the registry
+  // and the persisted state untouched, findings go to the Library panel.
+  importPackFiles: (docs) => {
+    const storage = safeStorage();
+    const res = importPack(docs, BASE_FILES, readPacksState(storage), new Set(CONTENT.packs.keys()));
+    if (res.ok && res.content) {
+      writePacksState(storage, res.state);
+      applyContent(res.content);
+      set({
+        contentVersion: get().contentVersion + 1,
+        packNote: `pack ${res.packId} installed`,
+        packFindings: res.findings,
+      });
+    } else {
+      set({ packNote: 'import rejected — nothing was registered', packFindings: res.findings });
+    }
+  },
+
+  removePack: (packId) => {
+    const storage = safeStorage();
+    const res = uninstallPack(packId, BASE_FILES, readPacksState(storage));
+    if (res.ok && res.content) {
+      writePacksState(storage, res.state);
+      applyContent(res.content);
+      set({
+        contentVersion: get().contentVersion + 1,
+        packNote: `pack ${packId} removed`,
+        packFindings: res.findings,
+      });
+    } else {
+      set({ packNote: `removal of ${packId} rejected`, packFindings: res.findings });
+    }
   },
 }));
 
