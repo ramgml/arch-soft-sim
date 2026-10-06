@@ -19,7 +19,7 @@ test('palette tooltip carries the catalog hint pair (EN + RU)', async ({ page })
   expect(title).toContain('Пул фиксированного числа воркеров');
 });
 
-test('selecting a placed block shows its hint and parameter reference', async ({ page }) => {
+test('selecting a placed block shows its hint and parameter controls', async ({ page }) => {
   await page.goto('/');
   await page.click('[data-testid="sandbox-card"]');
   await expect(page.locator(canvas)).toBeVisible();
@@ -28,7 +28,7 @@ test('selecting a placed block shows its hint and parameter reference', async ({
   await clickPoint(page, 140, 464);
   await expect(page.getByTestId('inspector-block-doc')).toContainText('Fixed pool of workers');
   await expect(page.getByTestId('inspector-block-doc')).toContainText('Пул фиксированного числа воркеров');
-  const params = page.getByTestId('inspector-block-params');
-  await expect(params).toContainText('workers');
-  await expect(params).toContainText('Число воркеров в пуле');
+  // sandbox: editable catalog controls with the hint pair as row tooltip
+  await expect(page.getByTestId('inspector-block-params')).toContainText('workers');
+  await expect(page.getByTestId('block-param-workers')).toHaveAttribute('title', /Число воркеров в пуле/);
 });

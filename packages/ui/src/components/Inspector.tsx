@@ -6,7 +6,7 @@ import { useStore } from '../store';
 import { blockTerm } from '../profiles';
 import { checkViolations } from '../violations';
 import { CORE_BLOCKS } from '@praxis/schema';
-import type { ScenarioParam } from '@praxis/schema';
+import type { ScenarioBlock, ScenarioParam } from '@praxis/schema';
 
 /** Selected-block header (mc-20): type id + the active profile's term — the
  *  node keeps its exact one-line contract (e2e toHaveText). The catalog hint
@@ -46,6 +46,74 @@ function BlockParamHints({ type }: { type: string }) {
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** Sandbox editor for the selected block's catalog parameters (mc-45): control
+ *  shape per § 3 type, range from the catalog (store clamps), hint pair as the
+ *  row tooltip. Levels never render this — authored block params are the lesson. */
+function BlockParamEditor({ block }: { block: ScenarioBlock }) {
+  const setBlockParam = useStore((s) => s.setBlockParam);
+  const decl = CORE_BLOCKS.find((b) => b.id === block.type);
+  const entries = Object.entries(decl?.params ?? {});
+  if (entries.length === 0) return null;
+  return (
+    <div data-testid="inspector-block-params">
+      <h3>Block parameters</h3>
+      {entries.map(([name, p]) => {
+        const value = block.params[name] ?? p.default;
+        const hint = [p.doc, p.docRu].filter(Boolean).join('\n');
+        return (
+          <label key={name} className="param-row" title={hint}>
+            <span className="param-label">{name}</span>
+            {p.type === 'bool' ? (
+              <input
+                data-testid={`block-param-${name}`}
+                title={hint}
+                type="checkbox"
+                checked={Boolean(value)}
+                onChange={(e) => setBlockParam(block.id, name, e.target.checked)}
+              />
+            ) : p.type === 'enum' ? (
+              <select
+                data-testid={`block-param-${name}`}
+                title={hint}
+                value={String(value)}
+                onChange={(e) => setBlockParam(block.id, name, e.target.value)}
+              >
+                {(p.values ?? []).map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            ) : p.type === 'string' ? (
+              <input
+                data-testid={`block-param-${name}`}
+                title={hint}
+                type="text"
+                value={String(value)}
+                onChange={(e) => setBlockParam(block.id, name, e.target.value)}
+              />
+            ) : (
+              <input
+                data-testid={`block-param-${name}`}
+                title={hint}
+                type="number"
+                min={p.min}
+                max={p.max}
+                step={p.type === 'int' ? 1 : 0.01}
+                value={typeof value === 'number' ? value : ''}
+                onChange={(e) => {
+                  const parsed = p.type === 'int' ? Number.parseInt(e.target.value, 10) : Number.parseFloat(e.target.value);
+                  if (Number.isFinite(parsed)) setBlockParam(block.id, name, parsed);
+                }}
+              />
+            )}
+          </label>
+        );
+      })}
     </div>
   );
 }
@@ -100,6 +168,7 @@ export function Inspector() {
   const selection = useStore((s) => s.selection);
   const profileId = useStore((s) => s.profileId);
   const objectives = useStore((s) => s.objectives);
+  const sandbox = useStore((s) => s.route.view === 'workspace' && s.route.kind === 'sandbox');
   if (!scenario) return null;
   const selected = selection?.kind === 'block' ? scenario.blocks.find((b) => b.id === selection.id) : undefined;
   const violations = checkViolations(objectives);
@@ -107,7 +176,8 @@ export function Inspector() {
     <section className="inspector">
       <h2>Inspector</h2>
       {selected && <BlockTermLine type={selected.type} id={selected.id} profileId={profileId} />}
-      {selected && <BlockParamHints type={selected.type} />}
+      {selected && sandbox && <BlockParamEditor block={selected} />}
+      {selected && !sandbox && <BlockParamHints type={selected.type} />}
       {scenario.parameters.length === 0 && <p className="muted">No parameters.</p>}
       {scenario.parameters.map((p) => (
         <label key={p.id} className="param-row">

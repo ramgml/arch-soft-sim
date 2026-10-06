@@ -322,6 +322,10 @@ export function CanvasHost() {
         edgeList: () => useStore.getState().scenario?.edges.map((e) => ({ from: e.from.block, to: e.to.block })) ?? [],
         pendingWire: () => useStore.getState().pendingWire,
         selection: () => useStore.getState().selection,
+        // run summary metrics (engine § 5.2), e.g. completed_tasks after a run
+        metrics: () => useStore.getState().metrics,
+        // a placed block's effective params (catalog defaults + sandbox edits)
+        blockParams: (id: string) => useStore.getState().scenario?.blocks.find((b) => b.id === id)?.params ?? null,
         faultActive: () => {
           const s = useStore.getState();
           return s.scenario ? activeFaultTargets(s.scenario.faults, playback.virtualTime) : [];
