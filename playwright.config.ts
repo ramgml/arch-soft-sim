@@ -1,4 +1,14 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
+
+// Fresh community data dir per playwright invocation (mc-46): the server's
+// anonymous device quota (community-backend.md § Limits) is per persisted
+// data dir, so the default persistent .data burns the 100/24h quota across
+// repeated local full-suite runs and ratings-progress specs start failing
+// while CI (fresh checkout) stays green.
+const communityData = mkdtempSync(join(tmpdir(), 'praxis-e2e-'));
 
 export default defineConfig({
   testDir: './e2e',
@@ -25,6 +35,7 @@ export default defineConfig({
       url: 'http://localhost:4174/api/v1/items',
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
+      env: { ...process.env, PRAXIS_COMMUNITY_DATA: communityData },
     },
   ],
 });
