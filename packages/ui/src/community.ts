@@ -1,0 +1,101 @@
+// Community service client — docs/community-backend.md. The SPA stays fully
+// self-sufficient without it (§ 1): every community call degrades gracefully —
+// a fetch failure surfaces as a `CommunityError` with `code: 'unavailable'` and
+// the UI keeps working via shareable URLs. Identity is an anonymous device
+// token (§ Identification) issued by `POST /devices` and kept in localStorage;
+// no accounts, no personal data, no recovery.
+import { buildPublishRequest } from '@praxis/schema';
+import type { DeviceCredentials, ItemPage, PublishedItem, SharePayload } from '@praxis/schema';
+
+/** Service base URL — same-origin `/api/v1` in deployments, local service in dev/e2e. */
+export const COMMUNITY_API: string = import.meta.env.VITE_COMMUNITY_URL ?? 'http://localhost:4174/api/v1';
+
+const DEVICE_KEY = 'praxis.device.v1';
+
+export class CommunityError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly status: number = 0,
+  ) {
+    super(message);
+  }
+}
+
+function readDevice(): DeviceCredentials | null {
+  try {
+    const raw = globalThis.localStorage?.getItem(DEVICE_KEY);
+    if (!raw) return null;
+    const doc = JSON.parse(raw) as Partial<DeviceCredentials>;
+    return typeof doc.deviceId === 'string' && typeof doc.token === 'string'
+      ? { deviceId: doc.deviceId, token: doc.token }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDevice(creds: DeviceCredentials): void {
+  try {
+    globalThis.localStorage?.setItem(DEVICE_KEY, JSON.stringify(creds));
+  } catch {
+    // storage unavailable — the session keeps working, the token is simply lost
+  }
+}
+
+async function api(path: string, init: RequestInit = {}, auth = false): Promise<unknown> {
+  const device = auth ? readDevice() : null;
+  let res: Response;
+  try {
+    res = await fetch(`${COMMUNITY_API}${path}`, {
+      ...init,
+      headers: {
+        ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(device ? { Authorization: `Bearer ${device.token}` } : {}),
+        ...init.headers,
+      },
+    });
+  } catch {
+    throw new CommunityError('unavailable', 'community service is unreachable');
+  }
+  const doc = (await res.json().catch(() => ({}))) as Record<string, any>;
+  if (!res.ok) {
+    const error = doc?.error ?? {};
+    throw new CommunityError(String(error.code ?? 'internal'), String(error.message ?? `HTTP ${res.status}`), res.status);
+  }
+  return doc;
+}
+
+/** Issues and persists the anonymous device identity (§ Identification). */
+export async function ensureDevice(): Promise<DeviceCredentials> {
+  const existing = readDevice();
+  if (existing) return existing;
+  const creds = (await api('/devices', { method: 'POST' })) as DeviceCredentials;
+  writeDevice(creds);
+  return creds;
+}
+
+/** `GET /items` — visible items, newest first unless `sort: rating`. */
+export async function listItems(query: { kind?: 'scenario' | 'level'; sort?: 'recent' | 'rating'; limit?: number } = {}): Promise<ItemPage> {
+  const params = new URLSearchParams();
+  if (query.kind) params.set('kind', query.kind);
+  if (query.sort) params.set('sort', query.sort);
+  if (query.limit !== undefined) params.set('limit', String(query.limit));
+  const qs = params.toString();
+  return (await api(`/items${qs ? `?${qs}` : ''}`)) as ItemPage;
+}
+
+/** `GET /items/{id}` — the full item with its published run (snapshot+params+seed). */
+export async function getItem(id: string): Promise<PublishedItem> {
+  return (await api(`/items/${id}`)) as PublishedItem;
+}
+
+/**
+ * Publishes the current workspace triple (§ Determinism & sharing): builds the
+ * ExtensionPack blob + `payload.run` and issues `POST /items` (§ HTTP API).
+ */
+export async function publishPayload(payload: SharePayload, title: string, titleRu?: string): Promise<PublishedItem> {
+  await ensureDevice();
+  const request = await buildPublishRequest({ ...payload, title, ...(titleRu !== undefined ? { titleRu } : {}) });
+  return (await api('/items', { method: 'POST', body: JSON.stringify(request) }, true)) as PublishedItem;
+}

@@ -317,6 +317,8 @@ export function CanvasHost() {
         scenarioBlocks: () => useStore.getState().scenario?.blocks.length ?? 0,
         scenarioEdges: () => useStore.getState().scenario?.edges.length ?? 0,
         blocksOrder: () => useStore.getState().scenario?.blocks.map((b) => b.id) ?? [],
+        // effective run seed — `scenario.seed ?? seed` (store.run resolution)
+        seed: () => useStore.getState().scenario?.seed ?? useStore.getState().seed,
         edgeList: () => useStore.getState().scenario?.edges.map((e) => ({ from: e.from.block, to: e.to.block })) ?? [],
         pendingWire: () => useStore.getState().pendingWire,
         selection: () => useStore.getState().selection,

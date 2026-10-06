@@ -11,5 +11,8 @@ export * from '../../schema/src/validate.js';
 export * from '../../schema/src/load.js';
 export * from '../../schema/src/dump.js';
 export * from '../../schema/src/share.js';
+export * from '../../schema/src/community.js';
+export * from '../../schema/src/zip.js';
+export * from '../../schema/src/publish.js';
 export * from '../../schema/src/content.js';
 export * from '../../schema/src/positions.js';
