@@ -16,6 +16,10 @@ export const PACKS_KEY = 'praxis.packs.v1';
 export interface InstalledPack {
   packId: string;
   files: ContentFile[];
+  /** Quarantine mark (mc-51): the pack failed its boot-time registration — the files stay persisted, only loading is withheld. */
+  broken?: boolean;
+  /** Why the pack is quarantined — shown in the Library panel; also the recovery hint (re-import or remove). */
+  findings?: Finding[];
 }
 
 /** Persisted pack state: installed packs + tombstones for deleted bundled packs. */
@@ -48,14 +52,26 @@ export function readPacksState(storage: StorageLike | null): PacksState {
     const doc = JSON.parse(raw) as { installed?: unknown; removed?: unknown };
     const installed: InstalledPack[] = [];
     for (const entry of Array.isArray(doc.installed) ? doc.installed : []) {
-      const e = entry as { packId?: unknown; files?: unknown };
+      const e = entry as { packId?: unknown; files?: unknown; broken?: unknown; findings?: unknown };
       if (typeof e.packId !== 'string' || !Array.isArray(e.files)) continue;
       const files: ContentFile[] = [];
       for (const f of e.files) {
         const file = f as { path?: unknown; text?: unknown };
         if (typeof file.path === 'string' && typeof file.text === 'string') files.push({ path: file.path, text: file.text });
       }
-      installed.push({ packId: e.packId, files });
+      const pack: InstalledPack = { packId: e.packId, files };
+      if (e.broken === true) {
+        pack.broken = true;
+        // stored only next to `broken` — the Library panel reads them for the
+        // quarantine reason; malformed entries degrade to a bare broken mark
+        if (Array.isArray(e.findings)) {
+          pack.findings = e.findings.filter(
+            (f): f is Finding =>
+              typeof f === 'object' && f !== null && typeof (f as Finding).path === 'string' && typeof (f as Finding).rule === 'string' && typeof (f as Finding).message === 'string',
+          );
+        }
+      }
+      installed.push(pack);
     }
     const removed = (Array.isArray(doc.removed) ? doc.removed : []).filter((x): x is string => typeof x === 'string');
     return { installed, removed };
@@ -127,25 +143,31 @@ export interface RebuildResult {
 /**
  * Rebuilds the whole registry from base + installed packs. Installed packs
  * register one at a time in install order (= topological order — a pack can
- * only install after its `requiresPack` dependencies, § 8); a pack that no
- * longer loads is dropped atomically and its findings returned — § 8 per-pack
- * rejection, self-healing persistence.
+ * only install after its `requiresPack` dependencies, § 8). A pack that no
+ * longer loads is **quarantined**, not deleted (mc-51): the entry keeps its
+ * files and carries `broken: true` + the findings — uploaded bytes are often
+ * the only copy. Dependents of a quarantined pack quarantine too (their
+ * `requiresPack` does not resolve), with their files preserved, so re-import
+ * of the failed pack heals the whole chain on the next rebuild. A base/core
+ * load failure is nobody's pack fault — the state comes back untouched.
  */
 export function rebuildRegistry(base: readonly ContentFile[], state: PacksState): RebuildResult {
   const findings: Finding[] = [];
   let files = baseFiles(base, state);
   const first = loadContent(files);
   findings.push(...first.findings);
-  if (!first.content) return { state: { installed: [], removed: state.removed }, findings };
+  if (!first.content) return { state, findings };
   let content = first.content;
   const kept: InstalledPack[] = [];
   for (const pack of state.installed) {
     const res = loadContent([...files, ...pack.files]);
     if (!res.content) {
       findings.push(...res.findings);
+      kept.push({ ...pack, broken: true, findings: res.findings });
       continue;
     }
-    kept.push(pack);
+    // loads again → quarantine clears (dependency re-imported, skew fixed)
+    kept.push({ packId: pack.packId, files: pack.files });
     files = [...files, ...pack.files];
     content = res.content;
   }
@@ -158,8 +180,15 @@ export function restoreInstalledPacks(storage: StorageLike | null = safeStorage(
   if (state.installed.length === 0 && state.removed.length === 0) return [];
   const res = rebuildRegistry(BASE_FILES, state);
   if (res.content) applyContent(res.content);
-  if (res.state.installed.length !== state.installed.length) writePacksState(storage, res.state);
+  // persist whenever the derived state differs — quarantines, heals, anything;
+  // file bytes are never dropped here (mc-51: restore must not erase packs)
+  if (JSON.stringify(res.state) !== JSON.stringify(state)) writePacksState(storage, res.state);
   return res.findings;
+}
+
+/** Installed packs currently quarantined — the Library panel's broken list. */
+export function quarantinedPacks(storage: StorageLike | null = safeStorage()): InstalledPack[] {
+  return readPacksState(storage).installed.filter((p) => p.broken === true);
 }
 
 export interface PackImportResult {
@@ -189,15 +218,24 @@ export function importPack(
   const packId = classified.packId;
   const fail = (): PackImportResult => ({ ok: false, packId, state, findings });
   if (findings.some((f) => f.severity === 'error') || packId === null) return fail();
-  if (loadedPacks.has(packId) || state.installed.some((p) => p.packId === packId)) {
+  const files = classified.files.map((f) => ({ path: `packs/${packId}/${f.path}`, text: f.text }));
+  // A quarantined entry may be displaced by a re-import (mc-51 recovery path):
+  // it contributes nothing to the registry, so replacing it in place cannot
+  // displace loaded content. A healthy loaded pack still cannot.
+  const existing = state.installed.find((p) => p.packId === packId);
+  if (loadedPacks.has(packId) || (existing !== undefined && existing.broken !== true)) {
     findings.push(finding('pack.yaml', 'id-uniqueness', `pack "${packId}" is already loaded — a loaded pack cannot be displaced (§ 8)`));
     return fail();
   }
-  const files = classified.files.map((f) => ({ path: `packs/${packId}/${f.path}`, text: f.text }));
-  const candidate: PacksState = { installed: [...state.installed, { packId, files }], removed: state.removed };
+  const installed = existing
+    ? state.installed.map((p) => (p === existing ? { packId, files } : p))
+    : [...state.installed, { packId, files }];
+  const candidate: PacksState = { installed, removed: state.removed };
   const res = rebuildRegistry(base, candidate);
   findings.push(...res.findings);
-  const registered = res.content !== undefined && res.state.installed.some((p) => p.packId === packId);
+  // quarantined again (bad re-import bytes) → nothing changed: the old
+  // quarantine, with its original findings, stays in place (§ 8 atomicity)
+  const registered = res.content !== undefined && res.state.installed.some((p) => p.packId === packId && p.broken !== true);
   if (!registered || !res.content) return fail();
 
   // § 8: "Pack files additionally pass the validation rules of § 6" — level
