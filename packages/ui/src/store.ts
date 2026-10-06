@@ -2,7 +2,7 @@
 // run assembly + engine message routing, sandbox persistence, pack registry.
 import { create } from 'zustand';
 import { applyToggle, blockDecl, dumpScenario, loadScenarioText, sandboxScenarioSchema } from '@praxis/schema';
-import type { Finding, PackDocument, Scenario, ScenarioFault, SandboxScenario, SharePayload, ValidationResult } from '@praxis/schema';
+import type { Finding, LevelToggle, PackDocument, Scenario, ScenarioFault, SandboxScenario, SharePayload, ValidationResult } from '@praxis/schema';
 import type { ObjectiveResult, RunConfig, RunStatus } from '@praxis/engine';
 import type { LogEvent } from '@praxis/engine';
 import { BASE_FILES, CONTENT, applyContent } from './content';
@@ -170,6 +170,15 @@ const RESET_RUN: Partial<EditorState> = {
   events: [],
 };
 
+/** § Level toggles — the Variant selector is a level-workspace control only:
+ *  variants are patches over a level's base document, so the sandbox (freehand)
+ *  and shared/imported snapshots (no base document — openShared resets
+ *  baseScenario) never expose a variant dropdown. */
+export function visibleToggles(state: { route: Route; baseScenario: Scenario | null }): LevelToggle[] {
+  if (state.route.view !== 'workspace' || state.route.kind !== 'level') return [];
+  return state.baseScenario && state.baseScenario.kind === 'Level' ? state.baseScenario.toggles : [];
+}
+
 export const useStore = create<EditorState>()((set, get) => ({
   route: { view: 'library' },
   scenario: null,
@@ -261,12 +270,17 @@ export const useStore = create<EditorState>()((set, get) => ({
 
   // architecture § 6: a share link restores the exact triple — scenario
   // snapshot, parameter values and seed — in a dedicated workspace that does
-  // not touch the saved sandbox.
+  // not touch the saved sandbox. Level-toggle state is reset with the level:
+  // a stale baseScenario/activeToggle would render a foreign Variant selector
+  // whose selection replaces the shared/imported snapshot with a variant of
+  // the previously visited level (applyToggle over the stale base).
   openShared: (payload) => {
     playback.reset();
     set({
       route: { view: 'workspace', kind: 'shared' },
       scenario: payload.scenario,
+      baseScenario: null,
+      activeToggle: null,
       paramValues: { ...defaultsOf(payload.scenario), ...payload.params },
       seed: payload.seed,
       ...RESET_RUN,
@@ -438,6 +452,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   setToggle: (toggleId) => {
     const st = get();
     const base = st.baseScenario;
+    if (st.route.view !== 'workspace' || st.route.kind !== 'level') return;
     if (!base || base.kind !== 'Level' || st.runStatus === 'running') return;
     const toggle = toggleId === null ? undefined : base.toggles.find((t) => t.id === toggleId);
     if (toggleId !== null && !toggle) return;

@@ -8,7 +8,7 @@
 // control (§ Level toggles): named variants, switched BEFORE the run.
 import { useEffect } from 'react';
 import { CORE_MODES } from '@praxis/schema';
-import { useStore } from '../store';
+import { useStore, visibleToggles } from '../store';
 import { LEVEL_HINTS } from '../hints';
 import { PROFILE_IDS } from '../profiles';
 import { Palette } from './Palette';
@@ -37,6 +37,7 @@ export function Workspace() {
   const setStormGroup = useStore((s) => s.setStormGroup);
   const activeToggle = useStore((s) => s.activeToggle);
   const setToggle = useStore((s) => s.setToggle);
+  const baseScenario = useStore((s) => s.baseScenario);
   const runStatus = useStore((s) => s.runStatus);
 
   useEffect(() => {
@@ -57,9 +58,10 @@ export function Workspace() {
   if (!scenario || route.view !== 'workspace') return null;
   const isLevel = route.kind === 'level';
   // variants are named in the base document (§ Level toggles); the working
-  // snapshot is materialized without them
-  const baseLevel = useStore((s) => s.baseScenario);
-  const toggles = baseLevel && baseLevel.kind === 'Level' ? baseLevel.toggles : [];
+  // snapshot is materialized without them. The Variant selector is a
+  // level-workspace control only — a shared/imported snapshot has no base
+  // document (openShared resets baseScenario/activeToggle).
+  const toggles = visibleToggles({ route, baseScenario });
 
   return (
     <div className="workspace">
@@ -128,7 +130,7 @@ export function Workspace() {
               )}
             </>
           )}
-          {toggles.length > 0 && (
+          {isLevel && toggles.length > 0 && (
             <label className="profile-switch">
               <span className="muted">Variant</span>
               <select
