@@ -1,0 +1,9 @@
+# § 8 preset over the core `service` (§ 3): an external acquiring bank —
+# every charge is a remote call with a small failure probability.
+apiVersion: praxis/v1
+kind: BlockPreset
+metadata: { id: acquirer, title: 'Acquiring bank', version: 1 }
+block:
+  type: service
+  label: 'Acquiring bank'
+  params: { dist: constant }

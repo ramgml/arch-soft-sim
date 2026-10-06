@@ -1,0 +1,9 @@
+# § 8 preset over the core `service` (§ 3): a brand-compliance reviewer — a
+# remote check that rejects some generated cards for regeneration.
+apiVersion: praxis/v1
+kind: BlockPreset
+metadata: { id: brand-guard, title: 'Brand guard', version: 1 }
+block:
+  type: service
+  label: 'Brand guard'
+  params: { dist: constant }

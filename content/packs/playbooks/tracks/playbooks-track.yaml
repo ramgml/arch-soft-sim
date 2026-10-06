@@ -1,0 +1,18 @@
+# § 12 Track `playbooks/playbooks-track`, authored on top of the
+# `playbooks/playbooks` palette. `modes` are taken from the § 6 allowed-mode
+# table; level block types resolve through the union of the track's palettes
+# (§ 6 rule 5).
+apiVersion: praxis/v1
+kind: Track
+metadata:
+  id: playbooks/playbooks-track
+  title: "Playbooks"
+  titleRu: "Плейбуки"
+  version: 1
+  requiresEngine: ">=1"
+palettes: [playbooks/playbooks]
+modes: [concurrency, queues, system]
+levels: [playbooks/payment-service, playbooks/product-cards]
+metrics: []
+terms: []
+visualizers: []

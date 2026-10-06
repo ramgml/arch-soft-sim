@@ -1,0 +1,9 @@
+# § 8 preset over the core `worker-pool` (§ 3): a pool of payment processors —
+# each payment is a fixed-size unit of work (validate, reserve, capture).
+apiVersion: praxis/v1
+kind: BlockPreset
+metadata: { id: payment-worker, title: 'Payment worker', version: 1 }
+block:
+  type: worker-pool
+  label: 'Payment worker'
+  params: { dist: constant }

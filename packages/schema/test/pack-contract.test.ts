@@ -66,8 +66,12 @@ describe(`extension pack ${PACK} (§ 8 load pipeline, real content/)`, () => {
 
   it('§ 8 presets build on existing catalog types — no new primitives', () => {
     expect(pack!.provides.primitives ?? []).toEqual([]);
+    // the global invariant is enforced at load (block-type-allowed: every
+    // preset base must resolve in the § 3 catalog — see the zero-findings
+    // test above); the exact inventory stays pinned per pack — agent-lab
+    // ships the three
     const presets = [...(content?.ctx.blockTypes ?? new Map())]
-      .filter(([, d]) => d.extendsType !== undefined)
+      .filter(([id, d]) => d.extendsType !== undefined && id.startsWith(`${PACK}/`))
       .map(([id, d]) => ({ id, base: d.extendsType! }))
       .sort((a, b) => a.id.localeCompare(b.id));
     expect(presets).toEqual([

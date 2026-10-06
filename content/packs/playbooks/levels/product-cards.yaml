@@ -1,0 +1,33 @@
+# playbooks: product cards (mode queues, difficulty 2). Marketplace feed ->
+# 'Card jobs' queue -> LLM copywriter -> timeout-retry -> brand guard ->
+# 'Cards live'. A guard rejection loops back into the retry wrapper — the
+# same proven core pattern as timeouts-retries-dlq (a fail edge into the
+# supervised queue would double-route supervised tasks). Dead letters land
+# in 'Rejected'. Winnable on defaults: seed 777, completed_tasks == 200
+# with error_rate <= 0.1 and utilization <= 0.9.
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: product-cards, track: playbooks/playbooks-track, title: 'Product cards factory', titleRu: 'Фабрика карточек товаров', mode: queues, difficulty: 2, version: 1 }
+blocks:
+  - { id: src, type: source, label: 'Marketplace feed', x: 80, y: 200, params: { rate: '$rate', pattern: constant, burstSize: 10, taskCount: 200 } }
+  - { id: q, type: queue, label: 'Card jobs', x: 320, y: 200, params: { capacity: 50, overflow: block } }
+  - { id: llm, type: playbooks/card-copywriter, label: 'LLM copywriter', x: 560, y: 200, params: { workers: 3, mean: 40000, spread: 0 } }
+  - { id: tr, type: timeout-retry, label: 'Retry check', x: 800, y: 200, params: { timeout: 300000, retries: 3, backoff: exponential, backoffBase: 50000, jitter: 0.1 } }
+  - { id: guard, type: playbooks/brand-guard, label: 'Brand guard', x: 1040, y: 200, params: { latency: 20000, errorRate: 0.08 } }
+  - { id: snk, type: sink, label: 'Cards live', x: 800, y: 400, params: {} }
+  - { id: snk-dlq, type: sink, label: Rejected, x: 1040, y: 400, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: q, port: in }, delay: 0 }
+  - { id: e2, from: { block: q, port: out }, to: { block: llm, port: in }, delay: 0 }
+  - { id: e3, from: { block: llm, port: out }, to: { block: tr, port: in }, delay: 0 }
+  - { id: e4, from: { block: tr, port: out }, to: { block: guard, port: in }, delay: 0 }
+  - { id: e5, from: { block: guard, port: out }, to: { block: snk, port: in }, delay: 0 }
+  - { id: e6, from: { block: guard, port: fail }, to: { block: tr, port: in }, delay: 0 }
+  - { id: e7, from: { block: tr, port: dlq }, to: { block: snk-dlq, port: in }, delay: 0 }
+parameters:
+  - { id: rate, label: 'Arrival rate, tasks/s', type: float, min: 1, max: 100, default: 40, step: 1 }
+objective:
+  - { kind: metric, metric: { metric: completed_tasks, comparator: '==', threshold: 200 } }
+  - { kind: metric, metric: { metric: error_rate, comparator: '<=', threshold: 0.1 } }
+  - { kind: metric, metric: { metric: utilization, comparator: '<=', threshold: 0.9 } }
+seed: 777

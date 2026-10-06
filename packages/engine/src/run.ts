@@ -379,7 +379,9 @@ export function runScenario(
   // seed initial events: sources start generating at t=0 (declaration order, DET-3)
   if (violations.length === 0) {
     for (const b of scenario.blocks) {
-      if (b.type === 'source') schedule(0, b.id, { kind: 'generate' });
+      // § 8: a preset block runs as its base type — a preset over `source`
+      // generates too (same resolution as the block table above)
+      if ((config.presets?.get(b.type)?.extendsType ?? b.type) === 'source') schedule(0, b.id, { kind: 'generate' });
     }
     // faults fire as ordinary scheduled events (§ 6.2)
     for (const f of scenario.faults) {

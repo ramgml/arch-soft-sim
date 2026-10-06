@@ -1,0 +1,41 @@
+# playbooks: payment service (mode system, difficulty 3). Checkout API ->
+# load-balancer -> queue -> payment workers -> timeout-retry -> circuit
+# breaker -> acquiring bank -> ledger -> done; acquirer failures are retried
+# (fail edge back into the wrapper, the proven core pattern), dead letters
+# land in the Failed payments sink. Winnable on defaults: seed 424242,
+# completed_tasks == 400 with drop_rate == 0 and error_rate <= 0.05.
+apiVersion: praxis/v1
+kind: Level
+metadata: { id: payment-service, track: playbooks/playbooks-track, title: 'Payment service', titleRu: 'Платёжный сервис', mode: system, difficulty: 3, version: 1 }
+blocks:
+  - { id: src, type: playbooks/api-gateway, label: 'Checkout API', x: 80, y: 160, params: { rate: '$rate', taskCount: 400 } }
+  - { id: lb, type: load-balancer, label: 'Load balancer', x: 280, y: 160, params: { strategy: round-robin } }
+  - { id: q, type: queue, label: Payments, x: 480, y: 160, params: { capacity: 100, overflow: block } }
+  - { id: workers, type: playbooks/payment-worker, label: 'Payment workers', x: 680, y: 160, params: { workers: '$workers', mean: 20000, spread: 0 } }
+  - { id: tr, type: timeout-retry, label: 'Retry charge', x: 880, y: 160, params: { timeout: 200000, retries: 3, backoff: exponential, backoffBase: 50000, jitter: 0.1 } }
+  - { id: breaker, type: circuit-breaker, label: 'Breaker', x: 1080, y: 160, params: { errorRateThreshold: 0.5, window: '$breaker-window', cooldown: 5000000, halfOpenProbes: 2 } }
+  - { id: acq, type: playbooks/acquirer, label: 'Acquiring bank', x: 280, y: 360, params: { latency: 50000, errorRate: 0.02 } }
+  - { id: db, type: database, label: Ledger, x: 560, y: 360, params: { shards: 1, replicas: 1, replication: async, serviceTime: 20000, keyDistribution: uniform } }
+  - { id: snk, type: sink, label: Done, x: 840, y: 360, params: {} }
+  - { id: snk-failed, type: sink, label: 'Failed payments', x: 1120, y: 360, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: lb, port: in }, delay: 0 }
+  - { id: e2, from: { block: lb, port: out }, to: { block: q, port: in }, delay: 0 }
+  - { id: e3, from: { block: q, port: out }, to: { block: workers, port: in }, delay: 0 }
+  - { id: e4, from: { block: workers, port: out }, to: { block: tr, port: in }, delay: 0 }
+  - { id: e5, from: { block: tr, port: out }, to: { block: breaker, port: in }, delay: 0 }
+  - { id: e6, from: { block: breaker, port: out }, to: { block: acq, port: in }, delay: 0 }
+  - { id: e7, from: { block: acq, port: out }, to: { block: db, port: in }, delay: 0 }
+  - { id: e8, from: { block: db, port: out }, to: { block: snk, port: in }, delay: 0 }
+  - { id: e9, from: { block: acq, port: fail }, to: { block: tr, port: in }, delay: 0 }
+  - { id: e10, from: { block: tr, port: dlq }, to: { block: snk-failed, port: in }, delay: 0 }
+  - { id: e11, from: { block: breaker, port: fail }, to: { block: snk-failed, port: in }, delay: 0 }
+parameters:
+  - { id: rate, label: 'Arrival rate, tasks/s', type: float, min: 1, max: 100, default: 20, step: 1 }
+  - { id: workers, label: 'Payment workers', type: int, min: 1, max: 10, default: 3, step: 1 }
+  - { id: breaker-window, label: 'Breaker window, µs', type: int, min: 100000, max: 10000000, default: 2000000, step: 100000 }
+objective:
+  - { kind: metric, metric: { metric: completed_tasks, comparator: '==', threshold: 400 } }
+  - { kind: metric, metric: { metric: drop_rate, comparator: '==', threshold: 0 } }
+  - { kind: metric, metric: { metric: error_rate, comparator: '<=', threshold: 0.05 } }
+seed: 424242
