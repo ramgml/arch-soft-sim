@@ -7,7 +7,8 @@
 //
 // The import payload is the REAL agent-lab pack (task 30, content/packs/agent-lab),
 // uploaded as flat files like a user's file-picker selection; the Library
-// classifier routes each document to its § 1 pack slot by `kind`.
+// classifier routes each document to its § 1 pack slot by `kind`, and the
+// `provides.visualizers` UI ESM chunk (engine § 9) rides along as a code file.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -18,11 +19,11 @@ const LEVEL = 'level-agent-lab/agent-basics';
 
 type Upload = { name: string; mimeType: string; buffer: Buffer };
 
-/** The real agent-lab pack as flat uploads (pack.yaml + presets/palettes/tracks/levels/profiles). */
+/** The real agent-lab pack as flat uploads (pack.yaml + presets/palettes/tracks/levels/profiles + the visualizer chunk). */
 function agentLabFiles(): Upload[] {
   const out: Upload[] = [];
   for (const entry of readdirSync(PACK_DIR, { withFileTypes: true, recursive: true })) {
-    if (!entry.isFile() || !entry.name.endsWith('.yaml')) continue;
+    if (!entry.isFile() || !/\.(?:ya?ml|m?js)$/.test(entry.name)) continue;
     out.push({ name: entry.name, mimeType: 'text/yaml', buffer: readFileSync(join(entry.parentPath, entry.name)) });
   }
   return out;

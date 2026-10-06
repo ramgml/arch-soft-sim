@@ -1,0 +1,11 @@
+# Palette `acme-lab/acme-pipeline` (docs/data-model.md § Track and Palette
+# schema) — the block universe of the pack's track: core § 3 types only.
+apiVersion: praxis/v1
+kind: Palette
+metadata:
+  id: acme-lab/acme-pipeline
+  title: "ACME pipeline"
+  titleRu: "Конвейер ACME"
+  version: 1
+  requiresEngine: ">=1"
+blocks: [source, queue, worker-pool, sink]

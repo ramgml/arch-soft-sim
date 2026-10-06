@@ -1,0 +1,25 @@
+# Level `acme-lab/flow-basics` (docs/data-model.md § 2) — the starter level of
+# the pack: a queue-fed worker pool completes 200 tasks.
+apiVersion: praxis/v1
+kind: Level
+metadata:
+  id: flow-basics
+  track: acme-lab/acme-track
+  title: "Pipeline basics"
+  titleRu: "Основы конвейера"
+  mode: concurrency
+  difficulty: 1
+  version: 1
+blocks:
+  - { id: src, type: source, label: Jobs, x: 80, y: 200, params: { rate: 20, pattern: constant, burstSize: 10, taskCount: 200 } }
+  - { id: q, type: queue, label: Queue, x: 320, y: 200, params: { capacity: 64, overflow: block } }
+  - { id: pool, type: worker-pool, label: Workers, x: 560, y: 200, params: { workers: 2, dist: constant, mean: 30000, spread: 0 } }
+  - { id: snk, type: sink, label: Done, x: 800, y: 200, params: {} }
+edges:
+  - { id: e1, from: { block: src, port: out }, to: { block: q, port: in }, delay: 0 }
+  - { id: e2, from: { block: q, port: out }, to: { block: pool, port: in }, delay: 0 }
+  - { id: e3, from: { block: pool, port: out }, to: { block: snk, port: in }, delay: 0 }
+objective:
+  - { kind: metric, metric: { metric: completed_tasks, comparator: '==', threshold: 200 } }
+seed: 7
+until: 60000000

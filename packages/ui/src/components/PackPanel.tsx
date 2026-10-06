@@ -6,12 +6,11 @@
 import { useState } from 'react';
 import type { PackDocument } from '@praxis/schema';
 import { CONTENT } from '../content';
+import { documentsOf } from '../packs';
 import { useStore } from '../store';
 
 async function docsOf(list: FileList | null): Promise<PackDocument[]> {
-  const docs: PackDocument[] = [];
-  for (const file of Array.from(list ?? [])) docs.push({ name: file.name, text: await file.text() });
-  return docs;
+  return documentsOf(Array.from(list ?? []));
 }
 
 export function PackPanel() {
@@ -26,7 +25,7 @@ export function PackPanel() {
     <section className="card" data-testid="pack-panel" data-version={contentVersion}>
       <h2>Extension packs</h2>
       <p className="muted">
-        Import a pack (pack.yaml + its presets, palettes, tracks, levels, profiles) — or drop the files here.
+        Import a pack (pack.yaml + its presets, palettes, tracks, levels, profiles, visualizers) as files or a built npm tarball (`.tgz`) — or drop them here.
       </p>
       <div
         className={`row${dragOver ? ' clickable' : ''}`}
@@ -46,7 +45,7 @@ export function PackPanel() {
           data-testid="pack-file-input"
           type="file"
           multiple
-          accept=".yaml,.yml,text/yaml"
+          accept=".yaml,.yml,.tgz,.tar.gz,.js,.mjs,text/yaml,application/gzip"
           aria-label="Import ExtensionPack files"
           onChange={(e) => {
             void docsOf(e.target.files).then(importPackFiles);

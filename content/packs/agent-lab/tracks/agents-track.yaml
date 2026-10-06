@@ -14,4 +14,4 @@ modes: [concurrency, async, queues]
 levels: [agent-lab/agent-basics, agent-lab/graph-flow, agent-lab/crew-scaling, agent-lab/handoff-pipeline]
 metrics: []
 terms: [agent-lab/agent, agent-lab/tool, agent-lab/graph, agent-lab/crew]
-visualizers: []
+visualizers: [agent-lab/graph-view]   # the pack's UI ESM chunk (engine § 9)

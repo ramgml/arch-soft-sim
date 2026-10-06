@@ -13,7 +13,7 @@ const FIX = join(import.meta.dirname, 'fixtures');
 function fixtureFiles(root: string, prefix = ''): ContentFile[] {
   const files: ContentFile[] = [];
   for (const entry of readdirSync(root, { withFileTypes: true, recursive: true })) {
-    if (!entry.isFile() || !entry.name.endsWith('.yaml')) continue;
+    if (!entry.isFile() || !/\.(?:ya?ml|m?js)$/.test(entry.name)) continue;
     const full = join(entry.parentPath, entry.name);
     const rel = full.slice(root.length + 1).replaceAll('\\', '/');
     files.push({ path: rel, text: readFileSync(full, 'utf8') });

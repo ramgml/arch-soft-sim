@@ -12,6 +12,7 @@ export * from './dump.js';
 export * from './share.js';
 export * from './community.js';
 export * from './zip.js';
+export * from './tarball.js';
 export * from './publish.js';
 export * from './content.js';
 export * from './positions.js';

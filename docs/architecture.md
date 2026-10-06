@@ -104,13 +104,13 @@ Extensibility is a day-one requirement; the model is **hybrid** — two paths:
 - **levels**, **language profiles**, **metric aggregates** (pure functions over metric values at the same `simTime`),
 - **entity palettes** (`kind: Palette`) and **track manifests** (`kind: Track`, [data-model.md](data-model.md) § Track and Palette schema).
 
-Manifest, namespace `<packId>/<id>` and rejection rules: [data-model.md](data-model.md) § Extension packs. Loading: local import of the pack (YAML); packs declare `requiresPack: [{id, version}]` (semver; unmet, unknown or cyclic dependency → the pack is rejected; local imports are topologically sorted, [data-model.md](data-model.md) § Extension packs). Distribution as npm packages (ESM bundle + YAML, served via CDN) is Phase 4 — semver and load order come from the ecosystem, no own backend. Versioning via `apiVersion` / `requiresEngine` / `requiresPack`.
+Manifest, namespace `<packId>/<id>` and rejection rules: [data-model.md](data-model.md) § Extension packs. Loading: local import of the pack (YAML); packs declare `requiresPack: [{id, version}]` (semver; unmet, unknown or cyclic dependency → the pack is rejected; local imports are topologically sorted, [data-model.md](data-model.md) § Extension packs). Distribution as npm packages (ESM bundle + YAML, served via CDN) is Phase 4 — semver and load order come from the ecosystem, no own backend (template + publishing how-to: [pack-authoring.md](pack-authoring.md)). Versioning via `apiVersion` / `requiresEngine` / `requiresPack`.
 
 **(b) Plugin API — code extensions:**
 
 - new **engine primitives** (`PrimitiveRegistry`), **metrics** (`MetricRegistry`), **objective evaluators** (`ObjectiveEvaluatorRegistry`);
 - contract `onEvent(state, event, ctx)`, `ctx = {schedule, rng, emit}`; the `rng` is the run PRNG — determinism MUST hold for extensions, nondeterministic extensions are rejected at load ([simulation-engine.md](simulation-engine.md) § 9);
-- **visualizers** are a UI-side extension point: shipped inside the ExtensionPack as UI ESM chunks (`provides.visualizers`), loaded by dynamic `import()` and registered against the event log under `<packId>/<vizId>`; they live outside the worker ([simulation-engine.md](simulation-engine.md) § 9).
+- **visualizers** are a UI-side extension point: shipped inside the ExtensionPack as UI ESM chunks (`provides.visualizers`), loaded by dynamic `import()` and registered against the event log under `<packId>/<vizId>`; they live outside the worker ([simulation-engine.md](simulation-engine.md) § 9); the chunk contract and a worked example: [pack-authoring.md](pack-authoring.md).
 
 **Extension surfaces, explicitly:** block presets, levels, language profiles, metrics, check rules, engine primitives, visualizers, entity palettes, tracks.
 

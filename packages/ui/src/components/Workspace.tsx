@@ -15,6 +15,7 @@ import { CanvasHost } from './CanvasHost';
 import { RunControls } from './RunControls';
 import { FaultsPanel } from './FaultsPanel';
 import { RunInspector } from './RunInspector';
+import { VisualizerPanel } from './VisualizerPanel';
 import { Inspector } from './Inspector';
 import { ObjectivesPanel } from './ObjectivesPanel';
 import { MetricsPanel } from './MetricsPanel';
@@ -123,6 +124,7 @@ export function Workspace() {
         <RunControls />
         <FaultsPanel />
         <RunInspector />
+        <VisualizerPanel />
         <Inspector />
         <ObjectivesPanel />
         <MetricsPanel />

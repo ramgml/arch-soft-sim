@@ -1,0 +1,17 @@
+# Track `acme-lab/acme-track` (docs/data-model.md § Track and Palette schema) —
+# authored over the `acme-lab/acme-pipeline` palette; `visualizers` reference
+# the pack's UI ESM chunk by `<packId>/<vizId>` (engine § 9).
+apiVersion: praxis/v1
+kind: Track
+metadata:
+  id: acme-lab/acme-track
+  title: "ACME Pipeline"
+  titleRu: "Конвейер ACME"
+  version: 1
+  requiresEngine: ">=1"
+palettes: [acme-lab/acme-pipeline]
+modes: [concurrency, async, queues]
+levels: [acme-lab/flow-basics]
+metrics: []
+terms: []
+visualizers: [acme-lab/flow-view]

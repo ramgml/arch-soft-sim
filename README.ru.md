@@ -82,6 +82,7 @@ Praxis — веб-платформа, где разработчики учатс
 - [docs/simulation-engine.md](docs/simulation-engine.md) — нормативная спецификация ядра симуляции: виртуальное время, детерминизм, примитивы, метрики.
 - [docs/data-model.md](docs/data-model.md) — схема сценария, core-каталог из 20 блоков, палитры сущностей и манифесты треков, языковые профили, пакеты расширений.
 - [docs/community-backend.md](docs/community-backend.md) — нормативный контракт community-бэкенда (Фаза 4): HTTP API, сущности публикуемых сценария/уровня, анонимная идентичность устройства, модерация, лимиты.
+- [docs/pack-authoring.md](docs/pack-authoring.md) — гайд авторов паков: npm-шаблон пакета, semver (`requiresEngine` / `requiresPack`), визуализаторы, локальная проверка без CDN.
 - [docs/levels.md](docs/levels.md) — 18 уровней в трёх core-треках: прогрессия, критерии победы, ловушки.
 - [docs/glossary.md](docs/glossary.md) — глоссарий-переводчик: 18 абстракций в Go, Java, Python, Rust.
 

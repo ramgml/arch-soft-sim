@@ -1,0 +1,26 @@
+# Praxis ExtensionPack manifest (docs/data-model.md § Extension packs).
+# Rename `acme-lab` (kebab-case) to your pack id everywhere in this tree
+# before publishing; file names stay — ids inside files are file-local or
+# `<packId>/<id>` per the namespace rules.
+apiVersion: praxis/v1
+kind: ExtensionPack
+metadata:
+  id: acme-lab
+  title: "ACME Lab — starter extension pack"
+  titleRu: "ACME Lab — стартовый пакет расширений"
+  version: 1
+  requiresEngine: ">=1"
+  requiresPack: []
+provides:
+  palettes:
+    - palettes/acme-pipeline.yaml
+  tracks:
+    - tracks/acme-track.yaml
+  levels:
+    - levels/flow-basics.yaml
+  visualizers:
+    - ui/flow-view.js
+  presets: []
+  profiles: []
+  metrics: []
+  primitives: []

@@ -41,6 +41,8 @@ interface EditorState {
   selection: Selection;
   pendingWire: { blockId: string } | null;
   runStatus: RunStatus | 'running' | null;
+  /** Bumped on every run start — visualizers mount one instance per run (engine § 9). */
+  runEpoch: number;
   metrics: Record<string, number>;
   objectives: ObjectiveResult[] | null;
   events: LogEvent[];
@@ -152,6 +154,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   selection: null,
   pendingWire: null,
   runStatus: null,
+  runEpoch: 0,
   metrics: {},
   objectives: null,
   events: [],
@@ -395,7 +398,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       presets,
     };
     playback.reset();
-    set({ runStatus: 'running', objectives: null, playing: false });
+    set({ runStatus: 'running', runEpoch: get().runEpoch + 1, objectives: null, playing: false });
     engine.run(config);
   },
 
