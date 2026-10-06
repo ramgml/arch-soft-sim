@@ -1,0 +1,25 @@
+# § 12 Palette `playbooks/playbooks` — the block universe of the Playbooks
+# track. Contract rule 4: every block id is a core § 3 type or `playbooks/*`.
+apiVersion: praxis/v1
+kind: Palette
+metadata:
+  id: playbooks/playbooks
+  title: "Playbooks"
+  titleRu: "Плейбуки"
+  version: 1
+  requiresEngine: ">=1"
+blocks:
+  - source
+  - sink
+  - queue
+  - load-balancer
+  - worker-pool
+  - timeout-retry
+  - circuit-breaker
+  - service
+  - database
+  - playbooks/api-gateway
+  - playbooks/payment-worker
+  - playbooks/acquirer
+  - playbooks/card-copywriter
+  - playbooks/brand-guard

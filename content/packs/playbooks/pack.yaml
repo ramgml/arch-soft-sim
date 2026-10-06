@@ -1,0 +1,32 @@
+# playbooks — applied-scenario pack (data-model.md § 8): "real" systems to
+# build instead of abstract exercises. Presets over EXISTING catalog types
+# only (§ 8: preset = type + params + label — no new primitives, no engine
+# code), one Palette and one Track per § 12, two levels. Core 18 levels stay
+# frozen (AGENTS.md rule 3) — new scenarios land as pack content only.
+apiVersion: praxis/v1
+kind: ExtensionPack
+metadata:
+  id: playbooks
+  title: "Playbooks — applied scenarios (payment service, product cards)"
+  titleRu: "Плейбуки — прикладные сценарии (платёжный сервис, карточки товаров)"
+  version: 1
+  requiresEngine: ">=1"
+  requiresPack: []
+provides:
+  presets:
+    - presets/api-gateway.yaml
+    - presets/payment-worker.yaml
+    - presets/acquirer.yaml
+    - presets/card-copywriter.yaml
+    - presets/brand-guard.yaml
+  palettes:
+    - palettes/playbooks.yaml
+  tracks:
+    - tracks/playbooks-track.yaml
+  levels:
+    - levels/payment-service.yaml
+    - levels/product-cards.yaml
+  profiles: []       # core language profiles cover the vocabulary
+  visualizers: []    # no custom UI chunks
+  metrics: []        # none: code extensions via the plugin API only
+  primitives: []     # none: the presets above cover the domain entities

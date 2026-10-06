@@ -1,0 +1,9 @@
+# § 8 preset over the core `worker-pool` (§ 3): an LLM copywriter that turns a
+# raw product row into a marketplace card — one generation per job.
+apiVersion: praxis/v1
+kind: BlockPreset
+metadata: { id: card-copywriter, title: 'LLM copywriter', version: 1 }
+block:
+  type: worker-pool
+  label: 'LLM copywriter'
+  params: { dist: constant }

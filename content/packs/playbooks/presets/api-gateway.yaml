@@ -1,0 +1,10 @@
+# § 8 preset over the core `source` (§ 3): the public entry point of a
+# payment service — a steady request stream with burst headroom. Not a new
+# primitive (§ 8): type + pinned params + label.
+apiVersion: praxis/v1
+kind: BlockPreset
+metadata: { id: api-gateway, title: 'API gateway', version: 1 }
+block:
+  type: source
+  label: 'API gateway'
+  params: { pattern: constant, burstSize: 10 }
