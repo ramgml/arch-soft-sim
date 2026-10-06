@@ -7,6 +7,9 @@ export type BatchMsg = Extract<FromEngine, { type: 'metrics:batch' }>;
 export type EventsMsg = Extract<FromEngine, { type: 'log:events' }>;
 export type EndMsg = Extract<FromEngine, { type: 'run:end' }>;
 
+/** Handlers receive the full § 8.3 message — including `runId`; the protocol
+ *  carries it so the store can drop messages of any run but the active one
+ *  (see the engine message routing in store.ts). Do not strip it here. */
 export interface EngineHandlers {
   batch: (m: BatchMsg) => void;
   events: (m: EventsMsg) => void;

@@ -1,6 +1,9 @@
 // Run controls — Run button, playback speed/pause/step, run-status badge and
-// the level-complete banner (all objectives satisfied).
-import { useStore } from '../store';
+// the level-complete banner. The banner is the win condition — terminal status
+// `completed` + all objectives satisfied — the same predicate run:end uses to
+// record progress (store.ts `isWin`). The Run button is disabled while a run is
+// in flight (run() refuses a second run anyway).
+import { isWin, useStore } from '../store';
 
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
 
@@ -14,12 +17,12 @@ export function RunControls() {
   const togglePlayback = useStore((s) => s.togglePlayback);
   const stepPlayback = useStore((s) => s.stepPlayback);
 
-  const allSatisfied = (objectives?.length ?? 0) > 0 && objectives!.every((o) => o.satisfied);
+  const won = isWin(runStatus, objectives);
 
   return (
     <section className="run-controls">
       <div className="row">
-        <button data-testid="run-btn" className="primary" onClick={run}>
+        <button data-testid="run-btn" className="primary" onClick={run} disabled={runStatus === 'running'}>
           Run
         </button>
         <select data-testid="playback-speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Playback speed">
@@ -39,7 +42,7 @@ export function RunControls() {
       <div data-testid="run-status" className={`status status-${runStatus ?? 'idle'}`}>
         {runStatus ?? 'idle'}
       </div>
-      {allSatisfied && (
+      {won && (
         <div data-testid="level-complete" className="banner">
           Level complete
         </div>

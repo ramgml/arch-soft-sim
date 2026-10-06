@@ -46,6 +46,10 @@ interface EditorState {
   selection: Selection;
   pendingWire: { blockId: string } | null;
   runStatus: RunStatus | 'running' | null;
+  /** Identity of the run currently attached to this workspace (§ 8.3): engine
+   *  messages carrying any other runId are dropped. Null when no run is
+   *  attached — including after a navigation orphaned an in-flight run. */
+  activeRunId: string | null;
   /** Bumped on every run start — visualizers mount one instance per run (engine § 9). */
   runEpoch: number;
   metrics: Record<string, number>;
@@ -144,10 +148,21 @@ function withScenario(state: EditorState, mutate: (s: Scenario) => void): Partia
   return { scenario: next };
 }
 
+// Run identity — the monotonic counter run() stamps into runId. Date.now()
+// alone collides within a millisecond; the counter makes ids unique and ordered.
+let runCounter = 0;
+
+// In-flight run contexts: runId → the level the run was started for (null =
+// sandbox/shared, which credit nobody). Fixed at run() start so a mid-run
+// navigation can neither steal a win for the level open at delivery time nor
+// lose one for the level that was actually run. Entries die with their run:end.
+const runContexts = new Map<string, { levelId: string | null }>();
+
 const RESET_RUN: Partial<EditorState> = {
   selection: null,
   pendingWire: null,
   runStatus: null,
+  activeRunId: null,
   metrics: {},
   objectives: null,
   events: [],
@@ -162,6 +177,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   selection: null,
   pendingWire: null,
   runStatus: null,
+  activeRunId: null,
   runEpoch: 0,
   metrics: {},
   objectives: null,
@@ -180,7 +196,9 @@ export const useStore = create<EditorState>()((set, get) => ({
 
   openLibrary: () => {
     playback.reset();
-    set({ route: { view: 'library' }, playing: false, paletteHit: null });
+    // navigation orphans any in-flight run: its messages must not paint into
+    // whatever view is open next (the run context keeps the win attribution)
+    set({ route: { view: 'library' }, playing: false, paletteHit: null, ...RESET_RUN });
   },
 
   openLevel: (levelId) => {
@@ -235,7 +253,8 @@ export const useStore = create<EditorState>()((set, get) => ({
 
   openGlossary: () => {
     playback.reset();
-    set({ route: { view: 'glossary' }, playing: false });
+    // navigation orphans any in-flight run (see openLibrary)
+    set({ route: { view: 'glossary' }, playing: false, ...RESET_RUN });
   },
 
   // architecture § 6: a share link restores the exact triple — scenario
@@ -402,8 +421,12 @@ export const useStore = create<EditorState>()((set, get) => ({
   },
 
   run: () => {
-    const { scenario, paramValues, seed } = get();
+    const st = get();
+    const { scenario, paramValues, seed, route } = st;
     if (!scenario) return;
+    // Pre-run guard: one run at a time — a second Run while a run is in flight
+    // is refused (the Run button is disabled for the same reason).
+    if (st.runStatus === 'running' || st.activeRunId !== null) return;
     const params: Record<string, ParamValue> = {};
     for (const p of scenario.parameters) params[p.id] = paramValues[p.id] ?? p.default;
     // § 8 presets from the loaded content: a preset block type runs as its base
@@ -415,8 +438,9 @@ export const useStore = create<EditorState>()((set, get) => ({
       for (const [name, p] of Object.entries(decl.params)) pinned[name] = { default: p.default };
       presets.set(id, { extendsType: decl.extendsType, params: pinned });
     }
+    const runId = `run-${Date.now()}-${++runCounter}`;
     const config: RunConfig = {
-      runId: `run-${Date.now()}`,
+      runId,
       scenario: structuredClone(scenario),
       params,
       seed: scenario.seed ?? seed ?? SANDBOX_DEFAULT_SEED,
@@ -424,8 +448,22 @@ export const useStore = create<EditorState>()((set, get) => ({
       deadline: scenario.deadline,
       presets,
     };
+    // Win attribution is fixed HERE, in the run context — never read from the
+    // route at run:end delivery time. Sandbox/shared runs credit nobody.
+    const levelId = route.view === 'workspace' && route.kind === 'level' ? route.levelId : null;
+    runContexts.set(runId, { levelId });
     playback.reset();
-    set({ runStatus: 'running', runEpoch: get().runEpoch + 1, objectives: null, playing: false });
+    // The fresh run owns the store: metrics/events of the previous run must
+    // not survive into it (before the first batch only this run may show).
+    set({
+      activeRunId: runId,
+      runStatus: 'running',
+      runEpoch: get().runEpoch + 1,
+      objectives: null,
+      metrics: {},
+      events: [],
+      playing: false,
+    });
     engine.run(config);
   },
 
@@ -588,37 +626,53 @@ export const useStore = create<EditorState>()((set, get) => ({
   },
 }));
 
-// Engine message routing — status badge, objectives and metrics update on EVERY
-// run:end / metrics:batch (winning or not).
+// Engine message routing (§ 8.3) — every message carries the runId of the run
+// that produced it, and only the run attached to the workspace may touch the
+// store. A run orphaned by a navigation (open*) is detached from the store but
+// keeps its run context, so its run:end still records the win for the level
+// captured at run() start — never for the level open at delivery time; runIds
+// that belong to no in-flight run are dropped outright. Status badge,
+// objectives and metrics update on EVERY run:end / metrics:batch of the
+// attached run (winning or not).
+
+/** The win condition — shared by run:end progress attribution and the
+ *  RunControls "Level complete" banner: the terminal status `completed` and
+ *  every objective satisfied (a run with no objectives proves nothing). */
+export function isWin(status: string | null, objectives: readonly ObjectiveResult[] | null): boolean {
+  return status === 'completed' && (objectives?.length ?? 0) > 0 && objectives!.every((o) => o.satisfied);
+}
+
 engine.on({
-  batch: (m) => useStore.setState({ metrics: m.metrics }),
+  batch: (m) => {
+    if (m.runId !== useStore.getState().activeRunId) return;
+    useStore.setState({ metrics: m.metrics });
+  },
   events: (m) => {
     const st = useStore.getState();
+    if (m.runId !== st.activeRunId) return;
     const events = m.events as LogEvent[];
     playback.load(events, st.scenario?.blocks ?? []);
     playback.play();
     useStore.setState({ events, playing: true });
   },
   end: (m) => {
+    const ctx = runContexts.get(m.runId);
+    if (!ctx) return; // foreign run id — nothing of ours
+    runContexts.delete(m.runId);
     const objectives = m.objectives as ObjectiveResult[];
+    // Level win records progress (local record + queued service sync,
+    // architecture § 7): attribution comes from the run context fixed at run()
+    // start, and sandbox/shared runs (levelId null) credit nobody.
+    if (isWin(m.status, objectives) && ctx.levelId !== null) markLevelSolved(ctx.levelId);
     const st = useStore.getState();
-    useStore.setState({ runStatus: m.status as RunStatus, objectives, playing: false });
+    if (m.runId !== st.activeRunId) return; // orphaned run — outcome recorded above
+    useStore.setState({ runStatus: m.status as RunStatus, objectives, playing: false, activeRunId: null });
     // The run is over — every task in flight is dead. Drop the dot animation
     // now: otherwise the last batches keep their dots frozen on canvas until
     // the next run, and dragging blocks afterwards leaves them pointing at
     // stale coordinates (off-wire residue). `finish` keeps `vt` so the sticky
     // fault highlight survives (e2e faults.spec.ts).
     playback.finish();
-    // Level win (all objectives satisfied — the RunControls banner condition)
-    // records progress: local record + queued service sync (architecture § 7).
-    if (
-      st.route.view === 'workspace' &&
-      st.route.kind === 'level' &&
-      objectives.length > 0 &&
-      objectives.every((o) => o.satisfied)
-    ) {
-      markLevelSolved(st.route.levelId);
-    }
   },
 });
 
