@@ -93,6 +93,8 @@ interface EditorState {
   completeWire(toBlockId: string): void;
   deleteSelection(): void;
   setParam(id: string, value: ParamValue): void;
+  /** Sandbox only: edit a placed block's catalog param (levels keep authored params). */
+  setBlockParam(blockId: string, name: string, value: ParamValue): void;
   setToggle(toggleId: string | null): void;
   run(): void;
   setSpeed(speed: number): void;
@@ -385,6 +387,30 @@ export const useStore = create<EditorState>()((set, get) => ({
   },
 
   setParam: (id, value) => set({ paramValues: { ...get().paramValues, [id]: value } }),
+
+  setBlockParam: (blockId, name, value) => {
+    const st = get();
+    if (!st.scenario || st.route.view !== 'workspace' || st.route.kind !== 'sandbox') return;
+    const block = st.scenario.blocks.find((b) => b.id === blockId);
+    const decl = block ? blockDecl(block.type) : undefined;
+    const p = decl?.params[name];
+    if (!block || !p) return;
+    let v: ParamValue = value;
+    if (p.type === 'int' || p.type === 'float') {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return;
+      // clamp into the catalog range (§ 3: ranges are the contract)
+      let n: number = value;
+      if (p.min !== undefined) n = Math.max(p.min, n);
+      if (p.max !== undefined) n = Math.min(p.max, n);
+      v = p.type === 'int' ? Math.round(n) : n;
+    }
+    set(
+      withScenario(st, (s) => {
+        const b = s.blocks.find((x) => x.id === blockId);
+        if (b) b.params = { ...b.params, [name]: v };
+      }),
+    );
+  },
 
   // § Level toggles: a variant is a patch over the BASE snapshot, so switching
   // re-derives the working snapshot from `baseScenario` (edits to blocks/edges
