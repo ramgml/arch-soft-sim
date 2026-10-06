@@ -14,6 +14,7 @@ import { blockDecl } from '@praxis/schema';
 import { CONTENT } from '../content';
 import type { BlockDecl, PortId } from '@praxis/schema';
 import { useStore } from '../store';
+import { blockHeat, heatColor } from '../heat';
 import { playback } from '../playback';
 import { blockLabel, blockTooltip } from '../profiles';
 import { checkViolations } from '../violations';
@@ -230,8 +231,11 @@ export function CanvasHost() {
         }
         shadows.clear();
         renderedViolations = 0;
-        const { scenario, selection, profileId, objectives } = useStore.getState();
+        const { scenario, selection, profileId, objectives, heat } = useStore.getState();
         if (!scenario) return;
+        // mc-62 heat map: derived from the already-delivered run log — no
+        // engine calls, no recomputation of the simulation
+        currentHeat = heat ? blockHeat(useStore.getState().events) : null;
         const byId = new Map(scenario.blocks.map((b) => [b.id, b]));
         // check-rule report (§ 8.3 details): violating edges are highlighted
         const violating = new Set(checkViolations(objectives).map((d) => d.edgeId));
@@ -283,6 +287,16 @@ export function CanvasHost() {
             const glow = new Graphics();
             glow.roundRect(-2.5, -2.5, BLOCK_W + 5, BLOCK_H + 5, 10).stroke({ width: 4, color: COLORS.blockStrokeSelected, alpha: 0.3 });
             c.addChild(glow);
+          }
+
+          // mc-62 heat map: translucent green→red fill over the card by the
+          // block's utilization share (§ 5.2); blocks that never started a
+          // task keep the base look. Under capsule/label — always readable.
+          const heatValue = currentHeat?.[b.id];
+          if (heatValue !== undefined) {
+            const heatG = new Graphics();
+            heatG.roundRect(3, 3, BLOCK_W - 6, BLOCK_H - 6, 6).fill({ color: heatColor(heatValue), alpha: 0.45 });
+            c.addChild(heatG);
           }
 
           // category capsule + glyph before the title — the at-a-distance
@@ -405,7 +419,9 @@ export function CanvasHost() {
           return;
         }
         const b = sc.blocks.find((bl) => bl.id === hit)!;
-        setTooltip({ x: ev.global.x + 14, y: ev.global.y + 14, text: blockTooltip(useStore.getState().profileId, b.type) });
+        // mc-62: in heat mode the tooltip carries the block's utilization
+        const util = currentHeat !== null && hit in currentHeat ? ` · util ${Math.round(currentHeat[hit] * 100)}%` : '';
+        setTooltip({ x: ev.global.x + 14, y: ev.global.y + 14, text: blockTooltip(useStore.getState().profileId, b.type) + util });
       });
       app.stage.on('pointerleave', () => {
         hoveredId = null;
@@ -480,6 +496,8 @@ export function CanvasHost() {
 
       // ---- re-render scene on state changes (run reports re-style edges)
       let prevScenario: unknown;
+      let prevHeat: unknown;
+      let currentHeat: Record<string, number> | null = null;
       let prevSelection: unknown;
       let prevWire: unknown;
       let prevProfile: unknown;
@@ -491,13 +509,15 @@ export function CanvasHost() {
           s.selection !== prevSelection ||
           s.pendingWire !== prevWire ||
           s.profileId !== prevProfile ||
-          s.objectives !== prevObjectives
+          s.objectives !== prevObjectives ||
+          s.heat !== prevHeat
         ) {
           prevScenario = s.scenario;
           prevSelection = s.selection;
           prevWire = s.pendingWire;
           prevProfile = s.profileId;
           prevObjectives = s.objectives;
+          prevHeat = s.heat;
           render();
         }
       };
@@ -520,6 +540,8 @@ export function CanvasHost() {
         },
         pendingWire: () => useStore.getState().pendingWire,
         selection: () => useStore.getState().selection,
+        // mc-62 heat map: current per-block utilization overlay (null = off)
+        heat: () => currentHeat,
         // run summary metrics (engine § 5.2), e.g. completed_tasks after a run
         metrics: () => useStore.getState().metrics,
         // playback replay state (§ 6.1): dot positions on the canvas and the
@@ -566,9 +588,20 @@ export function CanvasHost() {
     };
   }, []);
 
+  const heatOn = useStore((s) => s.heat);
+  const toggleHeat = useStore((s) => s.toggleHeat);
   return (
     <div id="canvas-host" ref={hostRef} className="canvas-host">
       <div className="canvas-controls" data-testid="canvas-controls">
+        <button
+          type="button"
+          data-testid="heat-toggle"
+          aria-pressed={heatOn}
+          title="Heat map: per-block utilization (§ 5.2) after a run"
+          onClick={toggleHeat}
+        >
+          Heat
+        </button>
         <button type="button" aria-label="Zoom in" data-testid="zoom-in" onClick={() => zoomBy(1.25)}>
           +
         </button>
@@ -584,6 +617,13 @@ export function CanvasHost() {
         <span className="canvas-zoom" data-testid="zoom-level">
           {Math.round(view.scale * 100)}%
         </span>
+        {heatOn && (
+          <span className="heat-legend" data-testid="heat-legend">
+            <span>idle</span>
+            <span className="heat-legend-bar" aria-hidden="true" />
+            <span>hot</span>
+          </span>
+        )}
       </div>
       {tooltip && (
         <div className="block-tooltip" data-testid="block-tooltip" style={{ left: tooltip.x, top: tooltip.y }}>
