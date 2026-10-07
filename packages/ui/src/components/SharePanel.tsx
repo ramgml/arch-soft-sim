@@ -1,13 +1,20 @@
 // Share & import — architecture § 6 (shareable URL = scenario snapshot + params
 // + seed, no backend) and YAML import with strict schema validation: every
 // finding is listed, and a rejected document leaves the scene untouched.
+// `encodeShare` validates the envelope first (§ 6 graph rules + params binding
+// — the same checks the receiving decode enforces): a mid-edit scene (e.g. a
+// block without its outgoing edge) is refused with a localized summary + the
+// problems list instead of producing a link that only breaks in the
+// receiver's tab.
 import { useState } from 'react';
 import { encodeShare } from '@praxis/schema';
 import type { Finding } from '@praxis/schema';
 import { formatMessage, useT } from '../i18n';
 import type { Message } from '../i18n';
+import { CONTENT } from '../content';
 import { useStore } from '../store';
 import { shareUrl } from '../shareRoute';
+import { FindingList } from './FindingList';
 
 export function SharePanel() {
   const t = useT();
@@ -17,12 +24,21 @@ export function SharePanel() {
   const [link, setLink] = useState('');
   const [note, setNote] = useState<Message | null>(null);
   const [text, setText] = useState('');
-  const [errors, setErrors] = useState<Finding[]>([]);
+  const [errors, setErrors] = useState<{ kind: 'import' | 'share'; items: Finding[] } | null>(null);
 
   const share = async () => {
     const payload = sharePayload();
     if (!payload) return;
-    const url = shareUrl(await encodeShare(payload));
+    const res = await encodeShare(payload, CONTENT.ctx);
+    if (!res.ok || !res.fragment) {
+      // no broken link is generated — the problems are listed instead
+      setLink('');
+      setNote({ key: 'share.stateInvalid' });
+      setErrors({ kind: 'share', items: res.errors });
+      return;
+    }
+    setErrors(null);
+    const url = shareUrl(res.fragment);
     setLink(url);
     try {
       await navigator.clipboard.writeText(url);
@@ -34,7 +50,7 @@ export function SharePanel() {
 
   const runImport = (source: string) => {
     const res = importScenario(source);
-    setErrors(res.errors);
+    setErrors({ kind: 'import', items: res.errors });
     if (res.ok) {
       setText('');
       setNote({ key: 'share.imported' });
@@ -88,16 +104,8 @@ export function SharePanel() {
           {formatMessage(note, locale)}
         </p>
       )}
-      {errors.length > 0 && (
-        <ul data-testid="import-errors" className="import-errors">
-          {/* findings (path/rule/message) come from packages/schema — untranslated */}
-          {errors.map((f, i) => (
-            <li key={i} data-rule={f.rule}>
-              <code>{f.path}</code> [{f.rule}] {f.message}
-              {f.line !== undefined ? t('share.findingLine', { line: f.line, col: f.col ?? 1 }) : ''}
-            </li>
-          ))}
-        </ul>
+      {errors && (
+        <FindingList testid={errors.kind === 'share' ? 'share-errors' : 'import-errors'} findings={errors.items} />
       )}
     </section>
   );

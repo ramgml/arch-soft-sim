@@ -5,8 +5,9 @@
 // live content registry (CONTENT.ctx — the same context YAML import uses,
 // store.importScenario): share links carrying pack blocks/tracks (`<packId>/…`)
 // decode as long as their pack is registered. A fragment that fails to decode
-// leaves the app exactly where it was — and the findings become a visible
-// note (`shareNote`, rendered app-wide) instead of a console-only warning.
+// leaves the app exactly where it was — and the findings become a visible,
+// dismissible note (`shareNote` + `shareErrors`, rendered app-wide) instead of
+// a console-only warning.
 import { decodeShare } from '@praxis/schema';
 import { CONTENT } from './content';
 import { useStore } from './store';
@@ -41,8 +42,9 @@ let requestToken = 0;
 /**
  * Opens the workspace from the current URL fragment; false when the fragment
  * is absent, does not decode, or was superseded by a newer request while its
- * decode was in flight. Decode findings land in `shareNote` — a dead link
- * explains itself in the UI instead of failing silently.
+ * decode was in flight. Decode findings land in `shareNote`/`shareErrors` — a
+ * dead link explains itself in the UI (localized summary + the raw findings
+ * list) instead of failing silently.
  */
 export async function openShareFromLocation(): Promise<boolean> {
   const fragment = fragmentOf(window.location.hash);
@@ -51,12 +53,11 @@ export async function openShareFromLocation(): Promise<boolean> {
   const res = await decodeShare(fragment, CONTENT.ctx);
   if (token !== requestToken) return false;
   if (!res.ok || !res.payload) {
-    const message = `share link did not decode: ${res.errors.map((e) => `${e.path}: ${e.message}`).join('; ')}`;
-    console.warn(message);
-    useStore.setState({ shareNote: message });
+    console.warn(`share link did not decode: ${res.errors.map((e) => `${e.path}: ${e.message}`).join('; ')}`);
+    useStore.setState({ shareNote: { key: 'share.linkFailed' }, shareErrors: res.errors });
     return false;
   }
-  useStore.setState({ shareNote: '' });
+  // openShared clears the note (CLEAR_SHARE_NOTE) — a good link heals the UI
   useStore.getState().openShared(res.payload);
   return true;
 }

@@ -79,7 +79,10 @@ function rawFragment(json: string): string {
 const roundTrips = (name: string, scenario: Scenario, params: Record<string, number | boolean | string>, seed: number): void => {
   it(`round-trips ${name}`, async () => {
     const payload: SharePayload = { scenario, params, seed };
-    const fragment = await encodeShare(payload);
+    const enc = await encodeShare(payload);
+    expect(enc.ok).toBe(true);
+    expect(enc.errors).toEqual([]);
+    const fragment = enc.fragment!;
     expect(fragment.startsWith(SHARE_VERSION_PREFIX)).toBe(true);
     // URL-safe ASCII only — the fragment survives any transport untouched
     expect(fragment).toMatch(/^[A-Za-z0-9._-]+$/);
@@ -97,13 +100,55 @@ describe('share codec round-trip (§ 6)', () => {
 
   it('is deterministic: the same payload encodes to the same fragment', async () => {
     const payload: SharePayload = { scenario: levelWithFault, params: { rate: 2.5 }, seed: 777 };
-    expect(await encodeShare(payload)).toBe(await encodeShare(payload));
+    const a = await encodeShare(payload);
+    const b = await encodeShare(payload);
+    expect(a.ok).toBe(true);
+    expect(a.fragment).toBe(b.fragment);
   });
 
   it('is compact: compression beats the raw JSON', async () => {
     const payload: SharePayload = { scenario: levelWithFault, params: { rate: 2.5 }, seed: 777 };
-    const fragment = await encodeShare(payload);
+    const fragment = (await encodeShare(payload)).fragment!;
     expect(fragment.length).toBeLessThan(JSON.stringify(payload).length);
+  });
+});
+
+describe('share codec encode refusal (§ 6 DoD: no broken links are ever generated)', () => {
+  /** source-1 with no outgoing edge — the mid-edit state share must refuse. */
+  const midEdit: SandboxScenario = {
+    ...emptySandbox,
+    blocks: [{ id: 'source-1', type: 'source', x: 0, y: 0, params: {} }],
+    edges: [],
+  };
+
+  it('refuses a mid-edit snapshot and reports the findings instead of a fragment', async () => {
+    const res = await encodeShare({ scenario: midEdit, params: {}, seed: 1 });
+    expect(res.ok).toBe(false);
+    expect(res.fragment).toBeUndefined();
+    expect(res.errors.some((f) => f.rule === 'port-arity')).toBe(true);
+    // the findings are the same ones the far-end decode would have raised
+    const decode = await decodeShare(rawFragment(JSON.stringify({ scenario: midEdit, params: {}, seed: 1 })));
+    expect(decode.ok).toBe(false);
+    expect(decode.errors.some((f) => f.rule === 'port-arity')).toBe(true);
+  });
+
+  it('refuses a graph-broken snapshot (unknown edge endpoint)', async () => {
+    const broken: SandboxScenario = {
+      ...emptySandbox,
+      blocks: [{ id: 'source-1', type: 'source', x: 0, y: 0, params: {} }],
+      edges: [{ id: 'e1', from: { block: 'source-1', port: 'out' }, to: { block: 'ghost-9', port: 'in' }, delay: 0 }],
+    };
+    const res = await encodeShare({ scenario: broken, params: {}, seed: 1 });
+    expect(res.ok).toBe(false);
+    expect(res.fragment).toBeUndefined();
+    expect(res.errors.some((f) => f.rule === 'edge-endpoints')).toBe(true);
+  });
+
+  it('refuses params that override undeclared parameters', async () => {
+    const res = await encodeShare({ scenario: emptySandbox, params: { ghost: 1 }, seed: 1 });
+    expect(res.ok).toBe(false);
+    expect(res.fragment).toBeUndefined();
+    expect(res.errors[0]).toMatchObject({ rule: 'param-binding', path: 'params.ghost' });
   });
 });
 
@@ -148,7 +193,9 @@ describe('share codec decode failures (§ 6)', () => {
       blocks: [{ id: 'source-1', type: 'source', x: 0, y: 0, params: {} }],
       edges: [{ id: 'e1', from: { block: 'source-1', port: 'out' }, to: { block: 'ghost-9', port: 'in' }, delay: 0 }],
     };
-    const res = await decodeShare(await encodeShare({ scenario: broken, params: {}, seed: 1 }));
+    // built outside the encoder (a tampered/trusted-old link) — decode must
+    // still refuse it with graph findings
+    const res = await decodeShare(rawFragment(JSON.stringify({ scenario: broken, params: {}, seed: 1 })));
     expect(res.ok).toBe(false);
     expect(res.errors.some((f) => f.rule === 'edge-endpoints')).toBe(true);
     expect(res.payload).toBeUndefined();

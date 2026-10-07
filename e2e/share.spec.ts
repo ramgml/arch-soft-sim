@@ -211,16 +211,19 @@ test('share link with pack blocks (agent-lab) opens while the pack is registered
   await fresh.close();
 });
 
-test('a share link that does not decode shows a visible error instead of failing silently', async ({ page }) => {
+test('a share link that does not decode shows a dismissible error note instead of failing silently', async ({ page }) => {
   await page.goto('/#s=s1.@@@not-base64url');
   // the note explains the dead link …
   const note = page.locator('[data-testid="share-error-note"]');
   await expect(note).toBeVisible();
   await expect(note).toContainText('share link did not decode');
+  // … the problems are listed as findings, not flattened into one raw blob
+  await expect(page.locator('[data-testid="share-error-list"] li').first()).toBeVisible();
   // … and the app stays exactly where it was — the Library is usable
   await expect(page.locator('[data-testid="sandbox-card"]')).toBeVisible();
-  await page.click('[data-testid="sandbox-card"]');
-  await expect(page.locator(canvas)).toBeVisible();
+  // the note is dismissible — it is not permanent
+  await page.click('[data-testid="share-error-dismiss"]');
+  await expect(note).toHaveCount(0);
 });
 
 test('a share link with broken percent-encoding reports the decode error instead of throwing', async ({ page }) => {
@@ -228,5 +231,43 @@ test('a share link with broken percent-encoding reports the decode error instead
   const note = page.locator('[data-testid="share-error-note"]');
   await expect(note).toBeVisible();
   await expect(note).toContainText('share link did not decode');
-  await expect(page.locator('[data-testid="sandbox-card"]')).toBeVisible();
+  // the summary is i18n (en+ru) — in RU the note speaks Russian, not raw zod
+  await page.selectOption('[data-testid="locale-switch"]', 'ru');
+  await expect(note).toContainText(/[А-Яа-яЁё]/);
+  await expect(note).not.toContainText('share link did not decode');
+  // navigating away auto-clears the note — it must not follow the user around
+  await page.click('[data-testid="sandbox-card"]');
+  await expect(page.locator(canvas)).toBeVisible();
+  await expect(note).toHaveCount(0);
+});
+
+test('share refuses a mid-edit scene instead of generating a broken link', async ({ page, browser }) => {
+  await page.goto('/');
+  await page.click('[data-testid="sandbox-card"]');
+  await expect(page.locator(canvas)).toBeVisible();
+
+  // mid-edit: source-1 has no outgoing edge yet (port-arity)
+  await page.click('[data-testid="palette-source"]');
+  await page.click('[data-testid="share-btn"]');
+
+  // no broken link is generated — a localized summary + the problems instead
+  await expect(page.locator('[data-testid="share-link"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="share-note"]')).toContainText("can't be shared");
+  await expect(page.locator('[data-testid="share-errors"] li[data-rule="port-arity"]').first()).toBeVisible();
+
+  // finish the graph → the same share now produces a link
+  await page.click('[data-testid="palette-sink"]');
+  await wire(page, out(80, 440), inp(230, 440));
+  await page.click('[data-testid="share-btn"]');
+  await expect(page.locator('[data-testid="share-errors"]')).toHaveCount(0);
+  const link = await page.inputValue('[data-testid="share-link"]');
+  expect(link).toContain('#s=s1.');
+
+  // … and the link decodes in a fresh browser context — it is not broken
+  const fresh = await browser.newContext({ viewport: { width: 1800, height: 800 } });
+  const shared = await fresh.newPage();
+  await shared.goto(link);
+  await expect(shared.locator(canvas)).toBeVisible();
+  await expect.poll(() => blocksOrder(shared)).toEqual(['source-1', 'sink-2']);
+  await fresh.close();
 });
