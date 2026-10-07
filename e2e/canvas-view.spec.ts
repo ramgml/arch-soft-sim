@@ -10,6 +10,16 @@
 // assertions.
 import { expect, test, type Page } from '@playwright/test';
 
+// task 76 (согласование): the coordinate math below is written for the
+// canonical layout where the canvas column is EXACTLY the 1280×800 world
+// (palette 180 + scene 1280 + right panel 340 at 1800×800 — see the
+// playwright.config.ts layout comment): view = (−160, −100) at 1.25 and the
+// block landing at (1084, 688) follow from it. The config's default viewport
+// is wider (task 76 keeps every level at the identity camera there), so pin
+// this file to the layout its numbers assume. Nothing about the app differs —
+// only the window size.
+test.use({ viewport: { width: 1800, height: 800 } });
+
 const canvas = '[data-testid="canvas"]';
 
 interface View {

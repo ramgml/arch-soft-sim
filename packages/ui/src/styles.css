@@ -233,7 +233,10 @@ button:focus-visible {
    the rest) + right panel (340). No fixed min-width — the canvas host
    flex-grows/shrinks (task 59), the renderer resizes with it; the palette
    must never cover the canvas — scene points with x < 180 (grid slot 0)
-   stay clickable. */
+   stay clickable. Both side columns are fixed (flex-grow 0), so the canvas
+   column is exactly window width − 520 at every viewport and window size —
+   the layout arithmetic the playwright.config.ts camera contract and
+   canvas-view.spec.ts coordinate math are written against (task 76). */
 .workspace {
   display: flex;
   align-items: stretch;
@@ -448,7 +451,7 @@ button:focus-visible {
 }
 
 .right-panel {
-  flex: 1 0 340px;
+  flex: 0 0 340px;
   border-left: 1px solid var(--line);
   padding: 12px;
   overflow-y: auto;
