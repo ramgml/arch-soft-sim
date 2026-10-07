@@ -8,7 +8,7 @@
 // (sandbox, ddd/clean: empty-canvas click = domain-event sticker, group select
 // = declaration-order bounded-context membership), and the level-toggle
 // control (§ Level toggles): named variants, switched BEFORE the run.
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { CORE_MODES } from '@praxis/schema';
 import { useStore, visibleToggles } from '../store';
 import { localizedTitle, useT, type Locale } from '../i18n';
@@ -43,6 +43,10 @@ export function Workspace() {
   const setStormGroup = useStore((s) => s.setStormGroup);
   const activeToggle = useStore((s) => s.activeToggle);
   const setToggle = useStore((s) => s.setToggle);
+  // task 73 #1: a refused variant switch leaves the store untouched — the
+  // controlled select is remounted to snap its value back to the store's
+  // activeToggle (React does not reset an un-re-rendered controlled input).
+  const [toggleEpoch, setToggleEpoch] = useState(0);
   const baseScenario = useStore((s) => s.baseScenario);
   const runStatus = useStore((s) => s.runStatus);
   const undoCount = useStore((s) => s.undoStack.length);
@@ -202,10 +206,17 @@ export function Workspace() {
             <label className="profile-switch">
               <span className="muted">{t('workspace.variant')}</span>
               <select
+                key={toggleEpoch}
                 data-testid="toggle-select"
                 data-active-toggle={activeToggle ?? 'base'}
                 value={activeToggle ?? ''}
-                onChange={(e) => setToggle(e.target.value === '' ? null : e.target.value)}
+                onChange={(e) => {
+                  const id = e.target.value === '' ? null : e.target.value;
+                  // task 73 #1: a switch that discards document edits asks for
+                  // an explicit confirmation first (store gates on it)
+                  setToggle(id, () => window.confirm(t('toggle.confirm')));
+                  if (useStore.getState().activeToggle !== id) setToggleEpoch((n) => n + 1);
+                }}
                 disabled={runStatus === 'running'}
                 aria-label={t('workspace.levelToggle')}
               >

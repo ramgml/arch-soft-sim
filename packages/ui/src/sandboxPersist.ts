@@ -18,7 +18,9 @@
 // covering both. Restore validation is strict — record shape + scenario schema
 // + per-param type check; anything unreadable (a newer version's extra field,
 // truncated JSON) is backed up to .bak and the caller starts fresh — the bytes
-// are never deleted silently, only replaced after the copy exists.
+// are never deleted silently, only replaced after the copy exists. Since task
+// 73 the bytes are not write-only: readSandboxBackup (the explicit restore
+// button, store.restoreSandboxBackup) salvages them back into the workspace.
 import { sandboxScenarioSchema } from '@praxis/schema';
 import type { SandboxScenario, ScenarioParam } from '@praxis/schema';
 import { SANDBOX_KEY } from './sandbox';
@@ -155,4 +157,110 @@ export function storedScenarioJson(raw: string | null): string | null {
     // not JSON — compare the raw bytes
   }
   return raw;
+}
+
+// ---- explicit backup recovery (task 73 #3) ---------------------------------
+
+/** The zod issues the salvager understands (structural — zod-internal typing
+ *  stays out of here): unknown keys are dropped, numbers outside their
+ *  declared range are clamped, non-integer numbers are truncated. */
+interface RepairableIssue {
+  code?: string;
+  path?: readonly (string | number)[];
+  keys?: readonly string[];
+  minimum?: unknown;
+  maximum?: unknown;
+  inclusive?: unknown;
+  expected?: unknown;
+}
+
+function nodeAt(root: unknown, path: readonly (string | number)[]): unknown {
+  let cur: unknown = root;
+  for (const key of path) {
+    if (cur === null || typeof cur !== 'object') return undefined;
+    cur = (cur as Record<string | number, unknown>)[key];
+  }
+  return cur;
+}
+
+function setAt(root: unknown, path: readonly (string | number)[], value: unknown): void {
+  if (path.length === 0) return; // root replacement is never a repair
+  const parent = nodeAt(root, path.slice(0, -1));
+  if (parent === null || typeof parent !== 'object') return;
+  (parent as Record<string | number, unknown>)[path[path.length - 1] as string | number] = value;
+}
+
+/** Salvage parse — the RECOVERY counterpart of the strict restore path. The
+ *  silent path must reject a newer version's extra field (it lands in .bak);
+ *  the explicit restore button may relax exactly that: unknown keys are
+ *  dropped and out-of-range scalars are clamped back into their declared
+ *  ranges (the `seed: -5` incident of task 73 #3), then the document is
+ *  schema-validated again. Type corruption (and anything the schema still
+ *  rejects) restores nothing. */
+function salvageScenario(candidate: unknown): SandboxScenario | null {
+  const direct = sandboxScenarioSchema.safeParse(candidate);
+  if (direct.success) return direct.data;
+  let working: unknown;
+  try {
+    working = structuredClone(candidate);
+  } catch {
+    return null;
+  }
+  for (let round = 0; round < 32; round++) {
+    const res = sandboxScenarioSchema.safeParse(working);
+    if (res.success) return res.data;
+    let repaired = false;
+    for (const raw of res.error.issues as unknown as readonly RepairableIssue[]) {
+      const path = raw.path ?? [];
+      if (raw.code === 'unrecognized_keys' && raw.keys?.length) {
+        const obj = nodeAt(working, path);
+        if (obj !== null && typeof obj === 'object') {
+          for (const k of raw.keys) delete (obj as Record<string, unknown>)[k];
+          repaired = true;
+        }
+      } else if (raw.code === 'too_small' || raw.code === 'too_big') {
+        const bound = raw.code === 'too_small' ? raw.minimum : raw.maximum;
+        const node = nodeAt(working, path);
+        if (typeof bound === 'number' && typeof node === 'number' && Number.isFinite(node)) {
+          const step = raw.inclusive === false ? 1 : 0;
+          setAt(working, path, raw.code === 'too_small' ? bound + step : bound - step);
+          repaired = true;
+        }
+      } else if (raw.code === 'invalid_type' && raw.expected === 'int') {
+        const node = nodeAt(working, path);
+        if (typeof node === 'number' && Number.isFinite(node)) {
+          setAt(working, path, Math.trunc(node));
+          repaired = true;
+        }
+      }
+    }
+    if (!repaired) return null; // nothing the salvager may touch — give up
+  }
+  return null;
+}
+
+/** The explicit restore path (task 73 #3): salvage the backed-up bytes of the
+ *  last unreadable autosave (praxis.sandbox.v1.bak) back into a working state.
+ *  Returns null when nothing is recoverable (truncated JSON, type corruption) —
+ *  the bytes stay in place for the user either way; this function never
+ *  deletes or rewrites them. */
+export function readSandboxBackup(storage: SandboxStorage | null = defaultStorage()): SandboxWorkingState | null {
+  let raw: string | null = null;
+  try {
+    raw = storage?.getItem(SANDBOX_BAK_KEY) ?? null;
+  } catch {
+    return null;
+  }
+  if (raw === null) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null; // truncated bytes — nothing to salvage
+  }
+  const candidate = isEnvelope(parsed) ? parsed.scenario : parsed;
+  const scenario = salvageScenario(candidate);
+  if (!scenario) return null;
+  return { scenario, params: validParams(scenario, isEnvelope(parsed) ? parsed.params : {}) };
 }

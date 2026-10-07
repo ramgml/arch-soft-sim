@@ -29,6 +29,8 @@ export function SandboxPanel() {
   const sharePayload = useStore((s) => s.sharePayload);
   const sandboxConflict = useStore((s) => s.sandboxConflict);
   const sandboxNote = useStore((s) => s.sandboxNote);
+  const sandboxBackup = useStore((s) => s.sandboxBackup);
+  const restoreSandboxBackup = useStore((s) => s.restoreSandboxBackup);
 
   const [metric, setMetric] = useState<string>(CORE_METRICS[0]);
   const [comparator, setComparator] = useState<string>('<=');
@@ -91,7 +93,13 @@ export function SandboxPanel() {
       <div className="row">
         <label className="param-row">
           <span>{t('sandbox.seed')}</span>
-          <input data-testid="sandbox-seed" type="number" value={seed} onChange={(e) => setSeed(Number.parseInt(e.target.value, 10) || 0)} />
+          <input
+            data-testid="sandbox-seed"
+            type="number"
+            min={0}
+            value={seed}
+            onChange={(e) => setSeed(Number.parseInt(e.target.value, 10) || 0)}
+          />
         </label>
         <button data-testid="sandbox-save" onClick={saveSandbox}>
           {t('sandbox.save')}
@@ -109,6 +117,13 @@ export function SandboxPanel() {
         <p data-testid="sandbox-unreadable" className="muted">
           {formatMessage(sandboxNote, locale)}
         </p>
+      )}
+      {/* task 73 #3: the backed-up bytes of an unreadable autosave are
+          recoverable with one click instead of being write-only */}
+      {sandboxBackup && (
+        <button data-testid="sandbox-restore-backup" onClick={restoreSandboxBackup}>
+          {t('sandbox.restoreBackup')}
+        </button>
       )}
 
       <section data-testid="obj-editor" className="editor">

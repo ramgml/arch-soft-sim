@@ -17,7 +17,10 @@
 // back to the authored snapshot WITHOUT deleting the bytes — only the explicit
 // «Reset level» button (the confirmation) removes them. Volume: snapshots are
 // capped at LEVEL_SNAPSHOT_LIMIT levels; saving beyond the cap evicts the least
-// recently edited one (LRU).
+// recently edited one (LRU). The cap covers every core level (19) with
+// headroom for pack levels — a full playthrough never evicts anyone silently
+// (task 73 #4); an eviction above the cap is surfaced (console warning + the
+// returned evicted ids) instead of staying silent.
 import { scenarioSchema } from '@praxis/schema';
 import type { Scenario, ScenarioParam } from '@praxis/schema';
 import { CONTENT } from './content';
@@ -37,8 +40,11 @@ export interface LevelWorkingState {
 export type LevelWorkingDraft = Omit<LevelWorkingState, 'levelId'>;
 
 export const LEVEL_INDEX_KEY = 'praxis.level.index.v1';
-/** LRU cap: the least recently edited snapshot above it is evicted on save. */
-export const LEVEL_SNAPSHOT_LIMIT = 8;
+/** LRU cap: the least recently edited snapshot above it is evicted on save.
+ *  ≥ every core level (19, content/levels) so a full playthrough of the core
+ *  tracks never loses a snapshot; the LRU only bounds pack-level sprawl —
+ *  and an eviction at the cap warns instead of staying silent (task 73 #4). */
+export const LEVEL_SNAPSHOT_LIMIT = 32;
 const SNAPSHOT_VERSION = 1;
 
 type LevelStorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -89,31 +95,41 @@ function readIndex(storage: LevelStorageLike): string[] {
 }
 
 /** MRU bookkeeping: `levelId` becomes the most recent entry and everything
- *  beyond LEVEL_SNAPSHOT_LIMIT is evicted (LRU volume control). */
-function touchIndex(levelId: string, storage: LevelStorageLike): void {
+ *  beyond LEVEL_SNAPSHOT_LIMIT is evicted (LRU volume control). Returns the
+ *  evicted level ids so the caller can surface the eviction. */
+function touchIndex(levelId: string, storage: LevelStorageLike): string[] {
   const ids = readIndex(storage).filter((id) => id !== levelId);
   ids.unshift(levelId);
-  for (const evicted of ids.slice(LEVEL_SNAPSHOT_LIMIT)) {
-    storage.removeItem(levelSnapshotKey(evicted));
+  const evicted = ids.slice(LEVEL_SNAPSHOT_LIMIT);
+  for (const id of evicted) {
+    storage.removeItem(levelSnapshotKey(id));
   }
   storage.setItem(LEVEL_INDEX_KEY, JSON.stringify(ids.slice(0, LEVEL_SNAPSHOT_LIMIT)));
+  return evicted;
 }
 
 /** Autosave path: persist the working state under its levelId and touch the
  *  LRU index. Best-effort — a full/unavailable storage never breaks the
- *  session. */
+ *  session. Returns the level ids evicted by the LRU cap (empty in the normal
+ *  case) — an eviction is a warning-worthy event, never a silent one
+ *  (task 73 #4). */
 export function saveLevelSnapshot(
   levelId: string,
   state: LevelWorkingDraft,
   storage: LevelStorageLike | null = defaultStorage(),
-): void {
-  if (!storage) return;
+): string[] {
+  if (!storage) return [];
   try {
     const record = { v: SNAPSHOT_VERSION, levelId, ...state };
     storage.setItem(levelSnapshotKey(levelId), JSON.stringify(record));
-    touchIndex(levelId, storage);
+    const evicted = touchIndex(levelId, storage);
+    if (evicted.length > 0) {
+      console.warn(`level working-state snapshots evicted by the LRU cap: ${evicted.join(', ')}`);
+    }
+    return evicted;
   } catch {
     // storage full/unavailable — keep the session usable
+    return [];
   }
 }
 
