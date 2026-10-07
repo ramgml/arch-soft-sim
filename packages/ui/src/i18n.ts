@@ -75,6 +75,7 @@ const en = {
   'sandbox.paramMax': 'max',
   'sandbox.paramDefault': 'default',
   'sandbox.addParameter': 'Add parameter',
+  'sandbox.conflict': 'Another tab saved a newer sandbox — saving here overwrites it.',
 
   // shared
   'common.back': '← Library',
@@ -308,6 +309,7 @@ const ru: Record<MessageKey, string> = {
   'sandbox.paramMax': 'макс',
   'sandbox.paramDefault': 'по умолчанию',
   'sandbox.addParameter': 'Добавить параметр',
+  'sandbox.conflict': 'В другой вкладке сохранена более новая песочница — сохранение здесь перезапишет её.',
 
   // shared
   'common.back': '← Библиотека',
