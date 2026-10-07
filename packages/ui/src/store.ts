@@ -96,6 +96,12 @@ interface EditorState {
   /** Last share-link decode failure (architecture § 6) — shown app-wide (App.tsx);
    *  the decode counterpart of the community rateNote (set by shareRoute). */
   shareNote: string;
+  /** Multi-tab sandbox guard: another tab autosaved over the shared sandbox
+   *  slot while this tab had the sandbox workspace open — the two autosaves
+   *  are last-writer-wins and overwrite each other, so the UI warns instead of
+   *  silently losing one tab's edits. Dismissible; cleared when the sandbox is
+   *  (re)opened — reopening adopts whatever the slot holds now. */
+  sandboxConflict: boolean;
 
   openLibrary(): void;
   openLevel(levelId: string): void;
@@ -138,6 +144,7 @@ interface EditorState {
   stepPlayback(): void;
   setSeed(seed: number): void;
   saveSandbox(): void;
+  dismissSandboxConflict(): void;
   exportSandbox(): void;
   importScenario(text: string): ValidationResult & { scenario?: Scenario };
   sharePayload(): SharePayload | null;
@@ -270,6 +277,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   packNote: '',
   packFindings: [],
   shareNote: '',
+  sandboxConflict: false,
 
   openLibrary: () => {
     playback.reset();
@@ -327,6 +335,9 @@ export const useStore = create<EditorState>()((set, get) => ({
       storm: false,
       stormGroup: null,
       heat: false,
+      // the slot was just (re)read — whatever another tab wrote is adopted,
+      // the competing-tab warning starts fresh
+      sandboxConflict: false,
     });
   },
 
@@ -629,11 +640,15 @@ export const useStore = create<EditorState>()((set, get) => ({
     const { scenario } = get();
     if (!scenario) return;
     try {
-      localStorage.setItem(SANDBOX_KEY, JSON.stringify(scenario));
+      const raw = JSON.stringify(scenario);
+      localStorage.setItem(SANDBOX_KEY, raw);
+      lastSandboxWrite = raw;
     } catch {
       // storage full/unavailable — keep the session usable
     }
   },
+
+  dismissSandboxConflict: () => set({ sandboxConflict: false }),
 
   exportSandbox: () => {
     const { scenario } = get();
@@ -866,12 +881,32 @@ engine.on({
 });
 
 // Sandbox autosave — every mutation while the sandbox workspace is open.
+// The slot is shared between browser tabs and raw writes are last-writer-wins:
+// the value this tab wrote is remembered below, and a `storage` event carrying
+// anything else is a competing tab autosaving over it. There is no merge for a
+// freehand scene — the workspace shows a dismissible conflict warning instead
+// of silently losing one tab's edits (multi-tab minimum; a per-tab draft slot
+// is a possible follow-up).
+let lastSandboxWrite: string | null = null;
+
 useStore.subscribe((state) => {
   if (state.route.view === 'workspace' && state.route.kind === 'sandbox' && state.scenario) {
     try {
-      localStorage.setItem(SANDBOX_KEY, JSON.stringify(state.scenario));
+      const raw = JSON.stringify(state.scenario);
+      localStorage.setItem(SANDBOX_KEY, raw);
+      lastSandboxWrite = raw;
     } catch {
       // ignore storage failures on the autosave path
     }
   }
 });
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== SANDBOX_KEY || e.newValue === null || e.newValue === lastSandboxWrite) return;
+    const st = useStore.getState();
+    if (st.route.view === 'workspace' && st.route.kind === 'sandbox' && !st.sandboxConflict) {
+      useStore.setState({ sandboxConflict: true });
+    }
+  });
+}

@@ -33,6 +33,8 @@ const en = {
   'sandbox.title': 'Sandbox',
   'sandbox.tagline': 'Free building: define your own parameters and objectives, wire blocks, run.',
   'sandbox.open': 'Open sandbox',
+  'sandbox.conflict': 'Another browser tab is editing this sandbox — the autosaves of the two tabs overwrite each other.',
+  'sandbox.conflictDismiss': 'Dismiss',
   'workspace.back': '← Library',
   'toggle.base': 'as authored',
 } as const;
@@ -56,6 +58,8 @@ const ru: Record<MessageKey, string> = {
   'sandbox.title': 'Песочница',
   'sandbox.tagline': 'Свободная сборка: задайте свои параметры и цели, соедините блоки, запустите.',
   'sandbox.open': 'Открыть песочницу',
+  'sandbox.conflict': 'Другая вкладка браузера редактирует эту песочницу — автосохранения вкладок перезаписывают друг друга.',
+  'sandbox.conflictDismiss': 'Скрыть',
   'workspace.back': '← Библиотека',
   'toggle.base': 'как задано',
 };

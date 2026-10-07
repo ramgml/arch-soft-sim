@@ -53,8 +53,42 @@ function writeDevice(creds: DeviceCredentials): void {
   }
 }
 
-/** Issues and persists the anonymous device identity (§ Identification). */
-export async function ensureDevice(): Promise<DeviceCredentials> {
+/** Web Locks name guarding identity issuance across tabs (see ensureDevice). */
+const DEVICE_LOCK = 'praxis.device.v1.issuance';
+
+/** In-tab single-flight: concurrent callers share one issuance. */
+let issuing: Promise<DeviceCredentials> | null = null;
+
+/**
+ * Issues and persists the anonymous device identity (§ Identification).
+ * Single-flight within the tab and guarded by the Web Locks API across tabs:
+ * two parallel callers (the two first tabs, a 401 re-issue racing a fresh
+ * boot) must never issue two identities — that would split one device's
+ * history in two. The identity is re-read after the lock is won: another tab
+ * may have issued it while this caller waited, and adopting it is as good as
+ * issuing our own (no second `POST /devices`).
+ */
+export function ensureDevice(): Promise<DeviceCredentials> {
+  const existing = readDevice();
+  if (existing) return Promise.resolve(existing);
+  if (issuing) return issuing;
+  issuing = issueDevice();
+  const clear = (): void => {
+    issuing = null;
+  };
+  void issuing.then(clear, clear);
+  return issuing;
+}
+
+async function issueDevice(): Promise<DeviceCredentials> {
+  const locks = globalThis.navigator?.locks;
+  if (locks) return (await locks.request(DEVICE_LOCK, () => adoptOrIssue())) as DeviceCredentials;
+  // no Web Locks (tests, exotic runtimes) — adoptOrIssue's re-check below is
+  // the only guard; the in-tab single-flight above still holds
+  return adoptOrIssue();
+}
+
+async function adoptOrIssue(): Promise<DeviceCredentials> {
   const existing = readDevice();
   if (existing) return existing;
   const creds = (await api('/devices', { method: 'POST' })) as DeviceCredentials;
