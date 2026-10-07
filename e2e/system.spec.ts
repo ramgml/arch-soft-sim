@@ -55,6 +55,9 @@ test.describe('system mode (Task 17)', () => {
     for (const id of ['load-balancing', 'cache-heat', 'circuit-breaker-trip']) {
       await openLevel(page, id);
       await page.click('[data-testid="run-btn"]');
+      // task 71: confirm the computed win (it is counted only after
+      // watching/confirming — see win-credit.spec.ts)
+      await page.locator('[data-testid="confirm-result"]').click({ timeout: 30_000 }).catch(() => {});
       await expect(page.locator('[data-testid="level-complete"]')).toBeVisible();
       await expect(page.locator('[data-testid="run-status"]')).toHaveText('completed');
       const objectives = page.locator('[data-testid^="objective-"]');

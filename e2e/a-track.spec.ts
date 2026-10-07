@@ -52,7 +52,15 @@ async function run(page: Page): Promise<void> {
   await page.click('[data-testid="run-btn"]');
 }
 
+/** Task 71: a computed win is counted only after the run is watched to its
+ *  end or confirmed explicitly — confirm keeps the assertions deterministic
+ *  (if the replay played out first, the button is already gone). */
+async function confirmWin(page: Page): Promise<void> {
+  await page.locator('[data-testid="confirm-result"]').click({ timeout: 30_000 }).catch(() => {});
+}
+
 async function expectWin(page: Page): Promise<void> {
+  await confirmWin(page);
   await expect(page.locator('[data-testid="level-complete"]')).toBeVisible();
   await expect(page.locator('[data-testid="run-status"]')).toHaveText('completed', { timeout: 30_000 });
   const objectives = page.locator('[data-testid^="objective-"]');

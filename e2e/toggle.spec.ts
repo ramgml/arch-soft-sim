@@ -74,6 +74,8 @@ test.describe('level toggle (P3)', () => {
     await page.selectOption('[data-testid="toggle-select"]', 'in-memory');
     await page.click('[data-testid="run-btn"]');
     await expect(page.locator('[data-testid="run-status"]')).toHaveText('completed');
+    // task 71: the computed win is counted only after watching/confirming it
+    await page.locator('[data-testid="confirm-result"]').click({ timeout: 30_000 }).catch(() => {});
     await expect(page.locator('[data-testid="level-complete"]')).toBeVisible();
   });
 });
