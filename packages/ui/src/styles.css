@@ -410,9 +410,13 @@ button:focus-visible {
 .profile-switch {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 12px;
+  /* task 75: shrink/wrap inside the toolbar line instead of overflowing it */
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* i18n: UI-locale switcher (locale-switch) — same look as profile-switch;
@@ -425,6 +429,8 @@ button:focus-visible {
 /* mc-63: HUD chips next to the level title (track, difficulty) */
 .hud-chip {
   display: inline-block;
+  /* never flex-shrink: a clipped chip cuts the difficulty stars (task 75) */
+  flex: 0 0 auto;
   padding: 2px 9px;
   border-radius: 999px;
   font-size: 11px;
@@ -449,11 +455,28 @@ button:focus-visible {
   background: var(--panel);
 }
 
+/* Task 75: the toolbar wraps instead of overflowing the 340px right panel.
+   A level workspace stacks 10-12 controls (back, title, HUD chips, Terms and
+   Locale switchers, mode, undo/redo/reset, Variant) — as a single nowrap row
+   it measured 1049px in the 315px content box and Undo/Redo/Reset/Variant
+   went under a horizontal scrollbar while the difficulty stars got clipped. */
 .toolbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 10px;
+}
+
+/* no single control (long level title, wide select) may push a wrapped line
+   beyond the panel; `anywhere` lets an overlong word break instead */
+.toolbar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.toolbar h1 {
+  overflow-wrap: anywhere;
 }
 
 .row {
