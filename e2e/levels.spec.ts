@@ -205,3 +205,83 @@ test.describe('S-track end-to-end', () => {
     expect(await metricValue(page, 'availability')).toBeGreaterThanOrEqual(0.99);
   });
 });
+
+// ---- companion #44 — level working-state persistence -------------------------
+// openLevel used to clone the authored snapshot: a reload (route restored by
+// mc-44) dropped the learner's work. The working state (scenario + paramValues
+// + activeToggle) now autosaves per levelId and survives reloads; «Reset
+// level» is the explicit way back to the authored snapshot and clears the
+// saved bytes.
+
+/** Working-state probes from the canvas test hook (CanvasHost `__praxis`). */
+const scenarioBlocks = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __praxis: { scenarioBlocks: () => number } }).__praxis.scenarioBlocks());
+const scenarioEdges = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __praxis: { scenarioEdges: () => number } }).__praxis.scenarioEdges());
+const blocksOrder = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __praxis: { blocksOrder: () => string[] } }).__praxis.blocksOrder());
+const blockPos = (page: Page, id: string) =>
+  page.evaluate(
+    (bid) => (window as unknown as { __praxis: { blockPos: (id: string) => { x: number; y: number } | null } }).__praxis.blockPos(bid),
+    id,
+  );
+
+/** Drags the block at top-left `from` so it lands at top-left `to` (rect
+ *  center grip — 60, 24 is clear of both ports and every wire). */
+async function dragBlock(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  const box = await page.locator(canvas).boundingBox();
+  await page.mouse.move(box!.x + from.x + 60, box!.y + from.y + 24);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + to.x + 60, box!.y + to.y + 24, { steps: 5 });
+  await page.mouse.up();
+}
+
+test.describe('level working-state persistence (companion #44)', () => {
+  test('edits survive a reload: moved block, added block/edge, param values', async ({ page }) => {
+    await openLevel(page, 'worker-pool');
+    expect(await scenarioBlocks(page)).toBe(4);
+    // the working state: a changed parameter, an added block + edge, a moved block
+    await page.fill('[data-testid="param-workers"]', '16');
+    const mx = await addBlock(page, 'mutex', 4);
+    await wire(page, out(560, 200), mx.inPort); // pool → mutex
+    await dragBlock(page, { x: 320, y: 200 }, { x: 400, y: 520 }); // q out of its row
+    const moved = await blockPos(page, 'q');
+    expect(moved).not.toEqual({ x: 320, y: 200 });
+
+    await page.reload();
+    await expect(page.locator(canvas)).toBeVisible();
+    expect(await scenarioBlocks(page)).toBe(5);
+    expect(await scenarioEdges(page)).toBe(4);
+    expect(await blocksOrder(page)).toContain('mutex-5');
+    expect(await blockPos(page, 'q')).toEqual(moved);
+    await expect(page.locator('[data-testid="param-workers"]')).toHaveValue('16');
+  });
+
+  test('the active toggle survives a reload; «Reset level» returns the authored snapshot', async ({ page }) => {
+    await openLevel(page, 'ports-adapters');
+    // switch the variant first (switching re-derives from the base), then edit
+    await page.selectOption('[data-testid="toggle-select"]', 'in-memory');
+    await expect(page.locator('[data-testid="toggle-select"]')).toHaveValue('in-memory');
+    await dragBlock(page, { x: 80, y: 200 }, { x: 200, y: 520 }); // src out of its row
+    const moved = await blockPos(page, 'src');
+    expect(moved).not.toEqual({ x: 80, y: 200 });
+
+    await page.reload();
+    await expect(page.locator(canvas)).toBeVisible();
+    await expect(page.locator('[data-testid="toggle-select"]')).toHaveValue('in-memory');
+    expect(await blocksOrder(page)).toEqual(['src', 'repo', 'snk', 'mem']);
+    expect(await blockPos(page, 'src')).toEqual(moved);
+
+    // «Reset level»: back to the authored snapshot (variant off, positions back)
+    await page.click('[data-testid="reset-level"]');
+    await expect(page.locator('[data-testid="toggle-select"]')).toHaveValue('');
+    expect(await blocksOrder(page)).toEqual(['src', 'repo', 'pg', 'db', 'snk']);
+    expect(await blockPos(page, 'src')).toEqual({ x: 80, y: 200 });
+
+    // the cleared snapshot does not resurrect across a reload
+    await page.reload();
+    await expect(page.locator(canvas)).toBeVisible();
+    expect(await blocksOrder(page)).toEqual(['src', 'repo', 'pg', 'db', 'snk']);
+    expect(await blockPos(page, 'src')).toEqual({ x: 80, y: 200 });
+  });
+});
