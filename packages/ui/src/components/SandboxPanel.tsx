@@ -28,6 +28,7 @@ export function SandboxPanel() {
   const removeParameter = useStore((s) => s.removeParameter);
   const sharePayload = useStore((s) => s.sharePayload);
   const sandboxConflict = useStore((s) => s.sandboxConflict);
+  const sandboxNote = useStore((s) => s.sandboxNote);
 
   const [metric, setMetric] = useState<string>(CORE_METRICS[0]);
   const [comparator, setComparator] = useState<string>('<=');
@@ -102,6 +103,11 @@ export function SandboxPanel() {
       {sandboxConflict && (
         <p data-testid="sandbox-conflict" className="muted">
           {t('sandbox.conflict')}
+        </p>
+      )}
+      {sandboxNote && (
+        <p data-testid="sandbox-unreadable" className="muted">
+          {formatMessage(sandboxNote, locale)}
         </p>
       )}
 

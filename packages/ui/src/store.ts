@@ -2,8 +2,8 @@
 // run assembly + engine message routing, sandbox + level working-state
 // persistence, pack registry.
 import { create } from 'zustand';
-import { applyToggle, blockDecl, dumpScenario, loadScenarioText, sandboxScenarioSchema } from '@praxis/schema';
-import type { Finding, LevelToggle, PackDocument, Scenario, ScenarioFault, SandboxScenario, SharePayload, ValidationResult } from '@praxis/schema';
+import { applyToggle, blockDecl, dumpScenario, loadScenarioText } from '@praxis/schema';
+import type { Finding, LevelToggle, PackDocument, Scenario, ScenarioFault, SharePayload, ValidationResult } from '@praxis/schema';
 import type { ObjectiveResult, RunConfig, RunStatus } from '@praxis/engine';
 import type { LogEvent } from '@praxis/engine';
 import { BASE_FILES, CONTENT, applyContent } from './content';
@@ -16,6 +16,7 @@ import { LOCALE_KEY, type Locale, type Message } from './i18n';
 import { markLevelSolved } from './progress';
 import { clearLevelSnapshot, loadLevelSnapshot, saveLevelSnapshot } from './levelPersist';
 import { SANDBOX_DEFAULT_SEED, SANDBOX_KEY, emptySandbox } from './sandbox';
+import { loadSandboxState, saveSandboxState, storedScenarioJson } from './sandboxPersist';
 
 export type Route =
   | { view: 'library' }
@@ -104,6 +105,10 @@ interface EditorState {
    *  open (mc-56): the next save here overwrites the competing tab's copy —
    *  SandboxPanel surfaces the conflict, the tab's own next edit clears it. */
   sandboxConflict: boolean;
+  /** The stored sandbox could not be restored (mc-54): the payload was
+   *  unreadable and its raw bytes were backed up to praxis.sandbox.v1.bak —
+   *  SandboxPanel surfaces the warning; the next openSandbox re-evaluates it. */
+  sandboxNote: Message | null;
 
   openLibrary(): void;
   openLevel(levelId: string): void;
@@ -285,6 +290,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   packFindings: [],
   shareNote: '',
   sandboxConflict: false,
+  sandboxNote: null,
 
   openLibrary: () => {
     playback.reset();
@@ -321,26 +327,22 @@ export const useStore = create<EditorState>()((set, get) => ({
   },
 
   openSandbox: () => {
-    let scenario: SandboxScenario = emptySandbox();
     // a mode chosen in the Library carries into the fresh sandbox scenario
     const { modeFilter } = get();
-    if (modeFilter !== 'all') scenario.metadata.mode = modeFilter;
-    try {
-      const raw = localStorage.getItem(SANDBOX_KEY);
-      if (raw) {
-        const parsed = sandboxScenarioSchema.safeParse(JSON.parse(raw));
-        if (parsed.success) scenario = parsed.data;
-      }
-    } catch {
-      // corrupted sandbox state → start fresh
-    }
+    const fresh = emptySandbox();
+    if (modeFilter !== 'all') fresh.metadata.mode = modeFilter;
+    // mc-54: the working state is the envelope (scenario + Inspector param
+    // values). An unreadable payload was backed up to praxis.sandbox.v1.bak
+    // and warned about — starting fresh here must not erase it silently.
+    const restored = loadSandboxState();
+    const scenario = restored.state ? restored.state.scenario : fresh;
     playback.reset();
     set({
       route: { view: 'workspace', kind: 'sandbox' },
       scenario,
       baseScenario: null,
       activeToggle: null,
-      paramValues: defaultsOf(scenario),
+      paramValues: { ...defaultsOf(scenario), ...(restored.state?.params ?? {}) },
       seed: scenario.seed ?? SANDBOX_DEFAULT_SEED,
       ...RESET_RUN,
       paletteHit: null,
@@ -348,6 +350,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       storm: false,
       stormGroup: null,
       heat: false,
+      sandboxNote: restored.backedUp ? { key: 'sandbox.unreadable' } : null,
     });
   },
 
@@ -677,13 +680,11 @@ export const useStore = create<EditorState>()((set, get) => ({
   },
 
   saveSandbox: () => {
-    const { scenario } = get();
-    if (!scenario) return;
-    try {
-      localStorage.setItem(SANDBOX_KEY, JSON.stringify(scenario));
-    } catch {
-      // storage full/unavailable — keep the session usable
-    }
+    const { scenario, paramValues } = get();
+    // the sandbox slot holds a sandbox document (the Save button is
+    // sandbox-only) — a level/shared document never lands there
+    if (!scenario || scenario.kind !== 'SandboxScenario') return;
+    saveSandboxState({ scenario, params: paramValues });
   },
 
   exportSandbox: () => {
@@ -916,17 +917,16 @@ engine.on({
   },
 });
 
-// Sandbox autosave — every document change while the sandbox workspace is
-// open. Selection/run/playback churn keeps the scenario reference and writes
-// nothing; the flag reset below is such a churn-only set (no second write).
+// Sandbox autosave — every working-state change (document or Inspector param
+// values, mc-54) while the sandbox workspace is open, persisted as one
+// envelope (sandboxPersist). Selection/run/playback churn keeps both
+// references and writes nothing; the flag reset below is such a churn-only
+// set (no second write).
 useStore.subscribe((state, prev) => {
   if (state.route.view !== 'workspace' || state.route.kind !== 'sandbox' || !state.scenario) return;
-  if (state.scenario === prev.scenario) return;
-  try {
-    localStorage.setItem(SANDBOX_KEY, JSON.stringify(state.scenario));
-  } catch {
-    // ignore storage failures on the autosave path
-  }
+  if (state.scenario === prev.scenario && state.paramValues === prev.paramValues) return;
+  if (state.scenario.kind !== 'SandboxScenario') return;
+  saveSandboxState({ scenario: state.scenario, params: state.paramValues });
   if (state.sandboxConflict) useStore.setState({ sandboxConflict: false });
 });
 
@@ -944,7 +944,9 @@ if (typeof window !== 'undefined') {
     if (st.sandboxConflict) return;
     let saved: string | null = null;
     try {
-      saved = localStorage.getItem(SANDBOX_KEY);
+      // compare documents, not envelope wrappers (mc-54) — a params-only
+      // change in the other tab is not a document conflict
+      saved = storedScenarioJson(localStorage.getItem(SANDBOX_KEY));
     } catch {
       return; // storage unavailable — nothing to compare against
     }

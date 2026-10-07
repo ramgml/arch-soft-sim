@@ -14,6 +14,11 @@ interface Waypoint {
 const FRAME_STEP_US = 1000 / 60; // wall ms per 60 fps frame
 const MIN_TRANSIT_US = 2000;
 
+/** Replay speeds the RunControls selector offers; prefs persistence (mc-54)
+ *  validates the restored speed against this set. Lives here (not in the
+ *  component) so boot restore and the selector share one source of truth. */
+export const PLAYBACK_SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
+
 export class PlaybackController {
   /** taskId → waypoint timeline (dynamic membership → Map). */
   private tasks = new Map<string, Waypoint[]>();
