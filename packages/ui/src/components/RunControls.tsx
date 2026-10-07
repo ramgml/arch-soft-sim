@@ -4,9 +4,9 @@
 // record progress (store.ts `isWin`). The Run button is disabled while a run is
 // in flight (run() refuses a second run anyway).
 import { useMemo } from 'react';
+import { useT } from '../i18n';
+import { PLAYBACK_SPEEDS } from '../playback';
 import { isWin, useStore } from '../store';
-
-const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
 
 const CONFETTI_COLORS = ['#0891b2', '#7c3aed', '#16a34a', '#f59e0b', '#e11d48', '#0ea5e9'];
 
@@ -34,6 +34,7 @@ function Confetti(): React.JSX.Element {
 }
 
 export function RunControls() {
+  const t = useT();
   const run = useStore((s) => s.run);
   const runStatus = useStore((s) => s.runStatus);
   const objectives = useStore((s) => s.objectives);
@@ -49,30 +50,31 @@ export function RunControls() {
     <section className="run-controls">
       <div className="row">
         <button data-testid="run-btn" className="primary" onClick={run} disabled={runStatus === 'running'}>
-          Run
+          {t('run.run')}
         </button>
-        <select data-testid="playback-speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label="Playback speed">
-          {SPEEDS.map((s) => (
+        <select data-testid="playback-speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label={t('run.speed')}>
+          {PLAYBACK_SPEEDS.map((s) => (
             <option key={s} value={s}>
               {s}×
             </option>
           ))}
         </select>
         <button data-testid="playback-toggle" onClick={togglePlayback}>
-          {playing ? '⏸ Pause' : '▶ Play'}
+          {playing ? t('run.pause') : t('run.play')}
         </button>
         <button data-testid="playback-step" onClick={stepPlayback}>
-          ⏭ Step
+          {t('run.step')}
         </button>
       </div>
+      {/* run statuses (idle/completed/deadline/deadlock) are untranslated ids */}
       <div data-testid="run-status" className={`status status-${runStatus ?? 'idle'}`}>
         {runStatus ?? 'idle'}
       </div>
       {won && (
         <>
           <div data-testid="level-complete" className="banner">
-            <span className="banner-title">Level complete</span>
-            <span className="banner-sub">all objectives satisfied</span>
+            <span className="banner-title">{t('run.levelComplete')}</span>
+            <span className="banner-sub">{t('run.allObjectives')}</span>
           </div>
           <Confetti />
         </>

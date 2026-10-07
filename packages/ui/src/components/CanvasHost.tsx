@@ -13,6 +13,7 @@ import type { FederatedPointerEvent } from 'pixi.js';
 import { blockDecl } from '@praxis/schema';
 import { CONTENT } from '../content';
 import type { BlockDecl, PortId } from '@praxis/schema';
+import { t, useT } from '../i18n';
 import { useStore } from '../store';
 import { blockHeat, heatColor } from '../heat';
 import { playback } from '../playback';
@@ -420,7 +421,9 @@ export function CanvasHost() {
         }
         const b = sc.blocks.find((bl) => bl.id === hit)!;
         // mc-62: in heat mode the tooltip carries the block's utilization
-        const util = currentHeat !== null && hit in currentHeat ? ` · util ${Math.round(currentHeat[hit] * 100)}%` : '';
+        const util = currentHeat !== null && hit in currentHeat
+          ? t(useStore.getState().locale, 'canvas.util', { percent: Math.round(currentHeat[hit] * 100) })
+          : '';
         setTooltip({ x: ev.global.x + 14, y: ev.global.y + 14, text: blockTooltip(useStore.getState().profileId, b.type) + util });
       });
       app.stage.on('pointerleave', () => {
@@ -590,6 +593,7 @@ export function CanvasHost() {
 
   const heatOn = useStore((s) => s.heat);
   const toggleHeat = useStore((s) => s.toggleHeat);
+  const ct = useT();
   return (
     <div id="canvas-host" ref={hostRef} className="canvas-host">
       <div className="canvas-controls" data-testid="canvas-controls">
@@ -597,21 +601,21 @@ export function CanvasHost() {
           type="button"
           data-testid="heat-toggle"
           aria-pressed={heatOn}
-          title="Heat map: per-block utilization (§ 5.2) after a run"
+          title={ct('canvas.heatTitle')}
           onClick={toggleHeat}
         >
-          Heat
+          {ct('canvas.heat')}
         </button>
-        <button type="button" aria-label="Zoom in" data-testid="zoom-in" onClick={() => zoomBy(1.25)}>
+        <button type="button" aria-label={ct('canvas.zoomIn')} data-testid="zoom-in" onClick={() => zoomBy(1.25)}>
           +
         </button>
-        <button type="button" aria-label="Zoom out" data-testid="zoom-out" onClick={() => zoomBy(1 / 1.25)}>
+        <button type="button" aria-label={ct('canvas.zoomOut')} data-testid="zoom-out" onClick={() => zoomBy(1 / 1.25)}>
           −
         </button>
-        <button type="button" aria-label="Fit scene" data-testid="zoom-fit" onClick={fit}>
+        <button type="button" aria-label={ct('canvas.fit')} data-testid="zoom-fit" onClick={fit}>
           ⤢
         </button>
-        <button type="button" aria-label="Reset view" data-testid="zoom-reset" onClick={() => applyView(IDENTITY)}>
+        <button type="button" aria-label={ct('canvas.reset')} data-testid="zoom-reset" onClick={() => applyView(IDENTITY)}>
           1:1
         </button>
         <span className="canvas-zoom" data-testid="zoom-level">
@@ -619,9 +623,9 @@ export function CanvasHost() {
         </span>
         {heatOn && (
           <span className="heat-legend" data-testid="heat-legend">
-            <span>idle</span>
+            <span>{ct('canvas.idle')}</span>
             <span className="heat-legend-bar" aria-hidden="true" />
-            <span>hot</span>
+            <span>{ct('canvas.hot')}</span>
           </span>
         )}
       </div>

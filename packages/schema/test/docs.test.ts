@@ -3,6 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { CORE_BLOCKS } from '../src/catalog.js';
 import { extractYamlBlocks, validateDocsYaml, validateDocsYamlBlock } from '../src/docs-yaml.js';
 import { loadScenarioText } from '../src/load.js';
 import { coreContext } from '../src/validate.js';
@@ -42,5 +44,31 @@ describe('worked examples — full graph validation', () => {
     const fragment = extractYamlBlocks('data-model.md', markdown)[0]!;
     const findings = validateDocsYamlBlock(fragment);
     expect(findings).toEqual([]);
+  });
+});
+
+describe('block-level doc/docRu (§ 3 UI hints)', () => {
+  const mirror = parse(readFileSync(join(REPO, 'content', 'blocks.yaml'), 'utf8')) as {
+    blocks: { id: string; doc?: string; docRu?: string }[];
+  };
+  const byId: Record<string, { doc?: string; docRu?: string }> = Object.fromEntries(
+    mirror.blocks.map((b) => [b.id, { doc: b.doc, docRu: b.docRu }]),
+  );
+
+  it('each of the 20 core blocks has a non-empty doc/docRu pair', () => {
+    expect(CORE_BLOCKS).toHaveLength(20);
+    for (const decl of CORE_BLOCKS) {
+      const entry = byId[decl.id];
+      expect(entry, `${decl.id} present in blocks.yaml`).toBeDefined();
+      expect(entry?.doc?.trim(), `${decl.id}: doc non-empty`).toBeTruthy();
+      expect(entry?.docRu?.trim(), `${decl.id}: docRu non-empty`).toBeTruthy();
+    }
+  });
+
+  it('mirror pairs are consistent with the frozen catalog pairs (no drift)', () => {
+    for (const decl of CORE_BLOCKS) {
+      expect(byId[decl.id]?.doc, `${decl.id}: doc`).toBe(decl.doc);
+      expect(byId[decl.id]?.docRu, `${decl.id}: docRu`).toBe(decl.docRu);
+    }
   });
 });

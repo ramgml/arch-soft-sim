@@ -9,6 +9,7 @@
 import { useMemo, useState } from 'react';
 import type { PackDocument } from '@praxis/schema';
 import { CONTENT } from '../content';
+import { formatMessage, localizedTitle, useT } from '../i18n';
 import { documentsOf, quarantinedPacks } from '../packs';
 import { useStore } from '../store';
 
@@ -17,6 +18,8 @@ async function docsOf(list: FileList | null): Promise<PackDocument[]> {
 }
 
 export function PackPanel() {
+  const t = useT();
+  const locale = useStore((s) => s.locale);
   const contentVersion = useStore((s) => s.contentVersion);
   const packNote = useStore((s) => s.packNote);
   const packFindings = useStore((s) => s.packFindings);
@@ -31,10 +34,8 @@ export function PackPanel() {
   const quarantined = useMemo(() => quarantinedPacks(), [contentVersion]);
   return (
     <section className="card" data-testid="pack-panel" data-version={contentVersion}>
-      <h2>Extension packs</h2>
-      <p className="muted">
-        Import a pack (pack.yaml + its presets, palettes, tracks, levels, profiles, visualizers) as files or a built npm tarball (`.tgz`) — or drop them here.
-      </p>
+      <h2>{t('packs.title')}</h2>
+      <p className="muted">{t('packs.intro')}</p>
       <div
         className={`row${dragOver ? ' clickable' : ''}`}
         data-testid="pack-drop-zone"
@@ -54,16 +55,16 @@ export function PackPanel() {
           type="file"
           multiple
           accept=".yaml,.yml,.tgz,.tar.gz,.js,.mjs,text/yaml,application/gzip"
-          aria-label="Import ExtensionPack files"
+          aria-label={t('packs.importFiles')}
           onChange={(e) => {
             void docsOf(e.target.files).then(importPackFiles);
             e.target.value = '';
           }}
         />
       </div>
-      {packNote !== '' && (
+      {packNote && (
         <p data-testid="pack-note" className="muted">
-          {packNote}
+          {formatMessage(packNote, locale)}
         </p>
       )}
       {packFindings.length > 0 && (
@@ -80,14 +81,15 @@ export function PackPanel() {
           {quarantined.map((p) => (
             <li key={p.packId} data-testid={`broken-pack-${p.packId}`}>
               <span>
-                <span data-testid={`broken-badge-${p.packId}`}>broken</span> {p.packId}{' '}
-                <span className="muted">— files kept on this machine; re-import the pack to restore it, or remove it</span>
+                <span data-testid={`broken-badge-${p.packId}`}>{t('packs.broken')}</span> {p.packId}{' '}
+                <span className="muted">{t('packs.brokenNote')}</span>
               </span>
               <button data-testid={`remove-pack-${p.packId}`} onClick={() => removePack(p.packId)}>
-                Remove
+                {t('common.remove')}
               </button>
               {(p.findings ?? []).length > 0 && (
                 <ul className="import-errors">
+                  {/* findings (path/rule/message) come from packages/schema — untranslated */}
                   {p.findings!.slice(0, 4).map((f, i) => (
                     <li key={i} data-rule={f.rule} data-severity={f.severity}>
                       <code>{f.path}</code> [{f.rule}] {f.message}
@@ -104,10 +106,10 @@ export function PackPanel() {
           {packs.map((m) => (
             <li key={m.id} data-testid={`pack-${m.id}`}>
               <span>
-                {m.title} <span className="muted">({m.id})</span>
+                {localizedTitle(m, locale)} <span className="muted">({m.id})</span>
               </span>
               <button data-testid={`remove-pack-${m.id}`} onClick={() => removePack(m.id)}>
-                Remove
+                {t('common.remove')}
               </button>
             </li>
           ))}

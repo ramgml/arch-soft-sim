@@ -63,6 +63,10 @@ const blocksMirrorSchema = z.object({
     category: z.string().optional(),
     ports: z.array(z.string()).optional(),
     params: z.record(z.string(), z.unknown()).optional(),
+    // § 3 UI hints: block-level pair, validated against the catalog in
+    // validateBlocksMirror (pairing + non-emptiness + exact match).
+    doc: z.string().optional(),
+    docRu: z.string().optional(),
   })),
 });
 
@@ -223,6 +227,22 @@ function validateBlocksMirror(file: ContentFile, doc: unknown, findings: Finding
     }
     if (entry.ports !== undefined && entry.ports.join(',') !== decl.ports.join(',')) {
       findings.push(finding(`${file.path}:blocks[${i}]:ports`, 'schema', `ports of "${entry.id}" diverge from the § 3 table`));
+    }
+    // § 3 UI hints: the block-level doc/docRu pair travels together — either
+    // both, or neither — must be non-empty, and (since this file is a generated
+    // mirror, not a second place to author hints) must equal the catalog pair.
+    const doc = entry.doc;
+    const docRu = entry.docRu;
+    if ((doc === undefined) !== (docRu === undefined)) {
+      findings.push(finding(`${file.path}:blocks[${i}]:doc`, 'schema', `block "${entry.id}": doc and docRu must come as a pair (§ 3 UI hints)`));
+    } else if (doc !== undefined && docRu !== undefined) {
+      if (doc.trim() === '' || docRu.trim() === '') {
+        findings.push(finding(`${file.path}:blocks[${i}]:doc`, 'schema', `block "${entry.id}": doc/docRu must be non-empty (§ 3 UI hints)`));
+      } else if (doc !== decl.doc || docRu !== decl.docRu) {
+        findings.push(finding(`${file.path}:blocks[${i}]:doc`, 'schema', `doc/docRu of "${entry.id}" diverge from the catalog pair (§ 3 UI hints)`));
+      }
+    } else if (decl.doc !== undefined || decl.docRu !== undefined) {
+      findings.push(finding(`${file.path}:blocks[${i}]:doc`, 'schema', `block "${entry.id}": doc/docRu pair missing from the mirror (§ 3 UI hints)`));
     }
   }
   for (const core of CORE_BLOCKS) {

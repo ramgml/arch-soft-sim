@@ -1,11 +1,14 @@
 // i18n core (architecture: «UI strings are i18n keys with en/ru locales»):
 // en/ru dictionaries keep full key parity (also a compile-time contract —
 // `ru` is typed as Record<MessageKey, string>), t() interpolates {var}
-// placeholders, localizedTitle() prefers the authored titleRu in ru and falls
-// back to title, and initLocale() resolves praxis.locale → navigator.language
-// → en with the choice persisted through setLocale.
+// placeholders, formatMessage() renders a deferred store message,
+// localizedTitle() prefers the authored titleRu in ru and falls back to title,
+// and initLocale() resolves praxis.locale → navigator.language → en with the
+// choice persisted through setLocale. levelHint() serves the bilingual
+// per-level hint box.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LOCALE_KEY, MESSAGES, initLocale, localizedTitle, t } from '../src/i18n';
+import { LOCALE_KEY, MESSAGES, formatMessage, initLocale, localizedTitle, t } from '../src/i18n';
+import { LEVEL_HINTS, levelHint } from '../src/hints';
 import { useStore } from '../src/store';
 
 /** Same shape as the routePersist test memory stub — node-env vitest has no DOM. */
@@ -15,7 +18,7 @@ function memoryStorage(initial: Record<string, string> = {}): Storage {
     getItem: (k) => map.get(k) ?? null,
     setItem: (k, v) => void map.set(k, v),
     removeItem: (k) => void map.delete(k),
-    clear: () => map.clear(),
+    clear: () => void map.clear(),
     key: (i) => [...map.keys()][i] ?? null,
     get length() {
       return map.size;
@@ -32,6 +35,18 @@ describe('message dictionaries', () => {
     expect(Object.keys(MESSAGES.en).sort()).toEqual(Object.keys(MESSAGES.ru).sort());
     expect(Object.keys(MESSAGES.en).length).toBeGreaterThan(0);
   });
+
+  it('no translation is left empty', () => {
+    for (const [key, value] of Object.entries(MESSAGES.ru)) expect(value, key).not.toBe('');
+    for (const [key, value] of Object.entries(MESSAGES.en)) expect(value, key).not.toBe('');
+  });
+
+  it('ru placeholders mirror the en template', () => {
+    const slots = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+    for (const [key, value] of Object.entries(MESSAGES.en)) {
+      expect(slots(MESSAGES.ru[key as keyof typeof MESSAGES.ru]), key).toEqual(slots(value));
+    }
+  });
 });
 
 describe('t()', () => {
@@ -43,10 +58,20 @@ describe('t()', () => {
   it('interpolates {var} placeholders', () => {
     expect(t('en', 'progress.solved', { solved: 2, total: 5 })).toBe('2/5 solved');
     expect(t('ru', 'progress.solved', { solved: 2, total: 5 })).toBe('2/5 решено');
+    expect(t('en', 'pack.installed', { id: 'demo' })).toBe('pack demo installed');
+    expect(t('ru', 'pack.installed', { id: 'demo' })).toBe('пак demo установлен');
   });
 
   it('leaves an unfilled placeholder verbatim instead of dropping it', () => {
     expect(t('en', 'progress.solved', { solved: 1 })).toBe('1/{total} solved');
+    expect(t('en', 'pack.installed')).toBe('pack {id} installed');
+  });
+});
+
+describe('formatMessage()', () => {
+  it('renders a deferred message in the given locale', () => {
+    expect(formatMessage({ key: 'pack.importRejected' }, 'ru')).toBe('импорт отклонён — ничего не зарегистрировано');
+    expect(formatMessage({ key: 'pack.installed', params: { id: 'demo' } }, 'en')).toBe('pack demo installed');
   });
 });
 
@@ -98,5 +123,21 @@ describe('initLocale()', () => {
     useStore.getState().setLocale('ru', storage);
     expect(useStore.getState().locale).toBe('ru');
     expect(storage.getItem(LOCALE_KEY)).toBe('ru');
+  });
+});
+
+describe('levelHint()', () => {
+  it('every level hint is bilingual', () => {
+    for (const [id, hint] of Object.entries(LEVEL_HINTS)) {
+      expect(hint.en, id).not.toBe('');
+      expect(hint.ru, id).not.toBe('');
+      expect(hint.ru, id).not.toBe(hint.en);
+    }
+  });
+
+  it('resolves per locale with en fallback and empty for unknown ids', () => {
+    expect(levelHint('worker-pool', 'en')).toBe(LEVEL_HINTS['worker-pool'].en);
+    expect(levelHint('worker-pool', 'ru')).toBe(LEVEL_HINTS['worker-pool'].ru);
+    expect(levelHint('sandbox', 'ru')).toBe('');
   });
 });

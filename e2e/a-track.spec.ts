@@ -124,8 +124,8 @@ test.describe('A-track end-to-end', () => {
 
     // The fix (levels.md § A1): group the 20 stickers into Ordering / Payment /
     // Logistics and connect the contexts only via domain-events. Group
-    // membership is DECLARATION order (data-model § 2), so the player clears the
-    // shared kernel with its stickers and re-places them from the palette under
+    // membership is DECLARATION order (data-model § 2), so the player clears
+    // the shared kernel with its stickers and re-places them from the palette under
     // three bounded-context markers (the regrouping pinned by the engine golden
     // fix, packages/engine/test/atrack-replay.test.ts — [4, 4, 12]). Palette
     // markers carry the catalog default name, so the check counts the three

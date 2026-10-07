@@ -8,6 +8,7 @@ import { useSyncExternalStore, useState } from 'react';
 import { CORE_MODES } from '@praxis/schema';
 import type { Scenario } from '@praxis/schema';
 import { CONTENT } from '../content';
+import { trackPaletteTypes } from '../palette';
 import { readSolved, subscribeSolved } from '../progress';
 import { useStore } from '../store';
 import { localizedTitle, useT, type Locale } from '../i18n';
@@ -66,7 +67,7 @@ export function Library() {
   return (
     <div className="library" data-version={contentVersion}>
       <div className="toolbar">
-        <h1>Praxis — Architecture &amp; Software Simulation</h1>
+        <h1>{t('library.title')}</h1>
         <button data-testid="tab-library" className={tab === 'library' ? 'storm-on' : ''} onClick={() => setTab('library')}>
           {t('nav.library')}
         </button>
@@ -83,7 +84,7 @@ export function Library() {
             data-testid="locale-switch"
             value={locale}
             onChange={(e) => setLocale(e.target.value as Locale)}
-            aria-label="Language"
+            aria-label={t('locale.aria')}
           >
             <option value="en">EN</option>
             <option value="ru">RU</option>
@@ -102,7 +103,7 @@ export function Library() {
             data-testid="mode-filter"
             value={modeFilter}
             onChange={(e) => setModeFilter(e.target.value)}
-            aria-label="Mode filter"
+            aria-label={t('library.modeFilter')}
           >
             <option value="all">{t('filter.allModes')}</option>
             {CORE_MODES.map((m) => (
@@ -128,6 +129,8 @@ export function Library() {
         const title = localizedTitle(meta, locale);
         // the card stays bilingual: the other language under the title
         const altTitle = locale === 'ru' ? meta.title : meta.titleRu;
+        // palette composition badge (§ 12): the union of the track's palettes
+        const palette = trackPaletteTypes(trackId);
         // mission progress: x/y solved across the WHOLE track (no mode filter)
         const solvedCount = trackLevels.filter(({ id }) => solved[id]?.solved).length;
         const pct = trackLevels.length ? Math.round((100 * solvedCount) / trackLevels.length) : 0;
@@ -135,6 +138,11 @@ export function Library() {
           <section key={trackId} className="card" data-testid={`track-${trackId}`}>
             <h2>{title}</h2>
             {altTitle && altTitle !== title && <p className="muted">{altTitle}</p>}
+            {palette.length > 0 && (
+              <span className="badge" data-testid={`track-palette-${trackId}`} title={palette.join(', ')}>
+                {t('track.palette', { count: palette.length })}
+              </span>
+            )}
             <div className="progress">
               <div className="progress-track">
                 <div className="progress-fill" style={{ width: `${pct}%` }} />
@@ -151,15 +159,15 @@ export function Library() {
                     <button data-testid={`level-${id}`} onClick={() => openLevel(id)}>
                       {localizedTitle(level.metadata, locale)}
                       {diff && (
-                        <span className="diff" title={`difficulty ${diff}/5`}>
+                        <span className="diff" title={t('library.difficulty', { value: diff })}>
                           {'●'.repeat(diff)}
                           <span className="diff-off">{'●'.repeat(5 - diff)}</span>
                         </span>
                       )}
                     </button>
                     {solved[id]?.solved && (
-                      <span data-testid={`level-solved-${id}`} className="badge" title="completed">
-                        ✓ completed
+                      <span data-testid={`level-solved-${id}`} className="badge" title={t('library.completedTitle')}>
+                        {t('library.completed')}
                       </span>
                     )}
                   </li>
@@ -175,7 +183,7 @@ export function Library() {
         data-testid="sandbox-card"
         onClick={openSandbox}
         role="button"
-        aria-label="Open sandbox"
+        aria-label={t('sandbox.open')}
       >
         <h2>{t('sandbox.title')}</h2>
         <p className="muted">{t('sandbox.tagline')}</p>

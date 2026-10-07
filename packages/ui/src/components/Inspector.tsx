@@ -3,6 +3,7 @@
 // After a run the check-rule report (engine § 8.3 details) lists the violating
 // edges here — mirroring the deadlock diagnostics of engine § 7.
 import { useStore } from '../store';
+import { useT } from '../i18n';
 import { blockTerm } from '../profiles';
 import { checkViolations } from '../violations';
 import { CORE_BLOCKS } from '@praxis/schema';
@@ -32,12 +33,13 @@ function BlockTermLine({ type, id, profileId }: { type: string; id: string; prof
 /** Read-only reference of the selected block's catalog parameters (mc-38 hints):
  *  the catalog is the only source — no invented mappings for level params. */
 function BlockParamHints({ type }: { type: string }) {
+  const t = useT();
   const decl = CORE_BLOCKS.find((b) => b.id === type);
   const entries = Object.entries(decl?.params ?? {});
   if (entries.length === 0) return null;
   return (
     <div className="muted" data-testid="inspector-block-params">
-      <h3>Block parameters (defaults)</h3>
+      <h3>{t('inspector.blockParamsDefaults')}</h3>
       <ul>
         {entries.map(([name, p]) => (
           <li key={name}>
@@ -54,13 +56,14 @@ function BlockParamHints({ type }: { type: string }) {
  *  shape per § 3 type, range from the catalog (store clamps), hint pair as the
  *  row tooltip. Levels never render this — authored block params are the lesson. */
 function BlockParamEditor({ block }: { block: ScenarioBlock }) {
+  const t = useT();
   const setBlockParam = useStore((s) => s.setBlockParam);
   const decl = CORE_BLOCKS.find((b) => b.id === block.type);
   const entries = Object.entries(decl?.params ?? {});
   if (entries.length === 0) return null;
   return (
     <div data-testid="inspector-block-params">
-      <h3>Block parameters</h3>
+      <h3>{t('inspector.blockParams')}</h3>
       {entries.map(([name, p]) => {
         const value = block.params[name] ?? p.default;
         const hint = [p.doc, p.docRu].filter(Boolean).join('\n');
@@ -164,6 +167,7 @@ function ParamControl({ param }: { param: ScenarioParam }) {
 }
 
 export function Inspector() {
+  const t = useT();
   const scenario = useStore((s) => s.scenario);
   const selection = useStore((s) => s.selection);
   const profileId = useStore((s) => s.profileId);
@@ -174,11 +178,11 @@ export function Inspector() {
   const violations = checkViolations(objectives);
   return (
     <section className="inspector">
-      <h2>Inspector</h2>
+      <h2>{t('inspector.title')}</h2>
       {selected && <BlockTermLine type={selected.type} id={selected.id} profileId={profileId} />}
       {selected && sandbox && <BlockParamEditor block={selected} />}
       {selected && !sandbox && <BlockParamHints type={selected.type} />}
-      {scenario.parameters.length === 0 && <p className="muted">No parameters.</p>}
+      {scenario.parameters.length === 0 && <p className="muted">{t('inspector.noParams')}</p>}
       {scenario.parameters.map((p) => (
         <label key={p.id} className="param-row">
           <span className="param-label" title={p.id}>
@@ -189,9 +193,9 @@ export function Inspector() {
       ))}
       {objectives && (
         <div className="check-violations" data-testid="check-violations">
-          <h3>Check violations</h3>
+          <h3>{t('inspector.checkViolations')}</h3>
           {violations.length === 0 ? (
-            <p className="muted">No violating edges.</p>
+            <p className="muted">{t('inspector.noViolations')}</p>
           ) : (
             <ul>
               {violations.map((v) => (

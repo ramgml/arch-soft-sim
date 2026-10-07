@@ -3,10 +3,13 @@
 // a missing or foreign key fails the typecheck. `t()` interpolates simple
 // `{var}` placeholders (no i18next — the stack is react/zustand/pixi).
 //
-// Scope: UI chrome ONLY. The domain layer is never routed through here — run
-// statuses (completed/deadline/deadlock), mode ids, metric names, block and
-// term ids, schema-validation findings and community-service messages are
-// load-bearing contracts (e2e, engine § 5.2, data-model § 3/§ 9).
+// Scope: UI chrome ONLY (buttons, panel headings, labels, empty states,
+// aria-label and title attributes). The domain layer is never routed through
+// here — run statuses (completed/deadline/deadlock), mode ids, metric names
+// (engine § 5.2), block and term ids, schema-validation findings and
+// community-service messages are load-bearing contracts (e2e, engine § 5.2,
+// data-model § 3/§ 9): they pass through as parameters ({message}, {rule},
+// {id}, …) or raw ids.
 //
 // This is NOT the terminology profile of data-model § 9 (goroutine/Thread/Task
 // — the `profile-switch` control): that one switches domain term labels, this
@@ -20,21 +23,242 @@ export type Locale = 'en' | 'ru';
 /** localStorage slot for the persisted UI-locale choice. */
 export const LOCALE_KEY = 'praxis.locale';
 
+/** A UI string that is only known at call time — store packNote, etc. */
+export interface Message {
+  key: MessageKey;
+  params?: Record<string, string | number>;
+}
+
+// ---- dictionaries ----------------------------------------------------------
+
 // The en dictionary is the key source: `MessageKey = keyof typeof en`.
 const en = {
+  // language switcher
+  'locale.label': 'Language',
+  'locale.aria': 'Interface language',
+
+  // Library chrome
+  'library.title': 'Praxis — Architecture & Software Simulation',
   'nav.library': 'Library',
   'nav.community': 'Community',
   'nav.glossary': 'Glossary',
-  'locale.label': 'Language',
   'library.tagline': 'Build block graphs, run the deterministic simulation, hit the objectives.',
   'filter.mode': 'Mode',
+  'library.modeFilter': 'Mode filter',
   'filter.allModes': 'all modes',
   'progress.solved': '{solved}/{total} solved',
+  'library.difficulty': 'difficulty {value}/5',
+  'library.completed': '✓ completed',
+  'library.completedTitle': 'completed',
+  // palette composition badge on a Library track card (§ 12 union of palettes)
+  'track.palette': '{count} blocks',
+
+  // Sandbox card + panel
   'sandbox.title': 'Sandbox',
   'sandbox.tagline': 'Free building: define your own parameters and objectives, wire blocks, run.',
   'sandbox.open': 'Open sandbox',
-  'workspace.back': '← Library',
+  'sandbox.seed': 'Seed',
+  'sandbox.save': 'Save',
+  'sandbox.export': 'Export YAML',
+  'sandbox.objectiveMetric': 'metric {metric} {comparator} {threshold}',
+  'sandbox.objectiveCheck': 'check {rule}',
+  'sandbox.removeObjective': 'Remove objective {index}',
+  'sandbox.addMetricObjective': 'Add metric objective',
+  'sandbox.metric': 'Metric',
+  'sandbox.comparator': 'Comparator',
+  'sandbox.threshold': 'Threshold',
+  'sandbox.addCheckObjective': 'Add check objective',
+  'sandbox.checkRule': 'Check rule',
+  'sandbox.parameters': 'Parameters',
+  'sandbox.removeParameter': 'Remove parameter {id}',
+  'sandbox.paramMin': 'min',
+  'sandbox.paramMax': 'max',
+  'sandbox.paramDefault': 'default',
+  'sandbox.addParameter': 'Add parameter',
+  'sandbox.conflict': 'Another tab saved a newer sandbox — saving here overwrites it.',
+  'sandbox.unreadable': 'The saved sandbox could not be read — its bytes were backed up to praxis.sandbox.v1.bak.',
+
+  // shared
+  'common.back': '← Library',
+  'common.remove': 'Remove',
+  'common.add': 'Add',
+
+  // Workspace toolbar
+  'workspace.track': 'track',
+  'workspace.terms': 'Terms',
+  'workspace.languageProfile': 'Language profile',
+  'workspace.ids': 'ids',
+  'workspace.mode': 'Mode',
+  'workspace.modeHintSandbox': 'Simulation mode (saved in the scenario, § 2)',
+  'workspace.modeHintFixed': 'The mode is fixed by the level/snapshot (§ 2 metadata.mode)',
+  'workspace.undo': 'Undo (Ctrl+Z)',
+  'workspace.redo': 'Redo (Ctrl+Shift+Z)',
+  'workspace.storm': 'Storm',
+  'workspace.stormTitle': 'Event storming: click an empty canvas spot to drop a domain-event sticker',
+  'workspace.stormGroup': 'Storm group',
+  'workspace.noGroup': 'no group',
+  'workspace.variant': 'Variant',
+  'workspace.levelToggle': 'Level toggle',
   'toggle.base': 'as authored',
+  // «Reset level» (companion #44): back to the authored snapshot + the saved
+  // working state is cleared — the only action that deletes the snapshot bytes.
+  'level.reset': 'Reset level',
+  'level.reset.hint': 'Back to the authored snapshot; the saved working state is cleared',
+
+  // Run controls
+  'run.run': 'Run',
+  'run.speed': 'Playback speed',
+  'run.play': '▶ Play',
+  'run.pause': '⏸ Pause',
+  'run.step': '⏭ Step',
+  'run.levelComplete': 'Level complete',
+  'run.allObjectives': 'all objectives satisfied',
+
+  // Faults panel
+  'faults.title': 'Faults',
+  'faults.empty': 'no faults — the run is clean',
+  'faults.remove': 'Remove fault {index}',
+  'faults.action': 'Fault action',
+  'faults.target': 'Fault target',
+  'faults.momentSlider': 'Fault moment, virtual time',
+  'faults.moment': 'Fault moment, microseconds',
+  'faults.shard': 'Shard',
+  'faults.replica': 'Replica',
+  'faults.add': 'Add fault',
+
+  // Run inspector (mode overlay rows — labels only; metric ids stay)
+  'runInspector.title': 'Run inspector',
+  'runInspector.na': 'n/a',
+  'runInspector.breaker': '{block}: {state} (trips: {trips})',
+  'runInspector.row.utilization': 'saturation',
+  'runInspector.row.queue_depth': 'queue depth',
+  'runInspector.row.breaker-state': 'breaker state',
+
+  // Visualizers
+  'visualizers.title': 'Visualizers',
+  'visualizers.loadError': 'failed to load: {error}',
+
+  // Inspector
+  'inspector.title': 'Inspector',
+  'inspector.blockParamsDefaults': 'Block parameters (defaults)',
+  'inspector.blockParams': 'Block parameters',
+  'inspector.noParams': 'No parameters.',
+  'inspector.checkViolations': 'Check violations',
+  'inspector.noViolations': 'No violating edges.',
+
+  // Objectives
+  'objectives.title': 'Objectives',
+  'objectives.runToEvaluate': 'Run to evaluate objectives.',
+  'objectives.none': 'No objectives.',
+  'objectives.value': 'value: {value}',
+  'objectives.satisfied': 'satisfied',
+  'objectives.notSatisfied': 'not satisfied',
+  'objectives.check': 'check: {rule}',
+  'objectives.metric': '{metric} {comparator} {threshold}',
+
+  // metric comparators (operator symbols stay; the words are chrome)
+  'comparator.<=': 'at most',
+  'comparator.>=': 'at least',
+  'comparator.==': 'equal to',
+
+  // Metrics
+  'metrics.title': 'Metrics',
+
+  // Run log
+  'runLog.title': 'Run log',
+  'runLog.events': '({events} events, {faults} fault)',
+  'runLog.running': 'running…',
+
+  // Share & import
+  'share.title': 'Share & import',
+  'share.share': 'Share',
+  'share.link': 'Share link',
+  'share.importYaml': 'Import YAML',
+  'share.placeholder': 'paste a praxis/v1 scenario YAML here',
+  'share.yaml': 'Scenario YAML',
+  'share.file': 'Import YAML file',
+  'share.import': 'Import',
+  'share.copied': 'link copied to clipboard',
+  'share.noClipboard': 'clipboard unavailable — copy the link below',
+  'share.imported': 'scenario imported',
+  'share.importRejected': 'import rejected — see the findings below',
+  'share.findingLine': ' (line {line}, col {col})',
+
+  // Publish (community)
+  'publish.section': 'Community',
+  'publish.titlePlaceholder': 'title',
+  'publish.title': 'Publish title',
+  'publish.button': 'Publish',
+  'publish.inProgress': 'publishing…',
+  'publish.published': 'published {id}',
+  'publish.failedCode': 'publish failed ({code}): {message}',
+  'publish.failed': 'publish failed: {message}',
+
+  // Extension packs
+  'packs.title': 'Extension packs',
+  'packs.intro': 'Import a pack (pack.yaml + its presets, palettes, tracks, levels, profiles, visualizers) as files or a built npm tarball (`.tgz`) — or drop them here.',
+  'packs.importFiles': 'Import ExtensionPack files',
+  'packs.broken': 'broken',
+  'packs.brokenNote': '— files kept on this machine; re-import the pack to restore it, or remove it',
+
+  // pack import/removal notes (store packNote)
+  'pack.installed': 'pack {id} installed',
+  'pack.importRejected': 'import rejected — nothing was registered',
+  'pack.removed': 'pack {id} removed',
+  'pack.removalRejected': 'removal of {id} rejected',
+
+  // Palette
+  'palette.title': 'Blocks',
+  'palette.label': 'Block palette',
+  'palette.hint1': 'Click a block to add it. Click an',
+  'palette.hint2': 'port, then an',
+  'palette.hint3': 'port to wire. Drag to move. Del removes selection.',
+
+  // Canvas controls
+  'canvas.heat': 'Heat',
+  'canvas.heatTitle': 'Heat map: per-block utilization (§ 5.2) after a run',
+  'canvas.zoomIn': 'Zoom in',
+  'canvas.zoomOut': 'Zoom out',
+  'canvas.fit': 'Fit scene',
+  'canvas.reset': 'Reset view',
+  'canvas.idle': 'idle',
+  'canvas.hot': 'hot',
+  'canvas.util': ' · util {percent}%',
+
+  // Glossary
+  'glossary.title': 'Glossary — 4 languages',
+  'glossary.intro': 'One row per abstraction, one column per language (glossary § 2 matrix, served from content/profiles). Click a term to open the related blocks in the sandbox palette.',
+  'glossary.placeholder': 'Filter: goroutine, asyncio, мьютекс, aggregate…',
+  'glossary.filter': 'Filter glossary',
+  'glossary.abstraction': 'abstraction',
+  'glossary.empty': 'Nothing matches “{query}”.',
+
+  // Community panel
+  'community.title': 'Community',
+  'community.intro': 'Scenarios and levels published by other builders — open one to replay its run.',
+  'community.kind': 'Kind',
+  'community.kindFilter': 'Kind filter',
+  'community.kindAll': 'all',
+  'community.kindScenario': 'scenario',
+  'community.kindLevel': 'level',
+  'community.sort': 'Sort',
+  'community.sortRecent': 'recent',
+  'community.sortRating': 'rating',
+  'community.loading': 'loading…',
+  'community.unavailable': 'community service unavailable ({note}) — share links keep working',
+  'community.syncProblem': 'sync problem: {note}',
+  'community.empty': 'nothing published yet',
+  'community.queued': 'some operations are still queued for the community service',
+  'community.unreachable': 'community service is unreachable',
+  'community.reason': '{message}',
+  'community.rateGroup': 'rate {title}',
+  'community.rateValue': 'rate {value}/5',
+  'community.rateQueued': 'rating {value}/5 queued — service unavailable, will sync',
+  'community.rateFailedCode': 'rating failed ({code}): {message}',
+  'community.rateFailed': 'rating failed: {message}',
+  'community.openFailedCode': 'open failed ({code}): {message}',
+  'community.openFailed': 'open failed: {message}',
+  'community.openNotDecoded': 'open failed — the share link did not decode (see the decode note)',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -45,19 +269,229 @@ export type MessageVars = Record<string, string | number>;
 // missing key or an excess one does not typecheck); test/i18n.test.ts re-checks
 // the key sets at runtime.
 const ru: Record<MessageKey, string> = {
+  // language switcher
+  'locale.label': 'Язык',
+  'locale.aria': 'Язык интерфейса',
+
+  // Library chrome
+  'library.title': 'Praxis — архитектура и симуляция ПО',
   'nav.library': 'Библиотека',
   'nav.community': 'Сообщество',
   'nav.glossary': 'Глоссарий',
-  'locale.label': 'Язык',
   'library.tagline': 'Собирайте графы блоков, запускайте детерминированную симуляцию, выполняйте цели.',
   'filter.mode': 'Режим',
+  'library.modeFilter': 'Фильтр режимов',
   'filter.allModes': 'все режимы',
   'progress.solved': '{solved}/{total} решено',
+  'library.difficulty': 'сложность {value}/5',
+  'library.completed': '✓ пройдено',
+  'library.completedTitle': 'пройдено',
+  'track.palette': '{count} блоков',
+
+  // Sandbox card + panel
   'sandbox.title': 'Песочница',
   'sandbox.tagline': 'Свободная сборка: задайте свои параметры и цели, соедините блоки, запустите.',
   'sandbox.open': 'Открыть песочницу',
-  'workspace.back': '← Библиотека',
+  'sandbox.seed': 'Зерно',
+  'sandbox.save': 'Сохранить',
+  'sandbox.export': 'Экспорт YAML',
+  'sandbox.objectiveMetric': 'метрика {metric} {comparator} {threshold}',
+  'sandbox.objectiveCheck': 'правило {rule}',
+  'sandbox.removeObjective': 'Удалить цель {index}',
+  'sandbox.addMetricObjective': 'Добавить цель по метрике',
+  'sandbox.metric': 'Метрика',
+  'sandbox.comparator': 'Оператор',
+  'sandbox.threshold': 'Порог',
+  'sandbox.addCheckObjective': 'Добавить цель по правилу',
+  'sandbox.checkRule': 'Правило проверки',
+  'sandbox.parameters': 'Параметры',
+  'sandbox.removeParameter': 'Удалить параметр {id}',
+  'sandbox.paramMin': 'мин',
+  'sandbox.paramMax': 'макс',
+  'sandbox.paramDefault': 'по умолчанию',
+  'sandbox.addParameter': 'Добавить параметр',
+  'sandbox.conflict': 'В другой вкладке сохранена более новая песочница — сохранение здесь перезапишет её.',
+  'sandbox.unreadable': 'Сохранённую песочницу не удалось разобрать — её байты сохранены в praxis.sandbox.v1.bak.',
+
+  // shared
+  'common.back': '← Библиотека',
+  'common.remove': 'Удалить',
+  'common.add': 'Добавить',
+
+  // Workspace toolbar
+  'workspace.track': 'трек',
+  'workspace.terms': 'Термины',
+  'workspace.languageProfile': 'Языковой профиль',
+  'workspace.ids': 'id',
+  'workspace.mode': 'Режим',
+  'workspace.modeHintSandbox': 'Режим симуляции (сохраняется в сценарии, § 2)',
+  'workspace.modeHintFixed': 'Режим зафиксирован уровнем или снимком (§ 2 metadata.mode)',
+  'workspace.undo': 'Отменить (Ctrl+Z)',
+  'workspace.redo': 'Вернуть (Ctrl+Shift+Z)',
+  'workspace.storm': 'Сторминг',
+  'workspace.stormTitle': 'Ивент-сторминг: кликните по пустому месту холста, чтобы положить стикер доменного события',
+  'workspace.stormGroup': 'Группа сторминга',
+  'workspace.noGroup': 'без группы',
+  'workspace.variant': 'Вариант',
+  'workspace.levelToggle': 'Вариант уровня',
   'toggle.base': 'как задано',
+  'level.reset': 'Сбросить уровень',
+  'level.reset.hint': 'Возврат к эталонному снимку; сохранённое рабочее состояние очищается',
+
+  // Run controls
+  'run.run': 'Запустить',
+  'run.speed': 'Скорость воспроизведения',
+  'run.play': '▶ Воспроизвести',
+  'run.pause': '⏸ Пауза',
+  'run.step': '⏭ Шаг',
+  'run.levelComplete': 'Уровень пройден',
+  'run.allObjectives': 'все цели достигнуты',
+
+  // Faults panel
+  'faults.title': 'Отказы',
+  'faults.empty': 'отказов нет — прогон чистый',
+  'faults.remove': 'Удалить отказ {index}',
+  'faults.action': 'Действие отказа',
+  'faults.target': 'Цель отказа',
+  'faults.momentSlider': 'Момент отказа, виртуальное время',
+  'faults.moment': 'Момент отказа, микросекунды',
+  'faults.shard': 'Шард',
+  'faults.replica': 'Реплика',
+  'faults.add': 'Добавить отказ',
+
+  // Run inspector
+  'runInspector.title': 'Инспектор прогона',
+  'runInspector.na': 'н/д',
+  'runInspector.breaker': '{block}: {state} (срабатываний: {trips})',
+  'runInspector.row.utilization': 'насыщение',
+  'runInspector.row.queue_depth': 'глубина очереди',
+  'runInspector.row.breaker-state': 'состояние автомата',
+
+  // Visualizers
+  'visualizers.title': 'Визуализаторы',
+  'visualizers.loadError': 'не удалось загрузить: {error}',
+
+  // Inspector
+  'inspector.title': 'Инспектор',
+  'inspector.blockParamsDefaults': 'Параметры блока (по умолчанию)',
+  'inspector.blockParams': 'Параметры блока',
+  'inspector.noParams': 'Нет параметров.',
+  'inspector.checkViolations': 'Нарушения проверок',
+  'inspector.noViolations': 'Нет рёбер с нарушениями.',
+
+  // Objectives
+  'objectives.title': 'Цели',
+  'objectives.runToEvaluate': 'Запустите прогон, чтобы оценить цели.',
+  'objectives.none': 'Нет целей.',
+  'objectives.value': 'значение: {value}',
+  'objectives.satisfied': 'достигнута',
+  'objectives.notSatisfied': 'не достигнута',
+  'objectives.check': 'правило: {rule}',
+  'objectives.metric': '{metric} {comparator} {threshold}',
+
+  // metric comparators
+  'comparator.<=': 'не более',
+  'comparator.>=': 'не менее',
+  'comparator.==': 'равно',
+
+  // Metrics
+  'metrics.title': 'Метрики',
+
+  // Run log
+  'runLog.title': 'Лог прогона',
+  'runLog.events': '({events} событий, {faults} с отказами)',
+  'runLog.running': 'выполняется…',
+
+  // Share & import
+  'share.title': 'Поделиться и импорт',
+  'share.share': 'Поделиться',
+  'share.link': 'Ссылка',
+  'share.importYaml': 'Импорт YAML',
+  'share.placeholder': 'вставьте сюда YAML сценария praxis/v1',
+  'share.yaml': 'YAML сценария',
+  'share.file': 'Импортировать YAML-файл',
+  'share.import': 'Импортировать',
+  'share.copied': 'ссылка скопирована в буфер обмена',
+  'share.noClipboard': 'буфер обмена недоступен — скопируйте ссылку ниже',
+  'share.imported': 'сценарий импортирован',
+  'share.importRejected': 'импорт отклонён — см. замечания ниже',
+  'share.findingLine': ' (строка {line}, столбец {col})',
+
+  // Publish (community)
+  'publish.section': 'Сообщество',
+  'publish.titlePlaceholder': 'название',
+  'publish.title': 'Название публикации',
+  'publish.button': 'Опубликовать',
+  'publish.inProgress': 'публикуется…',
+  'publish.published': 'опубликовано {id}',
+  'publish.failedCode': 'публикация не удалась ({code}): {message}',
+  'publish.failed': 'публикация не удалась: {message}',
+
+  // Extension packs
+  'packs.title': 'Пакеты расширений',
+  'packs.intro': 'Импортируйте пак (pack.yaml вместе с пресетами, палитрами, треками, уровнями, профилями, визуализаторами) файлами или собранным npm-тарболлом (`.tgz`) — или перетащите их сюда.',
+  'packs.importFiles': 'Импортировать файлы ExtensionPack',
+  'packs.broken': 'сломан',
+  'packs.brokenNote': '— файлы сохранены на этой машине; переимпортируйте пак, чтобы восстановить его, или удалите его',
+
+  // pack import/removal notes (store packNote)
+  'pack.installed': 'пак {id} установлен',
+  'pack.importRejected': 'импорт отклонён — ничего не зарегистрировано',
+  'pack.removed': 'пак {id} удалён',
+  'pack.removalRejected': 'удаление {id} отклонено',
+
+  // Palette
+  'palette.title': 'Блоки',
+  'palette.label': 'Палитра блоков',
+  'palette.hint1': 'Кликните по блоку, чтобы добавить его. Затем кликните по порту',
+  'palette.hint2': ', а потом по порту',
+  'palette.hint3': ', чтобы соединить. Перетаскивайте блоки для перемещения. Del удаляет выбранное.',
+
+  // Canvas controls
+  'canvas.heat': 'Тепло',
+  'canvas.heatTitle': 'Тепловая карта: утилизация блоков (§ 5.2) после прогона',
+  'canvas.zoomIn': 'Приблизить',
+  'canvas.zoomOut': 'Отдалить',
+  'canvas.fit': 'Вписать сцену',
+  'canvas.reset': 'Сбросить вид',
+  'canvas.idle': 'простой',
+  'canvas.hot': 'пик',
+  'canvas.util': ' · утилизация {percent}%',
+
+  // Glossary
+  'glossary.title': 'Глоссарий — 4 языка',
+  'glossary.intro': 'Одна строка на абстракцию, один столбец на язык (матрица glossary § 2 из content/profiles). Кликните по термину, чтобы открыть связанные блоки в палитре песочницы.',
+  'glossary.placeholder': 'Фильтр: goroutine, asyncio, мьютекс, aggregate…',
+  'glossary.filter': 'Фильтр глоссария',
+  'glossary.abstraction': 'абстракция',
+  'glossary.empty': 'Ничего не найдено по «{query}».',
+
+  // Community panel
+  'community.title': 'Сообщество',
+  'community.intro': 'Сценарии и уровни, опубликованные другими участниками, — откройте любой, чтобы повторить его прогон.',
+  'community.kind': 'Тип',
+  'community.kindFilter': 'Фильтр по типу',
+  'community.kindAll': 'все',
+  'community.kindScenario': 'сценарии',
+  'community.kindLevel': 'уровни',
+  'community.sort': 'Сортировка',
+  'community.sortRecent': 'недавние',
+  'community.sortRating': 'по рейтингу',
+  'community.loading': 'загрузка…',
+  'community.unavailable': 'сервис сообщества недоступен ({note}) — ссылки-поделиться продолжают работать',
+  'community.syncProblem': 'проблема синхронизации: {note}',
+  'community.empty': 'пока ничего не опубликовано',
+  'community.queued': 'некоторые операции всё ещё в очереди к сервису сообщества',
+  'community.unreachable': 'сервис сообщества недоступен',
+  'community.reason': '{message}',
+  'community.rateGroup': 'оценить {title}',
+  'community.rateValue': 'оценить {value}/5',
+  'community.rateQueued': 'оценка {value}/5 в очереди — сервис недоступен, синхронизируется позже',
+  'community.rateFailedCode': 'оценка не удалась ({code}): {message}',
+  'community.rateFailed': 'оценка не удалась: {message}',
+  'community.openFailedCode': 'не удалось открыть ({code}): {message}',
+  'community.openFailed': 'не удалось открыть: {message}',
+  'community.openNotDecoded': 'не удалось открыть — share-ссылка не декодировалась (см. примечание декодера)',
 };
 
 export const MESSAGES: Record<Locale, Record<MessageKey, string>> = { en, ru };
@@ -72,6 +506,11 @@ export function t(locale: Locale, key: MessageKey, vars?: MessageVars): string {
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
     name in vars ? String(vars[name]) : match,
   );
+}
+
+/** Translate a deferred message (store packNote, …) in the given locale. */
+export function formatMessage(message: Message, locale: Locale): string {
+  return t(locale, message.key, message.params);
 }
 
 /** Component hook: `t` bound to the store's current UI locale. */

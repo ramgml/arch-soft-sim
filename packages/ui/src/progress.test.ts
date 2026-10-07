@@ -2,7 +2,7 @@
 // locally and queued for the community service; the queue survives an
 // unreachable service and replays the upserts on the next sync — nothing is
 // lost (community-backend § 1 graceful degradation, architecture § 7).
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
   listProgress: vi.fn(),
@@ -170,6 +170,139 @@ describe('syncProgress', () => {
     await progress.syncProgress();
 
     expect(Object.keys(progress.readSolved())).toEqual(['sequential-processing']);
+    expect(JSON.parse(storage.getItem('praxis.outbox.v1') ?? '[]')).toHaveLength(1);
+  });
+});
+
+// ---- cross-tab coordination (mc-56) -----------------------------------------
+
+/** A minimal Web Locks stand-in: per-name promise chains — requests serialize
+ *  exactly like the browser's lock manager across tabs. */
+function fakeLocks() {
+  const chains = new Map<string, Promise<unknown>>();
+  return {
+    requests: [] as string[],
+    request<R>(name: string, callback: () => R | Promise<R>): Promise<R> {
+      this.requests.push(name);
+      const run = (chains.get(name) ?? Promise.resolve()).then(callback);
+      chains.set(name, run.catch(() => undefined));
+      return run;
+    },
+  };
+}
+
+/** Delivers a storage event on the stubbed window, like another tab's write. */
+function storageEvent(win: EventTarget, key: string | null): void {
+  win.dispatchEvent(Object.assign(new Event('storage'), { key, newValue: null }) as StorageEvent);
+}
+
+describe('cross-tab storage merge (mc-56)', () => {
+  let win: EventTarget;
+
+  beforeEach(async () => {
+    // the module installs its storage listener at import time — re-import with
+    // a window in place, sharing the same FakeStorage and community mocks
+    win = new EventTarget();
+    vi.stubGlobal('window', win);
+    vi.resetModules();
+    api.listProgress.mockReset();
+    api.putProgress.mockReset();
+    api.rateItem.mockReset();
+    api.readDevice.mockReset();
+    storage = new FakeStorage();
+    vi.stubGlobal('localStorage', storage);
+    mods = await import('./community');
+    progress = await import('./progress');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('a storage event from another tab widens the map — earliest solvedAt wins, nothing erased', async () => {
+    api.putProgress.mockRejectedValue(unavailable());
+    progress.markLevelSolved('sequential-processing', new Date('2026-02-01T10:00:00Z'));
+    // the other tab's commit: an older sequential-processing win plus its own
+    storage.setItem(
+      'praxis.progress.v1',
+      JSON.stringify({
+        'sequential-processing': { solved: true, solvedAt: '2026-02-01T09:00:00Z', updatedAt: '2026-02-01T09:00:00Z' },
+        'worker-pool': { solved: true, solvedAt: '2026-02-01T11:00:00Z', updatedAt: '2026-02-01T11:00:00Z' },
+      }),
+    );
+    const seen: string[][] = [];
+    progress.subscribeSolved(() => seen.push(Object.keys(progress.readSolved()).sort()));
+
+    storageEvent(win, 'praxis.progress.v1');
+
+    const solved = progress.readSolved();
+    expect(solved['sequential-processing']?.solvedAt).toBe('2026-02-01T09:00:00Z'); // earliest — not overwritten
+    expect(solved['worker-pool']?.solved).toBe(true); // the other tab's win arrived
+    expect(seen).toEqual([['sequential-processing', 'worker-pool']]); // badges re-render
+    // the union is written back — a reload keeps both tabs' wins
+    const stored = JSON.parse(storage.getItem('praxis.progress.v1') ?? '{}') as Record<string, { solvedAt?: string }>;
+    expect(stored['sequential-processing']?.solvedAt).toBe('2026-02-01T09:00:00Z');
+    expect(stored['worker-pool']?.solvedAt).toBe('2026-02-01T11:00:00Z');
+  });
+
+  it('a storage event never downgrades a local win to unsolved', () => {
+    api.putProgress.mockRejectedValue(unavailable());
+    progress.markLevelSolved('worker-pool');
+    storage.setItem('praxis.progress.v1', JSON.stringify({ 'worker-pool': { solved: false, updatedAt: '2026-02-01T09:00:00Z' } }));
+
+    storageEvent(win, 'praxis.progress.v1');
+
+    expect(progress.readSolved()['worker-pool']?.solved).toBe(true);
+  });
+
+  it('storage events for other keys are ignored', () => {
+    expect(progress.readSolved()).toEqual({}); // prime the in-memory snapshot
+    storage.setItem(
+      'praxis.progress.v1',
+      JSON.stringify({ 'worker-pool': { solved: true, solvedAt: '2026-02-01T09:00:00Z', updatedAt: '2026-02-01T09:00:00Z' } }),
+    );
+
+    storageEvent(win, 'praxis.outbox.v1');
+    storageEvent(win, null); // storage.clear() in another tab
+
+    expect(progress.readSolved()).toEqual({});
+  });
+});
+
+describe('cross-tab outbox locking (mc-56)', () => {
+  it('concurrent enqueues serialize through the Web Lock and both land', async () => {
+    const locks = fakeLocks();
+    vi.stubGlobal('navigator', { locks });
+
+    await Promise.all([
+      progress.enqueue({ kind: 'progress', levelId: 'r1', solved: true, solvedAt: '2026-02-01T10:00:00Z' }),
+      progress.enqueue({ kind: 'rate', itemId: 'i1', value: 4 }),
+    ]);
+
+    expect(locks.requests).toEqual(['praxis.outbox.v1', 'praxis.outbox.v1']);
+    const ops = JSON.parse(storage.getItem('praxis.outbox.v1') ?? '[]') as { kind: string }[];
+    expect(ops.map((o) => o.kind).sort()).toEqual(['progress', 'rate']);
+  });
+
+  it('enqueue resolves only after its write landed — a chained flush sees the op', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_name: string, callback: () => void) => gate.then(callback),
+      },
+    });
+
+    const pending = progress.enqueue({ kind: 'progress', levelId: 'r1', solved: true, solvedAt: '2026-02-01T10:00:00Z' });
+    let landed = false;
+    void pending.then(() => (landed = true));
+    await Promise.resolve();
+    expect(JSON.parse(storage.getItem('praxis.outbox.v1') ?? '[]')).toEqual([]); // still outside the lock
+    expect(landed).toBe(false);
+
+    release();
+    await pending;
+    expect(landed).toBe(true);
     expect(JSON.parse(storage.getItem('praxis.outbox.v1') ?? '[]')).toHaveLength(1);
   });
 });

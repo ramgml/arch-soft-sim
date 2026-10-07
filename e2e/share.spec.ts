@@ -186,3 +186,47 @@ test('importing a valid scenario file opens it (unicode intact) and it runs', as
   // the imported snapshot is runnable
   await runToCompletion(page);
 });
+
+test('share link with pack blocks (agent-lab) opens while the pack is registered', async ({ page, browser }) => {
+  await page.goto('/');
+  await page.click('[data-testid="level-agent-lab/agent-basics"]');
+  await expect(page.locator(canvas)).toBeVisible();
+  const originalOrder = await blocksOrder(page);
+  expect(originalOrder.length).toBeGreaterThan(0);
+
+  await page.click('[data-testid="share-btn"]');
+  const link = await page.inputValue('[data-testid="share-link"]');
+  expect(link).toContain('#s=s1.');
+
+  // fresh browser context — the agent-lab pack is registered from bundled
+  // content, so a link full of `agent-lab/*` blocks and the pack track must
+  // decode and open (the core-only context used to reject it silently with
+  // "unknown block type"/"unresolvable track")
+  const fresh = await browser.newContext({ viewport: { width: 1800, height: 800 } });
+  const shared = await fresh.newPage();
+  await shared.goto(link);
+  await expect(shared.locator(canvas)).toBeVisible();
+  await expect.poll(() => blocksOrder(shared)).toEqual(originalOrder);
+  await expect(shared.locator('[data-testid="share-error-note"]')).toHaveCount(0);
+  await fresh.close();
+});
+
+test('a share link that does not decode shows a visible error instead of failing silently', async ({ page }) => {
+  await page.goto('/#s=s1.@@@not-base64url');
+  // the note explains the dead link …
+  const note = page.locator('[data-testid="share-error-note"]');
+  await expect(note).toBeVisible();
+  await expect(note).toContainText('share link did not decode');
+  // … and the app stays exactly where it was — the Library is usable
+  await expect(page.locator('[data-testid="sandbox-card"]')).toBeVisible();
+  await page.click('[data-testid="sandbox-card"]');
+  await expect(page.locator(canvas)).toBeVisible();
+});
+
+test('a share link with broken percent-encoding reports the decode error instead of throwing', async ({ page }) => {
+  await page.goto('/#s=s1.%zz');
+  const note = page.locator('[data-testid="share-error-note"]');
+  await expect(note).toBeVisible();
+  await expect(note).toContainText('share link did not decode');
+  await expect(page.locator('[data-testid="sandbox-card"]')).toBeVisible();
+});
