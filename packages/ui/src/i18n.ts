@@ -30,6 +30,8 @@ const en = {
   'filter.mode': 'Mode',
   'filter.allModes': 'all modes',
   'progress.solved': '{solved}/{total} solved',
+  // palette composition badge on a Library track card (§ 12 union of palettes)
+  'track.palette': '{count} blocks',
   'sandbox.title': 'Sandbox',
   'sandbox.tagline': 'Free building: define your own parameters and objectives, wire blocks, run.',
   'sandbox.open': 'Open sandbox',
@@ -57,6 +59,7 @@ const ru: Record<MessageKey, string> = {
   'filter.mode': 'Режим',
   'filter.allModes': 'все режимы',
   'progress.solved': '{solved}/{total} решено',
+  'track.palette': '{count} блоков',
   'sandbox.title': 'Песочница',
   'sandbox.tagline': 'Свободная сборка: задайте свои параметры и цели, соедините блоки, запустите.',
   'sandbox.open': 'Открыть песочницу',

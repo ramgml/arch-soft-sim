@@ -1,18 +1,26 @@
-// Palette sidebar — one add-block button per allowed block type for the
-// scenario mode (data-model § 6 mode → categories table over the 20 core types).
+// Palette sidebar — one add-block button per allowed block type of the open
+// workspace (data-model § 6 rule 5, § 12): a level offers the union of its
+// track's palettes from the loaded CONTENT (core palettes + loaded pack
+// palettes), the sandbox offers mode → categories (§ 2/§ 6) plus the union of
+// the loaded packs' palettes (see palette.ts).
 // Under an active language profile (§ 9) the button shows the profile term and
 // the tooltip names the abstraction with the term and hint (glossary § 2).
 // A glossary term pick (mc-21) highlights the related buttons and dims the rest.
-import { CORE_BLOCKS, MODE_CATEGORIES } from '@praxis/schema';
+import type { BlockDecl } from '@praxis/schema';
 import { useStore } from '../store';
+import { paletteBlockDecl, workspacePaletteTypes } from '../palette';
 import { BLOCK_ABSTRACTION, blockLabel, blockTooltip } from '../profiles';
 
-export function Palette({ mode }: { mode: string }) {
+export function Palette() {
   const addBlock = useStore((s) => s.addBlock);
   const profileId = useStore((s) => s.profileId);
   const paletteHit = useStore((s) => s.paletteHit);
-  const categories = MODE_CATEGORIES[mode] ?? [];
-  const allowed = CORE_BLOCKS.filter((b) => categories.includes(b.category));
+  const scenario = useStore((s) => s.scenario);
+  // re-render on pack import/removal — the palette reads CONTENT at render
+  useStore((s) => s.contentVersion);
+  const allowed = workspacePaletteTypes(scenario)
+    .map((type) => paletteBlockDecl(type))
+    .filter((b): b is BlockDecl => b !== undefined);
   const anyHit = allowed.some((b) => BLOCK_ABSTRACTION[b.id] === paletteHit);
   return (
     <nav className="palette" aria-label="Block palette">
