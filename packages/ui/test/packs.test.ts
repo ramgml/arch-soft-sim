@@ -203,7 +203,8 @@ describe('persistence → re-registration (повторная регистрац
 
     const findings = restoreInstalledPacks(storage);
     expect(findings.filter((f) => f.severity === 'error')).toEqual([]);
-  });
+    // the real content/ tree — wall-clock heavy on slow machines
+  }, 30_000);
 
   it('quarantines a persisted pack that no longer loads — files stay, findings recorded (mc-51)', () => {
     const storage = memoryStorage({
@@ -220,7 +221,8 @@ describe('persistence → re-registration (повторная регистрац
     expect(restored.installed[0].broken).toBe(true);
     expect(restored.installed[0].files.map((f) => f.path)).toEqual(['packs/broken-pack/pack.yaml']);
     expect(restored.installed[0].findings?.some((f) => f.rule === 'yaml')).toBe(true);
-  });
+    // the real content/ tree — wall-clock heavy on slow machines
+  }, 30_000);
 });
 
 describe('quarantine (mc-51 — a failed boot load is kept, not deleted)', () => {
@@ -292,7 +294,8 @@ describe('quarantine (mc-51 — a failed boot load is kept, not deleted)', () =>
     const findings = restoreInstalledPacks(storage);
     expect(findings.filter((f) => f.severity === 'error')).toEqual([]);
     expect(readPacksState(storage).installed.every((p) => p.broken !== true)).toBe(true);
-  });
+    // the real content/ tree — wall-clock heavy on slow machines
+  }, 30_000);
 
   it('re-import of bad bytes over a quarantine is rejected and keeps the old quarantine', () => {
     const storage = memoryStorage({

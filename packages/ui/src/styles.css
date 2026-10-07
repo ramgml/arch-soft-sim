@@ -392,7 +392,11 @@ button:focus-visible {
   font-weight: 600;
 }
 
-/* mc-20: hover tooltip for canvas blocks (abstraction + profile term) */
+/* mc-20: hover tooltip for canvas blocks (abstraction + profile term).
+   `pointer-events: none` is load-bearing (task 77): the tooltip trails the
+   cursor and can sit right over a port — it must never eat a canvas click
+   (wiring an in-port under the tooltip works on the first click) or flicker
+   the hover state by stealing pointermove from the canvas. */
 .block-tooltip {
   position: absolute;
   z-index: 20;

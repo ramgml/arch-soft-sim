@@ -387,6 +387,15 @@ export function CanvasHost() {
         const hitPort = portHit(sc.blocks, pt, (type) => declOf(type)?.ports ?? []);
         if (hitPort) {
           if (hitPort.port === 'out') {
+            // task 77: the rubber band starts at the out-port — seed the
+            // cursor at the port center so it never stretches to the world
+            // origin (0, 0) before the gesture's first pointermove
+            const from = sc.blocks.find((b) => b.id === hitPort.blockId);
+            if (from) {
+              const p = portPos(from, 'out');
+              cursor.x = p.x;
+              cursor.y = p.y;
+            }
             st.startWire(hitPort.blockId);
           } else if (hitPort.port === 'in' && st.pendingWire && st.pendingWire.blockId !== hitPort.blockId) {
             st.completeWire(hitPort.blockId);
@@ -403,6 +412,9 @@ export function CanvasHost() {
         }
         const blockId = blockHit(sc.blocks, pt);
         if (blockId) {
+          // task 77: starting a drag supersedes a pending wire gesture —
+          // otherwise the wire would survive the drag and complete later
+          st.cancelWire();
           // mc-60: the whole drag collapses into one undo step
           useStore.getState().beginEdit();
           const b = byId.get(blockId)!;
@@ -421,8 +433,12 @@ export function CanvasHost() {
         pan = { sx: ev.global.x, sy: ev.global.y, ox: viewRef.current.x, oy: viewRef.current.y };
       });
       app.stage.on('pointermove', (ev: FederatedPointerEvent) => {
-        cursor.x = ev.global.x;
-        cursor.y = ev.global.y;
+        // the rubber band is drawn inside the world container — track the
+        // cursor in world coordinates (screen px == world px only while the
+        // camera sits at identity)
+        const wpt = toWorld(ev);
+        cursor.x = wpt.x;
+        cursor.y = wpt.y;
         if (pan) {
           setTooltip(null);
           applyView({ scale: viewRef.current.scale, x: pan.ox + (ev.global.x - pan.sx), y: pan.oy + (ev.global.y - pan.sy) });
@@ -592,6 +608,14 @@ export function CanvasHost() {
           return { undo: s.undoStack.length, redo: s.redoStack.length, gesture: s.gestureBefore !== null };
         },
         pendingWire: () => useStore.getState().pendingWire,
+        // task 77: the pending-wire rubber band as the ticker draws it —
+        // `from` is the out-port center, `to` the live cursor (world coords);
+        // e2e asserts the band starts at the port, never at the world origin
+        rubberBand: () => {
+          const s = useStore.getState();
+          const from = s.pendingWire ? s.scenario?.blocks.find((b) => b.id === s.pendingWire!.blockId) : undefined;
+          return s.pendingWire && from ? { from: portPos(from, 'out'), to: { x: cursor.x, y: cursor.y } } : null;
+        },
         selection: () => useStore.getState().selection,
         // mc-62 heat map: current per-block utilization overlay (null = off)
         heat: () => currentHeat,
