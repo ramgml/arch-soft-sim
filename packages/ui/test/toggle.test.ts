@@ -1,7 +1,9 @@
 // P3 DoD — the level-toggle control state (data-model § Level toggles):
 // setToggle re-derives the working snapshot from the base snapshot (the swap
 // touches only the listed blocks/edges), is idempotent, reversible, and is a
-// pre-run control (refused while a run is in flight).
+// pre-run control (refused while a run is in flight). Task 73 data loss #1: a
+// switch that would discard document edits requires a confirmation and the
+// switch never erases undo/redo history.
 import { describe, expect, it } from 'vitest';
 import type { SandboxScenario, Scenario } from '@praxis/schema';
 import { useStore, visibleToggles } from '../src/store';
@@ -44,6 +46,85 @@ describe('level toggle (store)', () => {
     expect(useStore.getState().activeToggle).toBeNull();
     expect(useStore.getState().scenario).toStrictEqual(useStore.getState().baseScenario);
     useStore.setState({ runStatus: null });
+  });
+});
+
+// Task 73 data loss #1 — the variant switch used to wipe every edit AND the
+// whole undo/redo history in one go, then autosave over the working state.
+// Now: a switch that discards work is gated on a confirmation, a declined one
+// changes nothing, and the switch itself is one reversible gesture.
+describe('variant switch: confirmation and history (task 73 data loss #1)', () => {
+  const refuse = () => false;
+  const accept = () => true;
+  const mustNotAsk = () => {
+    throw new Error('confirmation must not be asked');
+  };
+
+  it('a switch that would discard edits asks; declining keeps scenario, selector and history', () => {
+    useStore.getState().openLevel('ports-adapters');
+    useStore.getState().moveBlock('src', 200, 520); // an edit the switch would discard
+    const before = structuredClone(useStore.getState().scenario!);
+    const undoDepth = useStore.getState().undoStack.length;
+    let asked = 0;
+    useStore.getState().setToggle('in-memory', () => {
+      asked++;
+      return refuse();
+    });
+    expect(asked).toBe(1);
+    expect(useStore.getState().scenario).toStrictEqual(before); // nothing lost
+    expect(useStore.getState().activeToggle).toBeNull();
+    expect(useStore.getState().undoStack.length).toBe(undoDepth); // history untouched
+  });
+
+  it('confirming switches — and undo returns the edits AND the selector together', () => {
+    useStore.getState().openLevel('ports-adapters');
+    useStore.getState().moveBlock('src', 200, 520);
+    const edited = structuredClone(useStore.getState().scenario!);
+    const undoDepth = useStore.getState().undoStack.length;
+    useStore.getState().setToggle('in-memory', accept);
+    expect(useStore.getState().activeToggle).toBe('in-memory');
+    expect(useStore.getState().scenario).not.toStrictEqual(edited);
+    // the switch did not erase history — it recorded itself as one gesture
+    expect(useStore.getState().undoStack.length).toBe(undoDepth + 1);
+
+    useStore.getState().undo();
+    expect(useStore.getState().scenario).toStrictEqual(edited); // the edits come back
+    expect(useStore.getState().activeToggle).toBeNull(); // the selector rewinds too
+
+    useStore.getState().redo();
+    expect(useStore.getState().activeToggle).toBe('in-memory');
+    expect(useStore.getState().scenario).not.toStrictEqual(edited);
+  });
+
+  it('an unedited workspace switches without asking', () => {
+    useStore.getState().openLevel('ports-adapters');
+    useStore.getState().setToggle('in-memory', mustNotAsk);
+    expect(useStore.getState().activeToggle).toBe('in-memory');
+  });
+
+  it('re-selecting the active variant is a no-op — no prompt, no history entry', () => {
+    useStore.getState().openLevel('ports-adapters');
+    useStore.getState().setToggle('in-memory', mustNotAsk);
+    const depth = useStore.getState().undoStack.length;
+    useStore.getState().setToggle('in-memory', mustNotAsk);
+    expect(useStore.getState().undoStack.length).toBe(depth);
+    expect(useStore.getState().activeToggle).toBe('in-memory');
+    useStore.getState().setToggle(null, mustNotAsk);
+    useStore.getState().setToggle(null, mustNotAsk);
+    expect(useStore.getState().activeToggle).toBeNull();
+    expect(useStore.getState().undoStack.length).toBe(depth + 1); // base switch = one gesture
+  });
+
+  it('a switch keeps the redo stack reachable (не стирает undo/redo)', () => {
+    useStore.getState().openLevel('ports-adapters');
+    useStore.getState().addBlock('mutex');
+    useStore.getState().undo(); // pristine document again, redo pending
+    expect(useStore.getState().redoStack.length).toBe(1);
+    useStore.getState().setToggle('in-memory', mustNotAsk); // pristine → no prompt
+    expect(useStore.getState().redoStack.length).toBe(1); // not erased by the switch
+    useStore.getState().redo();
+    // 5 authored blocks in ports-adapters → the placed block is mutex-6
+    expect(useStore.getState().scenario?.blocks.map((b) => b.id)).toContain('mutex-6');
   });
 });
 

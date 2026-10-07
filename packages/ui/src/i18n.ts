@@ -77,6 +77,8 @@ const en = {
   'sandbox.addParameter': 'Add parameter',
   'sandbox.conflict': 'Another tab saved a newer sandbox — saving here overwrites it.',
   'sandbox.unreadable': 'The saved sandbox could not be read — its bytes were backed up to praxis.sandbox.v1.bak.',
+  'sandbox.restoreBackup': 'Restore from backup',
+  'sandbox.restoreFailed': 'The backup could not be restored — its bytes are still in praxis.sandbox.v1.bak.',
 
   // shared
   'common.back': '← Library',
@@ -100,6 +102,7 @@ const en = {
   'workspace.variant': 'Variant',
   'workspace.levelToggle': 'Level toggle',
   'toggle.base': 'as authored',
+  'toggle.confirm': 'Switching the variant discards the edits made in this workspace. Continue?',
   // «Reset level» (companion #44): back to the authored snapshot + the saved
   // working state is cleared — the only action that deletes the snapshot bytes.
   'level.reset': 'Reset level',
@@ -315,6 +318,8 @@ const ru: Record<MessageKey, string> = {
   'sandbox.addParameter': 'Добавить параметр',
   'sandbox.conflict': 'В другой вкладке сохранена более новая песочница — сохранение здесь перезапишет её.',
   'sandbox.unreadable': 'Сохранённую песочницу не удалось разобрать — её байты сохранены в praxis.sandbox.v1.bak.',
+  'sandbox.restoreBackup': 'Восстановить из резервной копии',
+  'sandbox.restoreFailed': 'Резервную копию не удалось восстановить — её байты по-прежнему в praxis.sandbox.v1.bak.',
 
   // shared
   'common.back': '← Библиотека',
@@ -338,6 +343,7 @@ const ru: Record<MessageKey, string> = {
   'workspace.variant': 'Вариант',
   'workspace.levelToggle': 'Вариант уровня',
   'toggle.base': 'как задано',
+  'toggle.confirm': 'Смена варианта удалит правки, сделанные в этой рабочей области. Продолжить?',
   'level.reset': 'Сбросить уровень',
   'level.reset.hint': 'Возврат к эталонному снимку; сохранённое рабочее состояние очищается',
 

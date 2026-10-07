@@ -165,3 +165,77 @@ describe('sandbox working-state persistence', () => {
     expect(storedScenarioJson('not json')).toBe('not json');
   });
 });
+
+// Task 73 data loss #3 — seed:-5 used to poison the autosave envelope (the
+// schema requires seed >= 0): on reload the sandbox was wiped to fresh and the
+// .bak copy was write-only. Now the seed is clamped at the single entry point
+// and an invalid autosave is recoverable from the backup with one click.
+describe('backup recovery and seed clamp (task 73 data loss #3)', () => {
+  it('a negative seed cannot poison the autosave — clamped at setSeed', () => {
+    useStore.getState().openSandbox();
+    useStore.getState().addBlock('mutex');
+    useStore.getState().setSeed(-5);
+    expect(useStore.getState().seed).toBe(0);
+    expect(useStore.getState().scenario?.seed).toBe(0);
+    useStore.getState().setSeed(2.7);
+    expect(useStore.getState().seed).toBe(2); // an integer, always
+
+    useStore.getState().openLibrary();
+    useStore.getState().openSandbox();
+    const st = useStore.getState();
+    expect(st.sandboxNote).toBeNull(); // the envelope stayed valid — no wipe
+    expect(st.scenario?.blocks.map((b) => b.id)).toEqual(['mutex-1']);
+    expect(st.seed).toBe(2);
+  });
+
+  it('an invalid autosave is restored from .bak with the button (seed out of range)', () => {
+    const doc = emptySandbox();
+    doc.blocks.push({ id: 'mutex-1', type: 'mutex', x: 10, y: 20, params: {} });
+    (doc as { seed?: number }).seed = -5; // the bug reproduction
+    storage.setItem(SANDBOX_KEY, JSON.stringify({ v: 1, scenario: doc, params: {} }));
+
+    useStore.getState().openSandbox();
+    expect(useStore.getState().sandboxNote).toEqual({ key: 'sandbox.unreadable' });
+    expect(useStore.getState().sandboxBackup).toBe(true); // the button appears
+    expect(useStore.getState().scenario?.blocks).toHaveLength(0); // fresh start
+
+    useStore.getState().restoreSandboxBackup();
+    const st = useStore.getState();
+    expect(st.scenario?.blocks.map((b) => b.id)).toEqual(['mutex-1']); // the work is back
+    expect(st.scenario?.seed).toBe(0); // clamped into the schema range
+    expect(st.sandboxNote).toBeNull();
+    expect(st.sandboxBackup).toBe(false);
+
+    // the recovered state is re-persisted as a VALID envelope — reload keeps it
+    useStore.getState().openLibrary();
+    useStore.getState().openSandbox();
+    expect(useStore.getState().scenario?.blocks.map((b) => b.id)).toEqual(['mutex-1']);
+  });
+
+  it("a newer version's extra field is salvageable from the backup too", () => {
+    const doc = emptySandbox();
+    doc.blocks.push({ id: 'mutex-1', type: 'mutex', x: 10, y: 20, params: {} });
+    storage.setItem(SANDBOX_KEY, JSON.stringify({ v: 1, scenario: { ...doc, revision: 2 }, params: {} }));
+
+    useStore.getState().openSandbox();
+    expect(storage.getItem(SANDBOX_BAK_KEY)).not.toBeNull();
+    useStore.getState().restoreSandboxBackup();
+    const st = useStore.getState();
+    expect(st.scenario?.blocks.map((b) => b.id)).toEqual(['mutex-1']);
+    expect(st.sandboxNote).toBeNull();
+  });
+
+  it('unrestorable bytes report the failure, keep the backup and leave the workspace alone', () => {
+    const truncated = '{"kind":"SandboxScen';
+    storage.setItem(SANDBOX_KEY, truncated);
+    useStore.getState().openSandbox();
+    expect(useStore.getState().sandboxBackup).toBe(true);
+
+    useStore.getState().restoreSandboxBackup();
+    const st = useStore.getState();
+    expect(st.sandboxNote).toEqual({ key: 'sandbox.restoreFailed' });
+    expect(st.sandboxBackup).toBe(true); // the button stays — retry stays possible
+    expect(st.scenario?.blocks).toHaveLength(0); // nothing half-restored
+    expect(storage.getItem(SANDBOX_BAK_KEY)).toBe(truncated); // bytes never deleted
+  });
+});

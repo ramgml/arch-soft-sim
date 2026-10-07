@@ -17,14 +17,15 @@ import { markLevelSolved } from './progress';
 import { clearPendingWin, readPendingWin, writePendingWin } from './pendingWin';
 import { clearLevelSnapshot, loadLevelSnapshot, saveLevelSnapshot } from './levelPersist';
 import { SANDBOX_DEFAULT_SEED, SANDBOX_KEY, emptySandbox } from './sandbox';
-import { loadSandboxState, saveSandboxState, storedScenarioJson } from './sandboxPersist';
+import { loadSandboxState, readSandboxBackup, saveSandboxState, storedScenarioJson } from './sandboxPersist';
+import { consumeShareFragment, saveSharedState } from './sharedPersist';
 
 export type Route =
   | { view: 'library' }
   | { view: 'glossary' }
   | { view: 'workspace'; kind: 'level'; levelId: string }
   | { view: 'workspace'; kind: 'sandbox' }
-  /** Snapshot restored from a share link or a YAML import (architecture § 6) — never autosaved to the sandbox slot. */
+  /** Snapshot restored from a share link or a YAML import (architecture § 6) — never autosaved to the sandbox slot, it persists to its own slot (sharedPersist, task 73). */
   | { view: 'workspace'; kind: 'shared' };
 
 export type Selection = { kind: 'block'; id: string } | { kind: 'edge'; id: string } | null;
@@ -110,6 +111,10 @@ interface EditorState {
    *  unreadable and its raw bytes were backed up to praxis.sandbox.v1.bak —
    *  SandboxPanel surfaces the warning; the next openSandbox re-evaluates it. */
   sandboxNote: Message | null;
+  /** A backup of an unreadable autosave is available in praxis.sandbox.v1.bak
+   *  (task 73 #3) — SandboxPanel offers the explicit restore-from-backup button
+   *  (restoreSandboxBackup) instead of silently dropping the work. */
+  sandboxBackup: boolean;
   /** Task 71: a finished run's win is COMPUTED but not yet COUNTED —
    *  `solved:true` and the victory banner are released only once the run has
    *  been watched (the replay plays out to the end of the log) or the user
@@ -157,7 +162,15 @@ interface EditorState {
   setParam(id: string, value: ParamValue): void;
   /** Sandbox only: edit a placed block's catalog param (levels keep authored params). */
   setBlockParam(blockId: string, name: string, value: ParamValue): void;
-  setToggle(toggleId: string | null): void;
+  /** Switch the active level variant (§ Level toggles). The switch replaces the
+   *  working document with the variant materialized over the base snapshot, so
+   *  when that discards document edits (made here or restored from the working
+   *  snapshot) the switch is gated on the `confirm` callback — declined means
+   *  nothing changes. The switch never destroys undo/redo history: it is itself
+   *  one reversible gesture (undo returns the edits and the selector together).
+   *  `confirm` defaults to the native dialog where one exists (the UI passes a
+   *  localized window.confirm closure). */
+  setToggle(toggleId: string | null, confirm?: () => boolean): void;
   run(): void;
   /** Task 71: count the computed win — the release path of `winPending`. */
   releaseWin(): void;
@@ -170,6 +183,9 @@ interface EditorState {
   stepPlayback(): void;
   setSeed(seed: number): void;
   saveSandbox(): void;
+  /** Task 73 #3: explicit recovery — salvage the backed-up bytes of an
+   *  unreadable autosave (praxis.sandbox.v1.bak) back into the workspace. */
+  restoreSandboxBackup(): void;
   exportSandbox(): void;
   importScenario(text: string): ValidationResult & { scenario?: Scenario };
   sharePayload(): SharePayload | null;
@@ -222,6 +238,12 @@ function withScenario(state: EditorState, mutate: (s: Scenario) => void): Partia
 interface HistoryEntry {
   before: Scenario;
   after: Scenario;
+  /** Active level toggle around the gesture (§ Level toggles): a variant switch
+   *  is one reversible gesture (task 73), so undo/redo restore the Variant
+   *  selector together with the document. Plain document gestures record the
+   *  same toggle on both sides. */
+  beforeToggle: string | null;
+  afterToggle: string | null;
 }
 
 /** A scenario mutation that participates in undo/redo. While a drag gesture is
@@ -236,9 +258,46 @@ function withHistory(state: EditorState, mutate: (s: Scenario) => void): Partial
   mutate(next);
   return {
     scenario: next,
-    undoStack: [...state.undoStack, { before, after: next }],
+    undoStack: [...state.undoStack, { before, after: next, beforeToggle: state.activeToggle, afterToggle: state.activeToggle }],
     redoStack: [],
   };
+}
+
+/** JSON with object keys in sorted order — a semantic document compare that is
+ *  immune to key-order churn (a restored snapshot is schema-rebuilt and may
+ *  order its keys differently from a structuredClone of the authored one). */
+function canonicalJson(value: unknown): string {
+  const norm = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(norm);
+    if (v && typeof v === 'object') {
+      const src = v as Record<string, unknown>;
+      const out: Record<string, unknown> = {};
+      for (const k of Object.keys(src).sort()) out[k] = norm(src[k]);
+      return out;
+    }
+    return v;
+  };
+  return JSON.stringify(norm(value));
+}
+
+/** The document the CURRENT variant materializes (§ Level toggles) — what the
+ *  workspace holds without user edits. A working document that differs from it
+ *  carries work (edits made here or restored from the snapshot) that a variant
+ *  switch would discard — the confirmation gate of setToggle (task 73 #1). */
+function materializedVariant(state: EditorState): Scenario | null {
+  const base = state.baseScenario;
+  if (!base || base.kind !== 'Level' || !state.scenario) return null;
+  const toggle = state.activeToggle ? base.toggles.find((t) => t.id === state.activeToggle) : undefined;
+  return toggle ? applyToggle(base, toggle) : structuredClone(base);
+}
+
+/** Fallback confirmation for callers that bring none — the UI passes a
+ *  localized window.confirm closure; outside the browser there is no dialog to
+ *  ask and the caller opted into the switch by invoking setToggle. */
+function defaultConfirm(): boolean {
+  return typeof globalThis.confirm === 'function'
+    ? globalThis.confirm('Switching the variant discards the edits made in this workspace. Continue?')
+    : true;
 }
 
 // Run identity — the monotonic counter run() stamps into runId. Date.now()
@@ -254,7 +313,9 @@ const runContexts = new Map<string, { levelId: string | null }>();
 const RESET_RUN: Partial<EditorState> = {
   selection: null,
   pendingWire: null,
-  // history never crosses a level/scenario load or a variant switch (mc-60)
+  // history never crosses a level/scenario load (mc-60). A variant switch is
+  // NOT a load boundary anymore (task 73 #1): setToggle keeps its history and
+  // overrides these two fields after spreading this reset.
   undoStack: [],
   redoStack: [],
   gestureBefore: null,
@@ -311,6 +372,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   shareNote: '',
   sandboxConflict: false,
   sandboxNote: null,
+  sandboxBackup: false,
   winPending: false,
   winReleased: false,
   winLevelId: null,
@@ -383,6 +445,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       stormGroup: null,
       heat: false,
       sandboxNote: restored.backedUp ? { key: 'sandbox.unreadable' } : null,
+      sandboxBackup: restored.backedUp,
     });
   },
 
@@ -606,18 +669,40 @@ export const useStore = create<EditorState>()((set, get) => ({
 
   // § Level toggles: a variant is a patch over the BASE snapshot, so switching
   // re-derives the working snapshot from `baseScenario` (edits to blocks/edges
-  // since opening are discarded; parameter values persist — `parameters` are
-  // shared by all variants). Pre-run control: refused while a run is in flight.
-  setToggle: (toggleId) => {
+  // since opening are discarded — task 73 #1: behind a confirmation, and
+  // recoverable with undo; parameter values persist — `parameters` are shared
+  // by all variants). Pre-run control: refused while a run is in flight.
+  setToggle: (toggleId, confirm) => {
     const st = get();
     const base = st.baseScenario;
     if (st.route.view !== 'workspace' || st.route.kind !== 'level') return;
-    if (!base || base.kind !== 'Level' || st.runStatus === 'running') return;
+    if (!base || base.kind !== 'Level' || !st.scenario || st.runStatus === 'running') return;
+    // re-selecting the active variant changes nothing — no prompt, no history
+    if (toggleId === st.activeToggle) return;
     const toggle = toggleId === null ? undefined : base.toggles.find((t) => t.id === toggleId);
     if (toggleId !== null && !toggle) return;
+    // Task 73 #1: the switch re-derives the document from the base snapshot,
+    // discarding edits — when the working document carries work the switch is
+    // gated on an explicit confirmation. Declined: scenario, history and the
+    // selector all stay exactly as they were.
+    const pristine = materializedVariant(st);
+    const discardsWork = pristine !== null && canonicalJson(pristine) !== canonicalJson(st.scenario);
+    if (discardsWork && !(confirm ?? defaultConfirm)()) return;
     const scenario = toggle ? applyToggle(base, toggle) : structuredClone(base);
     playback.reset();
-    set({ scenario, activeToggle: toggleId, ...RESET_RUN });
+    set({
+      scenario,
+      activeToggle: toggleId,
+      ...RESET_RUN,
+      // Task 73 #1: the switch never erases history — it is itself one
+      // reversible gesture, so undo returns the confirmed-away edits AND the
+      // previous variant selection; redo stays reachable.
+      undoStack: [
+        ...st.undoStack,
+        { before: st.scenario, after: scenario, beforeToggle: st.activeToggle, afterToggle: toggleId },
+      ],
+      redoStack: st.redoStack,
+    });
   },
 
   run: () => {
@@ -724,11 +809,17 @@ export const useStore = create<EditorState>()((set, get) => ({
   },
 
   setSeed: (seed) => {
-    set({ seed });
+    // The seed is a non-negative integer everywhere in the contract
+    // (determinism): a negative value used to reach the sandbox autosave
+    // through scenario.seed and make the envelope fail schema validation on
+    // restore — wiping the sandbox on reload (task 73 #3). Clamp at the single
+    // entry point; the input adds min=0 on top.
+    const value = Number.isFinite(seed) ? Math.max(0, Math.trunc(seed)) : 0;
+    set({ seed: value });
     const st = get();
     if (st.route.view === 'workspace' && st.route.kind === 'sandbox' && st.scenario) {
       set(withScenario(st, (s) => {
-        s.seed = seed;
+        s.seed = value;
       }));
     }
   },
@@ -739,6 +830,38 @@ export const useStore = create<EditorState>()((set, get) => ({
     // sandbox-only) — a level/shared document never lands there
     if (!scenario || scenario.kind !== 'SandboxScenario') return;
     saveSandboxState({ scenario, params: paramValues });
+  },
+
+  // Task 73 #3: the explicit recovery of an unreadable autosave. The salvage
+  // (readSandboxBackup) may repair what the silent restore path must not
+  // (unknown fields from a newer version, out-of-range scalars); when nothing
+  // is recoverable the workspace stays as-is, the note explains and the .bak
+  // bytes are never deleted.
+  restoreSandboxBackup: () => {
+    const st = get();
+    if (st.route.view !== 'workspace' || st.route.kind !== 'sandbox') return;
+    const restored = readSandboxBackup();
+    if (!restored) {
+      set({ sandboxNote: { key: 'sandbox.restoreFailed' }, sandboxBackup: true });
+      return;
+    }
+    playback.reset();
+    set({
+      route: st.route,
+      scenario: restored.scenario,
+      baseScenario: null,
+      activeToggle: null,
+      paramValues: { ...defaultsOf(restored.scenario), ...restored.params },
+      seed: restored.scenario.seed ?? SANDBOX_DEFAULT_SEED,
+      ...RESET_RUN,
+      paletteHit: null,
+      playing: false,
+      storm: false,
+      stormGroup: null,
+      heat: false,
+      sandboxNote: null,
+      sandboxBackup: false,
+    });
   },
 
   exportSandbox: () => {
@@ -835,9 +958,11 @@ export const useStore = create<EditorState>()((set, get) => ({
     if (!entry || !st.scenario || st.gestureBefore) return;
     set({
       scenario: structuredClone(entry.before),
+      // the Variant selector rewinds with the document (task 73 #1)
+      activeToggle: entry.beforeToggle,
       undoStack: st.undoStack.slice(0, -1),
       // the same canonical entry returns to the redo stack
-      redoStack: [...st.redoStack, { before: entry.before, after: entry.after }],
+      redoStack: [...st.redoStack, { before: entry.before, after: entry.after, beforeToggle: entry.beforeToggle, afterToggle: entry.afterToggle }],
     });
   },
 
@@ -847,10 +972,11 @@ export const useStore = create<EditorState>()((set, get) => ({
     if (!entry || !st.scenario || st.gestureBefore) return;
     set({
       scenario: structuredClone(entry.after),
+      activeToggle: entry.afterToggle,
       redoStack: st.redoStack.slice(0, -1),
       // the same canonical entry returns to the undo stack — undo of a redo
       // must restore the pre-redo document (entry.before), not the redone one
-      undoStack: [...st.undoStack, { before: entry.before, after: entry.after }],
+      undoStack: [...st.undoStack, { before: entry.before, after: entry.after, beforeToggle: entry.beforeToggle, afterToggle: entry.afterToggle }],
     });
   },
 
@@ -871,7 +997,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       changed && st.scenario
         ? {
             gestureBefore: null,
-            undoStack: [...st.undoStack, { before, after: st.scenario }],
+            undoStack: [...st.undoStack, { before, after: st.scenario, beforeToggle: st.activeToggle, afterToggle: st.activeToggle }],
             redoStack: [],
           }
         : { gestureBefore: null },
@@ -1005,6 +1131,29 @@ useStore.subscribe((state, prev) => {
   if (state.scenario.kind !== 'SandboxScenario') return;
   saveSandboxState({ scenario: state.scenario, params: state.paramValues });
   if (state.sandboxConflict) useStore.setState({ sandboxConflict: false });
+});
+
+// Shared/imported workspace autosave (task 73 #2): a `shared` route (share
+// link, YAML import, community open) used to persist NOWHERE — F5 threw the
+// whole session away. The working triple (scenario + params + seed) now
+// autosaves to its own slot (sharedPersist) on open — so an imported snapshot
+// survives a reload even untouched — and on every change afterwards.
+useStore.subscribe((state, prev) => {
+  if (state.route.view !== 'workspace' || state.route.kind !== 'shared' || !state.scenario) return;
+  const loaded = state.route !== prev.route; // openShared — a load, not an edit
+  if (loaded) {
+    // the load itself seeds the record (a share link / import has no other
+    // source to reload from) but keeps its URL — the link still owns it
+    saveSharedState({ scenario: state.scenario, params: state.paramValues, seed: state.seed });
+    return;
+  }
+  if (state.scenario === prev.scenario && state.paramValues === prev.paramValues && state.seed === prev.seed) return;
+  const saved = saveSharedState({ scenario: state.scenario, params: state.paramValues, seed: state.seed });
+  // an edit diverges the session from a stale #s= fragment: the link would
+  // re-open its ORIGINAL payload on reload and clobber this record, so once
+  // the edit is safely persisted the link is consumed (URL cleaned, not
+  // navigated). Without a successful save the link stays — the safer fallback.
+  if (saved) consumeShareFragment();
 });
 
 // Cross-tab sandbox conflict (mc-56): `praxis.sandbox.v1` is one shared

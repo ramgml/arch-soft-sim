@@ -4,7 +4,7 @@
 // (record schema + level id in CONTENT); broken or stale bytes fall back to the
 // authored snapshot WITHOUT being deleted — only the explicit «Reset level»
 // removes them. Storage volume is LRU-capped.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LEVEL_INDEX_KEY,
   LEVEL_SNAPSHOT_LIMIT,
@@ -187,5 +187,41 @@ describe('level working-state persistence', () => {
     clearLevelSnapshot('worker-pool');
     expect(storage.getItem(levelSnapshotKey('worker-pool'))).toBeNull();
     expect(JSON.parse(storage.getItem(LEVEL_INDEX_KEY) as string)).not.toContain('worker-pool');
+  });
+
+  it('the LRU cap covers every core level — a full playthrough never evicts (task 73 #4)', () => {
+    const snap = {
+      scenario: structuredClone(CONTENT.levels.get('worker-pool')!),
+      paramValues: {},
+      activeToggle: null,
+    };
+    const ids = [...CONTENT.levels.keys()];
+    expect(LEVEL_SNAPSHOT_LIMIT).toBeGreaterThanOrEqual(19); // LRU >= 19 (task 73 #4)
+    expect(LEVEL_SNAPSHOT_LIMIT).toBeGreaterThanOrEqual(ids.length); // …and every core level fits
+    for (const id of ids) {
+      expect(saveLevelSnapshot(id, snap, storage)).toEqual([]); // nothing evicted on the way
+    }
+    for (const id of ids) {
+      expect(storage.getItem(levelSnapshotKey(id))).not.toBeNull();
+    }
+    expect(JSON.parse(storage.getItem(LEVEL_INDEX_KEY) as string)).toHaveLength(ids.length);
+  });
+
+  it('an eviction above the cap warns and is reported — never silent (task 73 #4)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const snap = {
+        scenario: structuredClone(CONTENT.levels.get('worker-pool')!),
+        paramValues: {},
+        activeToggle: null,
+      };
+      for (let i = 0; i < LEVEL_SNAPSHOT_LIMIT; i++) saveLevelSnapshot(`lvl-${i}`, snap, storage);
+      const evicted = saveLevelSnapshot('lvl-overflow', snap, storage);
+      expect(evicted).toEqual(['lvl-0']); // least recently saved — and told about
+      expect(storage.getItem(levelSnapshotKey('lvl-0'))).toBeNull();
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
