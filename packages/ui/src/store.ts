@@ -7,6 +7,7 @@ import type { Finding, LevelToggle, PackDocument, Scenario, ScenarioFault, Sandb
 import type { ObjectiveResult, RunConfig, RunStatus } from '@praxis/engine';
 import type { LogEvent } from '@praxis/engine';
 import { BASE_FILES, CONTENT, applyContent } from './content';
+import { paletteBlockDecl } from './palette';
 import { modeOfAbstraction } from './profiles';
 import { engine } from './engineClient';
 import { playback } from './playback';
@@ -166,17 +167,20 @@ function defaultsOf(scenario: Scenario): Record<string, ParamValue> {
 }
 
 function catalogDefaults(type: string): Record<string, ParamValue> {
-  const decl = blockDecl(type);
+  // core § 3 types and registered pack types (§ 8) both carry param decls
+  const decl = paletteBlockDecl(type);
   const params: Record<string, ParamValue> = {};
   if (decl) for (const [name, p] of Object.entries(decl.params)) params[name] = p.default;
   return params;
 }
 
 function uniqueBlockId(type: string, scenario: Scenario): string {
+  // block ids are kebab-case (schema): pack types drop their `<packId>/` prefix
+  const base = type.includes('/') ? (type.split('/').pop() ?? type) : type;
   const taken = new Set(scenario.blocks.map((b) => b.id));
   let n = scenario.blocks.length + 1;
-  while (taken.has(`${type}-${n}`)) n++;
-  return `${type}-${n}`;
+  while (taken.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
 }
 
 function withScenario(state: EditorState, mutate: (s: Scenario) => void): Partial<EditorState> {
@@ -423,7 +427,8 @@ export const useStore = create<EditorState>()((set, get) => ({
 
   addBlock: (type) => {
     const st = get();
-    if (!st.scenario || !blockDecl(type)) return;
+    // palette types are clickable: core catalog (§ 3) or a loaded pack type (§ 8)
+    if (!st.scenario || !paletteBlockDecl(type)) return;
     const n = st.scenario.blocks.length;
     set({
       ...withHistory(st, (s) => {

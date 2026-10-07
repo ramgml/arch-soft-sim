@@ -8,6 +8,7 @@ import { useSyncExternalStore, useState } from 'react';
 import { CORE_MODES } from '@praxis/schema';
 import type { Scenario } from '@praxis/schema';
 import { CONTENT } from '../content';
+import { trackPaletteTypes } from '../palette';
 import { readSolved, subscribeSolved } from '../progress';
 import { useStore } from '../store';
 import { localizedTitle, useT, type Locale } from '../i18n';
@@ -128,6 +129,8 @@ export function Library() {
         const title = localizedTitle(meta, locale);
         // the card stays bilingual: the other language under the title
         const altTitle = locale === 'ru' ? meta.title : meta.titleRu;
+        // palette composition badge (§ 12): the union of the track's palettes
+        const palette = trackPaletteTypes(trackId);
         // mission progress: x/y solved across the WHOLE track (no mode filter)
         const solvedCount = trackLevels.filter(({ id }) => solved[id]?.solved).length;
         const pct = trackLevels.length ? Math.round((100 * solvedCount) / trackLevels.length) : 0;
@@ -135,6 +138,11 @@ export function Library() {
           <section key={trackId} className="card" data-testid={`track-${trackId}`}>
             <h2>{title}</h2>
             {altTitle && altTitle !== title && <p className="muted">{altTitle}</p>}
+            {palette.length > 0 && (
+              <span className="badge" data-testid={`track-palette-${trackId}`} title={palette.join(', ')}>
+                {t('track.palette', { count: palette.length })}
+              </span>
+            )}
             <div className="progress">
               <div className="progress-track">
                 <div className="progress-fill" style={{ width: `${pct}%` }} />

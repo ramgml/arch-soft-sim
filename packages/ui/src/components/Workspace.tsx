@@ -1,8 +1,10 @@
 // Workspace — palette (left) + Pixi canvas (center) + right panel with run
 // controls, run inspector (mode metrics), inspector, objectives, metrics, hint
 // box and sandbox extras. The toolbar hosts the language-profile switcher
-// (data-model § 9, mc-20), the mode selector, which re-filters the palette and
-// is saved in the scenario (§ 2 metadata.mode), the event-storming workbench
+// (data-model § 9, mc-20), the mode selector — sandbox only: a level/shared
+// snapshot has its mode fixed by metadata.mode (§ 2), so the selector is
+// disabled there and the palette never re-filters under a level (its blocks
+// come from the track's palettes, § 12), — the event-storming workbench
 // (sandbox, ddd/clean: empty-canvas click = domain-event sticker, group select
 // = declaration-order bounded-context membership), and the level-toggle
 // control (§ Level toggles): named variants, switched BEFORE the run.
@@ -81,7 +83,7 @@ export function Workspace() {
 
   return (
     <div className="workspace">
-      <Palette mode={scenario.metadata.mode} />
+      <Palette />
       <CanvasHost />
       <aside className="right-panel">
         <div className="toolbar">
@@ -134,6 +136,8 @@ export function Workspace() {
             data-testid="mode-select"
             value={scenario.metadata.mode}
             onChange={(e) => setMode(e.target.value)}
+            disabled={route.kind !== 'sandbox'}
+            title={route.kind === 'sandbox' ? 'Simulation mode (saved in the scenario, § 2)' : 'The mode is fixed by the level/snapshot (§ 2 metadata.mode)'}
             aria-label="Mode"
           >
             {CORE_MODES.map((m) => (
