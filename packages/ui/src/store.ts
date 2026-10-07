@@ -4,7 +4,7 @@
 import { create } from 'zustand';
 import { applyToggle, blockDecl, dumpScenario, loadScenarioText } from '@praxis/schema';
 import type { Finding, LevelToggle, PackDocument, Scenario, ScenarioFault, SharePayload, ValidationResult } from '@praxis/schema';
-import type { ObjectiveResult, RunConfig, RunStatus } from '@praxis/engine';
+import type { DeadlockDiagnostics, ObjectiveResult, RunConfig, RunStatus } from '@praxis/engine';
 import type { LogEvent } from '@praxis/engine';
 import { BASE_FILES, CONTENT, applyContent } from './content';
 import { paletteBlockDecl } from './palette';
@@ -31,6 +31,16 @@ export type Route =
 export type Selection = { kind: 'block'; id: string } | { kind: 'edge'; id: string } | null;
 
 export type ParamValue = number | boolean | string;
+
+/** Engine § 7 run diagnostics (run:end.diagnostics, § 8.3 transport): the
+ *  deadlock wait-for cycle (participants + waiter→holder edges per resource
+ *  block) and the run-gate findings of an `invalid` run. The raw payload — ids
+ *  and finding messages pass through untranslated (e2e contract). */
+export interface RunDiagnostics {
+  deadlock?: DeadlockDiagnostics;
+  violations?: Finding[];
+  reachedBound?: number;
+}
 
 export interface NewParamInput {
   id: string;
@@ -128,6 +138,14 @@ interface EditorState {
   /** The replay of the finished run's log has played to its end — the run was
    *  WATCHED (RunControls result badge: computed → played). */
   replayDone: boolean;
+  /** Engine § 7 diagnostics of the finished run (deadlock wait-for cycle /
+   *  run-gate violations): what RunInspector lists and the canvas highlights.
+   *  Cleared together with the rest of the run state. */
+  diagnostics: RunDiagnostics | null;
+  /** The engine failed mid-run or the worker died (DoD 4): the run state is
+   *  reset and this localized note (i18n Message) is shown by RunControls
+   *  until the next run/navigation. */
+  runError: Message | null;
 
   openLibrary(): void;
   openLevel(levelId: string): void;
@@ -172,6 +190,9 @@ interface EditorState {
    *  localized window.confirm closure). */
   setToggle(toggleId: string | null, confirm?: () => boolean): void;
   run(): void;
+  /** Cancel the run in flight (Stop button): terminates the engine worker and
+   *  resets the run state — the next Run starts fresh. */
+  stopRun(): void;
   /** Task 71: count the computed win — the release path of `winPending`. */
   releaseWin(): void;
   setSpeed(speed: number): void;
@@ -328,6 +349,8 @@ const RESET_RUN: Partial<EditorState> = {
   winReleased: false,
   winLevelId: null,
   replayDone: false,
+  diagnostics: null,
+  runError: null,
 };
 
 /** § Level toggles — the Variant selector is a level-workspace control only:
@@ -377,6 +400,8 @@ export const useStore = create<EditorState>()((set, get) => ({
   winReleased: false,
   winLevelId: null,
   replayDone: false,
+  diagnostics: null,
+  runError: null,
 
   openLibrary: () => {
     playback.reset();
@@ -760,8 +785,36 @@ export const useStore = create<EditorState>()((set, get) => ({
       undoStack: [],
       redoStack: [],
       gestureBefore: null,
+      diagnostics: null,
+      runError: null,
     });
     engine.run(config);
+  },
+
+  // DoD 3: Stop cancels the run in flight. The engine is synchronous inside
+  // its worker, so the cancellation is a worker terminate (engineClient.stop) —
+  // no further messages of this run can arrive. Run state goes back to idle
+  // and the next Run starts fresh; the aborted run computes nothing.
+  stopRun: () => {
+    const st = get();
+    if (st.runStatus !== 'running' || st.activeRunId === null) return;
+    engine.stop();
+    runContexts.delete(st.activeRunId);
+    playback.reset();
+    set({
+      runStatus: null,
+      activeRunId: null,
+      metrics: {},
+      objectives: null,
+      events: [],
+      playing: false,
+      winPending: false,
+      winReleased: false,
+      winLevelId: null,
+      replayDone: false,
+      diagnostics: null,
+      runError: null,
+    });
   },
 
   // Task 71: count the computed win — the ONLY place `solved:true` is written.
@@ -1076,6 +1129,11 @@ engine.on({
     if (!ctx) return; // foreign run id — nothing of ours
     runContexts.delete(m.runId);
     const objectives = m.objectives as ObjectiveResult[];
+    // Engine § 7 diagnostics ride along run:end: the deadlock wait-for cycle
+    // (waiter/holder/blockId + participants) and the run-gate violations of an
+    // `invalid` run. Stored as-is for the RunInspector list and the canvas
+    // highlight (DoD 1/2) — ids stay untranslated.
+    const diagnostics = (m.diagnostics as RunDiagnostics | undefined) ?? null;
     // Task 71: a win is COMPUTED here but NOT counted — `solved:true`
     // (architecture § 7) is written only when the run has been watched (the
     // replay plays out to the end of the log) or the user confirms the result
@@ -1098,7 +1156,9 @@ engine.on({
     useStore.setState({
       runStatus: m.status as RunStatus,
       objectives,
+      diagnostics,
       activeRunId: null,
+      runError: null,
       winPending: win,
       winReleased: false,
       winLevelId: ctx.levelId,
@@ -1110,6 +1170,31 @@ engine.on({
     // played out between the log:events and run:end messages counts as watched
     if (win && playback.playedOut) useStore.getState().releaseWin();
     useStore.setState({ playing: playback.playing });
+  },
+  // DoD 4: the engine failed mid-run (a thrown primitive) or the worker died
+  // (onerror). The run never finished — the run state is RESET to idle and a
+  // localized note (Message) is parked for RunControls; without this the store
+  // would stay `running` until a reload. Orphaned runs paint nothing here.
+  error: (m) => {
+    const ctx = runContexts.get(m.runId);
+    if (ctx) runContexts.delete(m.runId);
+    const st = useStore.getState();
+    if (m.runId !== st.activeRunId) return; // foreign/orphaned run — not ours
+    playback.reset();
+    useStore.setState({
+      runStatus: null,
+      activeRunId: null,
+      metrics: {},
+      objectives: null,
+      events: [],
+      playing: false,
+      winPending: false,
+      winReleased: false,
+      winLevelId: null,
+      replayDone: false,
+      diagnostics: null,
+      runError: { key: 'run.engineError', params: { error: m.error } },
+    });
   },
 });
 

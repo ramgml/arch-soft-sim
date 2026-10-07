@@ -42,6 +42,8 @@ const COLORS = {
   dot: 0x0891b2,
   wire: 0x0891b2,
   faultStroke: 0xdc2626,
+  /** deadlock wait-for cycle highlight (engine § 7 diagnostics, task 74) */
+  deadlockStroke: 0xf59e0b,
   label: 0x0f172a,
   portStroke: 0xffffff,
 };
@@ -452,12 +454,24 @@ export function CanvasHost() {
           dots.circle(d.x, d.y, 4).fill(COLORS.dot);
         }
         faultG.clear();
-        const { pendingWire, scenario } = useStore.getState();
+        const { pendingWire, scenario, diagnostics } = useStore.getState();
         if (scenario) {
           for (const id of activeFaultTargets(scenario.faults, playback.virtualTime)) {
             const b = scenario.blocks.find((bl) => bl.id === id);
             if (!b) continue;
             faultG.rect(b.x - 3, b.y - 3, BLOCK_W + 6, BLOCK_H + 6).stroke({ width: 2.5, color: COLORS.faultStroke, alpha: 0.9 });
+          }
+          // task 74 DoD 1: after a deadlock final the wait-for cycle highlights
+          // — its resource blocks (edge blockId) and any participant that is a
+          // block — complementing the RunInspector participant list
+          const deadlock = diagnostics?.deadlock;
+          if (deadlock) {
+            const ids = new Set([...deadlock.waitForEdges.map((e) => e.blockId), ...deadlock.participants]);
+            for (const id of ids) {
+              const b = scenario.blocks.find((bl) => bl.id === id);
+              if (!b) continue;
+              faultG.rect(b.x - 3, b.y - 3, BLOCK_W + 6, BLOCK_H + 6).stroke({ width: 2.5, color: COLORS.deadlockStroke, alpha: 0.9 });
+            }
           }
         }
         rubber.clear();

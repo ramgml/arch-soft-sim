@@ -557,6 +557,18 @@ button:focus-visible {
   opacity: 0.9;
 }
 
+/* engine failure note (task 74 DoD 4): the run was aborted mid-flight —
+   a red banner with the localized report, raw engine text as a parameter */
+.banner-error {
+  background: #fee2e2;
+  border: 1px solid #fca5a5;
+  color: #b91c1c;
+  font-weight: 600;
+  font-size: 12px;
+  box-shadow: none;
+  animation: none;
+}
+
 /* computed-but-uncounted win (task 71): informational — deliberately NOT the
    victory gradient, no confetti, until the run is watched or confirmed */
 .banner-pending {
