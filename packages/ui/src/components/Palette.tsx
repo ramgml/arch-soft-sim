@@ -10,8 +10,10 @@ import type { BlockDecl } from '@praxis/schema';
 import { useStore } from '../store';
 import { paletteBlockDecl, workspacePaletteTypes } from '../palette';
 import { BLOCK_ABSTRACTION, blockLabel, blockTooltip } from '../profiles';
+import { useT } from '../i18n';
 
 export function Palette() {
+  const t = useT();
   const addBlock = useStore((s) => s.addBlock);
   const profileId = useStore((s) => s.profileId);
   const paletteHit = useStore((s) => s.paletteHit);
@@ -23,8 +25,8 @@ export function Palette() {
     .filter((b): b is BlockDecl => b !== undefined);
   const anyHit = allowed.some((b) => BLOCK_ABSTRACTION[b.id] === paletteHit);
   return (
-    <nav className="palette" aria-label="Block palette">
-      <h3>Blocks</h3>
+    <nav className="palette" aria-label={t('palette.label')}>
+      <h3>{t('palette.title')}</h3>
       {allowed.map((b) => {
         const hit = BLOCK_ABSTRACTION[b.id] === paletteHit;
         // catalog hint pair (EN + RU, mc-38) plus the profile term line under an active profile
@@ -41,8 +43,9 @@ export function Palette() {
           </button>
         );
       })}
+      {/* port names `out`/`in` are ids — only the words around them translate */}
       <p className="palette-hint">
-        Click a block to add it. Click an <b>out</b> port, then an <b>in</b> port to wire. Drag to move. Del removes selection.
+        {t('palette.hint1')} <b>out</b> {t('palette.hint2')} <b>in</b> {t('palette.hint3')}
       </p>
     </nav>
   );

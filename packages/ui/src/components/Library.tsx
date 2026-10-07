@@ -67,7 +67,7 @@ export function Library() {
   return (
     <div className="library" data-version={contentVersion}>
       <div className="toolbar">
-        <h1>Praxis — Architecture &amp; Software Simulation</h1>
+        <h1>{t('library.title')}</h1>
         <button data-testid="tab-library" className={tab === 'library' ? 'storm-on' : ''} onClick={() => setTab('library')}>
           {t('nav.library')}
         </button>
@@ -84,7 +84,7 @@ export function Library() {
             data-testid="locale-switch"
             value={locale}
             onChange={(e) => setLocale(e.target.value as Locale)}
-            aria-label="Language"
+            aria-label={t('locale.aria')}
           >
             <option value="en">EN</option>
             <option value="ru">RU</option>
@@ -103,7 +103,7 @@ export function Library() {
             data-testid="mode-filter"
             value={modeFilter}
             onChange={(e) => setModeFilter(e.target.value)}
-            aria-label="Mode filter"
+            aria-label={t('library.modeFilter')}
           >
             <option value="all">{t('filter.allModes')}</option>
             {CORE_MODES.map((m) => (
@@ -159,15 +159,15 @@ export function Library() {
                     <button data-testid={`level-${id}`} onClick={() => openLevel(id)}>
                       {localizedTitle(level.metadata, locale)}
                       {diff && (
-                        <span className="diff" title={`difficulty ${diff}/5`}>
+                        <span className="diff" title={t('library.difficulty', { value: diff })}>
                           {'●'.repeat(diff)}
                           <span className="diff-off">{'●'.repeat(5 - diff)}</span>
                         </span>
                       )}
                     </button>
                     {solved[id]?.solved && (
-                      <span data-testid={`level-solved-${id}`} className="badge" title="completed">
-                        ✓ completed
+                      <span data-testid={`level-solved-${id}`} className="badge" title={t('library.completedTitle')}>
+                        {t('library.completed')}
                       </span>
                     )}
                   </li>
@@ -183,7 +183,7 @@ export function Library() {
         data-testid="sandbox-card"
         onClick={openSandbox}
         role="button"
-        aria-label="Open sandbox"
+        aria-label={t('sandbox.open')}
       >
         <h2>{t('sandbox.title')}</h2>
         <p className="muted">{t('sandbox.tagline')}</p>

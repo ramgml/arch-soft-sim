@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { FAULT_ACTIONS } from '@praxis/schema';
 import type { FaultAction } from '@praxis/schema';
+import { useT } from '../i18n';
 import { useStore } from '../store';
 
 /** Moment slider horizon: the scenario's own time budget when finite. */
@@ -26,6 +27,7 @@ function needsParams(action: FaultAction): boolean {
 }
 
 export function FaultsPanel() {
+  const t = useT();
   const scenario = useStore((s) => s.scenario);
   const addFault = useStore((s) => s.addFault);
   const removeFault = useStore((s) => s.removeFault);
@@ -57,31 +59,32 @@ export function FaultsPanel() {
 
   return (
     <section data-testid="faults-panel" className="editor">
-      <h2>Faults</h2>
+      <h2>{t('faults.title')}</h2>
       <ul className="editor-list">
         {scenario.faults.map((f, i) => (
           <li key={i} data-testid={`fault-row-${i}`}>
+            {/* fault actions/targets are engine ids — untranslated */}
             <span>
               {formatUs(f.at)} · {f.action} → {f.target}
               {f.params ? ` (${Object.entries(f.params).map(([k, v]) => `${k}=${v}`).join(', ')})` : ''}
             </span>
-            <button data-testid={`fault-remove-${i}`} aria-label={`Remove fault ${i}`} onClick={() => removeFault(i)}>
+            <button data-testid={`fault-remove-${i}`} aria-label={t('faults.remove', { index: i })} onClick={() => removeFault(i)}>
               ✕
             </button>
           </li>
         ))}
-        {scenario.faults.length === 0 && <li className="muted">no faults — the run is clean</li>}
+        {scenario.faults.length === 0 && <li className="muted">{t('faults.empty')}</li>}
       </ul>
 
       <div className="row">
-        <select data-testid="fault-new-action" value={action} onChange={(e) => setAction(e.target.value as FaultAction)} aria-label="Fault action">
+        <select data-testid="fault-new-action" value={action} onChange={(e) => setAction(e.target.value as FaultAction)} aria-label={t('faults.action')}>
           {FAULT_ACTIONS.map((a) => (
             <option key={a} value={a}>
               {a}
             </option>
           ))}
         </select>
-        <select data-testid="fault-new-target" value={effectiveTarget} onChange={(e) => setTarget(e.target.value)} aria-label="Fault target">
+        <select data-testid="fault-new-target" value={effectiveTarget} onChange={(e) => setTarget(e.target.value)} aria-label={t('faults.target')}>
           {blockIds.map((id) => (
             <option key={id} value={id}>
               {id}
@@ -97,7 +100,7 @@ export function FaultsPanel() {
           max={max}
           step={500_000}
           value={Math.min(at, max)}
-          aria-label="Fault moment, virtual time"
+          aria-label={t('faults.momentSlider')}
           onChange={(e) => setAt(Number.parseInt(e.target.value, 10) || 0)}
         />
         <input
@@ -105,19 +108,19 @@ export function FaultsPanel() {
           type="number"
           min={0}
           value={at}
-          aria-label="Fault moment, microseconds"
+          aria-label={t('faults.moment')}
           onChange={(e) => setAt(Number.parseInt(e.target.value, 10) || 0)}
         />
       </div>
       {needsParams(action) && (
         <div className="row">
-          <input data-testid="fault-new-shard" type="number" min={0} value={shard} aria-label="Shard" onChange={(e) => setShard(e.target.value)} />
-          <input data-testid="fault-new-replica" type="number" min={0} value={replica} aria-label="Replica" onChange={(e) => setReplica(e.target.value)} />
+          <input data-testid="fault-new-shard" type="number" min={0} value={shard} aria-label={t('faults.shard')} onChange={(e) => setShard(e.target.value)} />
+          <input data-testid="fault-new-replica" type="number" min={0} value={replica} aria-label={t('faults.replica')} onChange={(e) => setReplica(e.target.value)} />
         </div>
       )}
       <div className="row">
         <button data-testid="fault-add" onClick={add} disabled={blockIds.length === 0}>
-          Add fault
+          {t('faults.add')}
         </button>
       </div>
     </section>

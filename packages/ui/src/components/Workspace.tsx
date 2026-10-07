@@ -12,7 +12,7 @@ import { useEffect } from 'react';
 import { CORE_MODES } from '@praxis/schema';
 import { useStore, visibleToggles } from '../store';
 import { localizedTitle, useT, type Locale } from '../i18n';
-import { LEVEL_HINTS } from '../hints';
+import { levelHint } from '../hints';
 import { PROFILE_IDS } from '../profiles';
 import { Palette } from './Palette';
 import { CanvasHost } from './CanvasHost';
@@ -88,30 +88,30 @@ export function Workspace() {
       <aside className="right-panel">
         <div className="toolbar">
           <button data-testid="back" onClick={openLibrary}>
-            {t('workspace.back')}
+            {t('common.back')}
           </button>
           <h1>{localizedTitle(scenario.metadata, locale)}</h1>
           {/* mc-63: HUD chips — level context at a glance (sandbox has none) */}
           {isLevel && scenario.kind === 'Level' && (
             <>
-              <span className="hud-chip" title="track">
+              <span className="hud-chip" title={t('workspace.track')}>
                 {scenario.metadata.track}
               </span>
-              <span className="hud-chip diff-chip" title={`difficulty ${scenario.metadata.difficulty}/5`}>
+              <span className="hud-chip diff-chip" title={t('library.difficulty', { value: scenario.metadata.difficulty })}>
                 {'★'.repeat(scenario.metadata.difficulty)}
                 <span className="muted">{'★'.repeat(5 - scenario.metadata.difficulty)}</span>
               </span>
             </>
           )}
           <label className="profile-switch">
-            <span className="muted">Terms</span>
+            <span className="muted">{t('workspace.terms')}</span>
             <select
               data-testid="profile-switch"
               value={profileId ?? ''}
               onChange={(e) => setProfile(e.target.value === '' ? null : e.target.value)}
-              aria-label="Language profile"
+              aria-label={t('workspace.languageProfile')}
             >
-              <option value="">ids</option>
+              <option value="">{t('workspace.ids')}</option>
               {PROFILE_IDS.map((id) => (
                 <option key={id} value={id}>
                   {id}
@@ -126,7 +126,7 @@ export function Workspace() {
               data-testid="locale-switch"
               value={locale}
               onChange={(e) => setLocale(e.target.value as Locale)}
-              aria-label="Language"
+              aria-label={t('locale.aria')}
             >
               <option value="en">EN</option>
               <option value="ru">RU</option>
@@ -137,8 +137,8 @@ export function Workspace() {
             value={scenario.metadata.mode}
             onChange={(e) => setMode(e.target.value)}
             disabled={route.kind !== 'sandbox'}
-            title={route.kind === 'sandbox' ? 'Simulation mode (saved in the scenario, § 2)' : 'The mode is fixed by the level/snapshot (§ 2 metadata.mode)'}
-            aria-label="Mode"
+            title={route.kind === 'sandbox' ? t('workspace.modeHintSandbox') : t('workspace.modeHintFixed')}
+            aria-label={t('workspace.mode')}
           >
             {CORE_MODES.map((m) => (
               <option key={m} value={m}>
@@ -150,7 +150,7 @@ export function Workspace() {
             data-testid="undo-btn"
             onClick={undo}
             disabled={undoCount === 0}
-            title="Undo (Ctrl+Z)"
+            title={t('workspace.undo')}
           >
             ↶
           </button>
@@ -158,7 +158,7 @@ export function Workspace() {
             data-testid="redo-btn"
             onClick={redo}
             disabled={redoCount === 0}
-            title="Redo (Ctrl+Shift+Z)"
+            title={t('workspace.redo')}
           >
             ↷
           </button>
@@ -175,18 +175,18 @@ export function Workspace() {
                 data-testid="storm-toggle"
                 className={storm ? 'storm-on' : ''}
                 onClick={toggleStorm}
-                title="Event storming: click an empty canvas spot to drop a domain-event sticker"
+                title={t('workspace.stormTitle')}
               >
-                Storm
+                {t('workspace.storm')}
               </button>
               {storm && (
                 <select
                   data-testid="storm-group"
                   value={stormGroup ?? ''}
                   onChange={(e) => setStormGroup(e.target.value === '' ? null : e.target.value)}
-                  aria-label="Storm group"
+                  aria-label={t('workspace.stormGroup')}
                 >
-                  <option value="">no group</option>
+                  <option value="">{t('workspace.noGroup')}</option>
                   {scenario.blocks
                     .filter((b) => b.type === 'bounded-context')
                     .map((b) => (
@@ -200,14 +200,14 @@ export function Workspace() {
           )}
           {isLevel && toggles.length > 0 && (
             <label className="profile-switch">
-              <span className="muted">Variant</span>
+              <span className="muted">{t('workspace.variant')}</span>
               <select
                 data-testid="toggle-select"
                 data-active-toggle={activeToggle ?? 'base'}
                 value={activeToggle ?? ''}
                 onChange={(e) => setToggle(e.target.value === '' ? null : e.target.value)}
                 disabled={runStatus === 'running'}
-                aria-label="Level toggle"
+                aria-label={t('workspace.levelToggle')}
               >
                 <option value="">{t('toggle.base')}</option>
                 {toggles.map((v) => (
@@ -230,7 +230,7 @@ export function Workspace() {
         <SharePanel />
         {isLevel && (
           <div className="hint" data-testid="level-hint">
-            {LEVEL_HINTS[route.levelId] ?? ''}
+            {levelHint(route.levelId, locale)}
           </div>
         )}
         {route.kind === 'sandbox' && <SandboxPanel />}

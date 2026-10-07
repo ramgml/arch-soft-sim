@@ -4,12 +4,14 @@
 // run's event log in `seq` order; at run end it receives the summary. Panels
 // are pure consumers — nothing here reaches the engine worker.
 import { useEffect, useRef, useState } from 'react';
+import { useT } from '../i18n';
 import { useStore } from '../store';
 import { CONTENT } from '../content';
 import { activeVisualizerIds, getVisualizer, packIdOfVisualizer, registerVisualizer } from '../visualizers';
 import type { VisualizerHandle } from '../visualizers';
 
 export function VisualizerPanel() {
+  const t = useT();
   const scenario = useStore((s) => s.scenario);
   const contentVersion = useStore((s) => s.contentVersion);
   const runEpoch = useStore((s) => s.runEpoch);
@@ -80,7 +82,7 @@ export function VisualizerPanel() {
   if (ids.length === 0) return null;
   return (
     <section className="metrics visualizers" data-testid="visualizers">
-      <h2>Visualizers</h2>
+      <h2>{t('visualizers.title')}</h2>
       {ids.map((id) => (
         <div key={id} className="visualizer" data-testid={`visualizer-${id}`}>
           <h3 className="viz-title">
@@ -95,7 +97,7 @@ export function VisualizerPanel() {
           />
           {loadErrors[id] ? (
             <p className="viz-error" data-testid={`visualizer-error-${id}`}>
-              failed to load: {loadErrors[id]}
+              {t('visualizers.loadError', { error: loadErrors[id] })}
             </p>
           ) : null}
         </div>

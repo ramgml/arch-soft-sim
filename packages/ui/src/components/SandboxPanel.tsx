@@ -6,12 +6,16 @@ import { useState } from 'react';
 import { CORE_CHECK_RULES, CORE_METRICS, METRIC_COMPARATORS } from '@praxis/schema';
 import type { ScenarioParamType } from '@praxis/schema';
 import { CommunityError, publishPayload } from '../community';
+import { formatMessage, localizedTitle, useT } from '../i18n';
+import type { Message } from '../i18n';
 import { useStore } from '../store';
-import { COMPARATOR_TEXT } from '../format';
+import { comparatorText } from '../format';
 
 const PARAM_TYPES: ScenarioParamType[] = ['int', 'float', 'bool', 'enum'];
 
 export function SandboxPanel() {
+  const t = useT();
+  const locale = useStore((s) => s.locale);
   const scenario = useStore((s) => s.scenario);
   const seed = useStore((s) => s.seed);
   const setSeed = useStore((s) => s.setSeed);
@@ -35,7 +39,7 @@ export function SandboxPanel() {
   const [paramDefault, setParamDefault] = useState('0');
   const [paramEnum, setParamEnum] = useState('a,b');
   const [pubTitle, setPubTitle] = useState('');
-  const [pubNote, setPubNote] = useState('');
+  const [pubNote, setPubNote] = useState<Message | null>(null);
 
   if (!scenario) return null;
 
@@ -44,16 +48,17 @@ export function SandboxPanel() {
   const publish = async () => {
     const payload = sharePayload();
     if (!payload) return;
-    const title = (pubTitle.trim() || payload.scenario.metadata.title).slice(0, 120);
-    setPubNote('publishing…');
+    const title = (pubTitle.trim() || localizedTitle(payload.scenario.metadata, locale)).slice(0, 120);
+    setPubNote({ key: 'publish.inProgress' });
     try {
       const item = await publishPayload(payload, title);
-      setPubNote(`published ${item.metadata.id}`);
+      setPubNote({ key: 'publish.published', params: { id: item.metadata.id } });
     } catch (e) {
+      // community-backend messages pass through untranslated
       setPubNote(
         e instanceof CommunityError
-          ? `publish failed (${e.code}): ${e.message}`
-          : `publish failed: ${e instanceof Error ? e.message : String(e)}`,
+          ? { key: 'publish.failedCode', params: { code: e.code, message: e.message } }
+          : { key: 'publish.failed', params: { message: e instanceof Error ? e.message : String(e) } },
       );
     }
   };
@@ -80,46 +85,51 @@ export function SandboxPanel() {
 
   return (
     <section className="sandbox-panel">
-      <h2>Sandbox</h2>
+      <h2>{t('sandbox.title')}</h2>
       <div className="row">
         <label className="param-row">
-          <span>Seed</span>
+          <span>{t('sandbox.seed')}</span>
           <input data-testid="sandbox-seed" type="number" value={seed} onChange={(e) => setSeed(Number.parseInt(e.target.value, 10) || 0)} />
         </label>
         <button data-testid="sandbox-save" onClick={saveSandbox}>
-          Save
+          {t('sandbox.save')}
         </button>
         <button data-testid="sandbox-export" onClick={exportSandbox}>
-          Export YAML
+          {t('sandbox.export')}
         </button>
       </div>
 
       <section data-testid="obj-editor" className="editor">
-        <h3>Objectives</h3>
+        <h3>{t('objectives.title')}</h3>
         <ul className="editor-list">
           {scenario.objective.map((o, i) => (
             <li key={i}>
               <span>
+                {/* metric/rule ids stay raw — only the surrounding words translate */}
                 {o.kind === 'metric'
-                  ? `metric ${o.metric.metric} ${COMPARATOR_TEXT[o.metric.comparator] ?? o.metric.comparator} ${o.metric.threshold}`
-                  : `check ${o.rule}`}
+                  ? t('sandbox.objectiveMetric', {
+                      metric: o.metric.metric,
+                      comparator: comparatorText(o.metric.comparator, locale),
+                      threshold: o.metric.threshold,
+                    })
+                  : t('sandbox.objectiveCheck', { rule: o.rule })}
               </span>
-              <button data-testid={`obj-remove-${i}`} aria-label={`Remove objective ${i}`} onClick={() => removeObjective(i)}>
+              <button data-testid={`obj-remove-${i}`} aria-label={t('sandbox.removeObjective', { index: i })} onClick={() => removeObjective(i)}>
                 ✕
               </button>
             </li>
           ))}
         </ul>
-        <h4>Add metric objective</h4>
+        <h4>{t('sandbox.addMetricObjective')}</h4>
         <div className="row">
-          <select data-testid="obj-metric" value={metric} onChange={(e) => setMetric(e.target.value)} aria-label="Metric">
+          <select data-testid="obj-metric" value={metric} onChange={(e) => setMetric(e.target.value)} aria-label={t('sandbox.metric')}>
             {CORE_METRICS.map((m) => (
               <option key={m} value={m}>
                 {m}
               </option>
             ))}
           </select>
-          <select data-testid="obj-comparator" value={comparator} onChange={(e) => setComparator(e.target.value)} aria-label="Comparator">
+          <select data-testid="obj-comparator" value={comparator} onChange={(e) => setComparator(e.target.value)} aria-label={t('sandbox.comparator')}>
             {METRIC_COMPARATORS.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -130,19 +140,19 @@ export function SandboxPanel() {
             data-testid="obj-threshold"
             type="number"
             value={threshold}
-            aria-label="Threshold"
+            aria-label={t('sandbox.threshold')}
             onChange={(e) => setThreshold(e.target.value)}
           />
           <button
             data-testid="obj-add-metric"
             onClick={() => addMetricObjective(metric, comparator, Number.parseFloat(threshold) || 0)}
           >
-            Add
+            {t('common.add')}
           </button>
         </div>
-        <h4>Add check objective</h4>
+        <h4>{t('sandbox.addCheckObjective')}</h4>
         <div className="row">
-          <select data-testid="obj-rule" value={rule} onChange={(e) => setRule(e.target.value)} aria-label="Check rule">
+          <select data-testid="obj-rule" value={rule} onChange={(e) => setRule(e.target.value)} aria-label={t('sandbox.checkRule')}>
             {CORE_CHECK_RULES.map((r) => (
               <option key={r.id} value={r.id}>
                 {r.id}
@@ -150,20 +160,20 @@ export function SandboxPanel() {
             ))}
           </select>
           <button data-testid="obj-add-check" onClick={() => addCheckObjective(rule)}>
-            Add
+            {t('common.add')}
           </button>
         </div>
       </section>
 
       <section data-testid="param-editor" className="editor">
-        <h3>Parameters</h3>
+        <h3>{t('sandbox.parameters')}</h3>
         <ul className="editor-list">
           {scenario.parameters.map((p, i) => (
             <li key={p.id}>
               <span>
                 {p.id} ({p.type})
               </span>
-              <button data-testid={`param-remove-${i}`} aria-label={`Remove parameter ${p.id}`} onClick={() => removeParameter(i)}>
+              <button data-testid={`param-remove-${i}`} aria-label={t('sandbox.removeParameter', { id: p.id })} onClick={() => removeParameter(i)}>
                 ✕
               </button>
             </li>
@@ -172,21 +182,21 @@ export function SandboxPanel() {
         <div className="row">
           <input data-testid="param-new-id" placeholder="id" value={paramId} onChange={(e) => setParamId(e.target.value)} />
           <select data-testid="param-new-type" value={paramType} onChange={(e) => setParamType(e.target.value as ScenarioParamType)}>
-            {PARAM_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
+            {PARAM_TYPES.map((pt) => (
+              <option key={pt} value={pt}>
+                {pt}
               </option>
             ))}
           </select>
         </div>
         <div className="row">
-          <input data-testid="param-new-min" type="number" placeholder="min" value={paramMin} onChange={(e) => setParamMin(e.target.value)} />
-          <input data-testid="param-new-max" type="number" placeholder="max" value={paramMax} onChange={(e) => setParamMax(e.target.value)} />
+          <input data-testid="param-new-min" type="number" placeholder={t('sandbox.paramMin')} value={paramMin} onChange={(e) => setParamMin(e.target.value)} />
+          <input data-testid="param-new-max" type="number" placeholder={t('sandbox.paramMax')} value={paramMax} onChange={(e) => setParamMax(e.target.value)} />
         </div>
         <div className="row">
           <input
             data-testid="param-new-default"
-            placeholder="default"
+            placeholder={t('sandbox.paramDefault')}
             value={paramDefault}
             onChange={(e) => setParamDefault(e.target.value)}
           />
@@ -194,28 +204,28 @@ export function SandboxPanel() {
             <input data-testid="param-new-enum" placeholder="a,b,c" value={paramEnum} onChange={(e) => setParamEnum(e.target.value)} />
           )}
           <button data-testid="param-add" onClick={addParam}>
-            Add parameter
+            {t('sandbox.addParameter')}
           </button>
         </div>
       </section>
 
       <section data-testid="publish-panel" className="editor">
-        <h3>Community</h3>
+        <h3>{t('publish.section')}</h3>
         <div className="row">
           <input
             data-testid="publish-title"
-            placeholder="title"
+            placeholder={t('publish.titlePlaceholder')}
             value={pubTitle}
             onChange={(e) => setPubTitle(e.target.value)}
-            aria-label="Publish title"
+            aria-label={t('publish.title')}
           />
           <button data-testid="publish-btn" onClick={() => void publish()}>
-            Опубликовать
+            {t('publish.button')}
           </button>
         </div>
-        {pubNote !== '' && (
+        {pubNote && (
           <p data-testid="publish-note" className="muted">
-            {pubNote}
+            {formatMessage(pubNote, locale)}
           </p>
         )}
       </section>

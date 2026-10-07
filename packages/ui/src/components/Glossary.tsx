@@ -5,10 +5,12 @@
 // and the sandbox mode switched so those blocks are actually in the palette.
 import { useState } from 'react';
 import { CONTENT } from '../content';
+import { useT } from '../i18n';
 import { useStore } from '../store';
 import { filterGlossaryRows } from '../profiles';
 
 export function Glossary() {
+  const t = useT();
   const [query, setQuery] = useState('');
   const openLibrary = useStore((s) => s.openLibrary);
   const openFromGlossary = useStore((s) => s.openFromGlossary);
@@ -17,26 +19,24 @@ export function Glossary() {
     <div className="library glossary" data-testid="glossary-view">
       <div className="toolbar">
         <button data-testid="glossary-back" onClick={openLibrary}>
-          ← Library
+          {t('common.back')}
         </button>
-        <h1>Glossary — 4 languages</h1>
+        <h1>{t('glossary.title')}</h1>
       </div>
-      <p className="muted">
-        One row per abstraction, one column per language (glossary § 2 matrix, served from
-        content/profiles). Click a term to open the related blocks in the sandbox palette.
-      </p>
+      <p className="muted">{t('glossary.intro')}</p>
       <input
         data-testid="glossary-search"
         type="search"
-        placeholder="Filter: goroutine, asyncio, мьютекс, aggregate…"
+        placeholder={t('glossary.placeholder')}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        aria-label="Filter glossary"
+        aria-label={t('glossary.filter')}
       />
       <table className="glossary-table" data-testid="glossary-table">
         <thead>
           <tr>
-            <th>abstraction</th>
+            <th>{t('glossary.abstraction')}</th>
+            {/* language names are language names in every locale */}
             <th>Go</th>
             <th>Java</th>
             <th>Python</th>
@@ -75,7 +75,7 @@ export function Glossary() {
       </table>
       {rows.length === 0 && (
         <p className="muted" data-testid="glossary-empty">
-          Nothing matches “{query}”.
+          {t('glossary.empty', { query })}
         </p>
       )}
     </div>
