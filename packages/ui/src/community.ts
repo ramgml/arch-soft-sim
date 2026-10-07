@@ -53,13 +53,35 @@ function writeDevice(creds: DeviceCredentials): void {
   }
 }
 
-/** Issues and persists the anonymous device identity (§ Identification). */
+let issuing: Promise<DeviceCredentials> | null = null;
+
+/** Issues and persists the anonymous device identity (§ Identification).
+ *  Single-flight within the tab (concurrent callers join one issue) and
+ *  serialized across tabs via Web Locks (unavailable in older browsers /
+ *  non-secure contexts → best-effort issuance) — the persisted identity is
+ *  re-checked inside the lock, so the second tab joins the first tab's
+ *  identity instead of issuing a second one (§ Identification: the device id
+ *  is the join key of the progress/ratings history — a split would fragment
+ *  it and double the anonymous-device quota burn). */
 export async function ensureDevice(): Promise<DeviceCredentials> {
   const existing = readDevice();
   if (existing) return existing;
-  const creds = (await api('/devices', { method: 'POST' })) as DeviceCredentials;
-  writeDevice(creds);
-  return creds;
+  issuing ??= issueDevice().finally(() => {
+    issuing = null;
+  });
+  return issuing;
+}
+
+async function issueDevice(): Promise<DeviceCredentials> {
+  const issue = async (): Promise<DeviceCredentials> => {
+    const existing = readDevice(); // under the lock: another tab may have issued
+    if (existing) return existing;
+    const creds = (await api('/devices', { method: 'POST' })) as DeviceCredentials;
+    writeDevice(creds);
+    return creds;
+  };
+  const locks = globalThis.navigator?.locks ?? null;
+  return locks ? locks.request(DEVICE_KEY, issue) : issue();
 }
 
 /** Drops the persisted device identity — used when the service answers 401

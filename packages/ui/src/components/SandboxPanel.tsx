@@ -27,6 +27,7 @@ export function SandboxPanel() {
   const addParameter = useStore((s) => s.addParameter);
   const removeParameter = useStore((s) => s.removeParameter);
   const sharePayload = useStore((s) => s.sharePayload);
+  const sandboxConflict = useStore((s) => s.sandboxConflict);
 
   const [metric, setMetric] = useState<string>(CORE_METRICS[0]);
   const [comparator, setComparator] = useState<string>('<=');
@@ -98,6 +99,11 @@ export function SandboxPanel() {
           {t('sandbox.export')}
         </button>
       </div>
+      {sandboxConflict && (
+        <p data-testid="sandbox-conflict" className="muted">
+          {t('sandbox.conflict')}
+        </p>
+      )}
 
       <section data-testid="obj-editor" className="editor">
         <h3>{t('objectives.title')}</h3>

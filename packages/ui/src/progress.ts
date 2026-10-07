@@ -92,7 +92,69 @@ export function subscribeSolved(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/**
+ * Solved-union merge — the § /progress service semantics applied to every
+ * merge: a record only ever widens the map, the earliest `solvedAt` wins and
+ * `solved: false` never downgrades a win. Returns null when `prev` already
+ * holds the winning record (nothing to change).
+ */
+function mergedRecord(prev: SolvedRecord | undefined, incoming: SolvedRecord): SolvedRecord | null {
+  if (!incoming.solved) return null;
+  const solvedAt = [prev?.solvedAt, incoming.solvedAt].filter((t): t is string => typeof t === 'string').sort()[0];
+  if (prev?.solved === true && prev.solvedAt === solvedAt) return null;
+  return { solved: true, ...(solvedAt !== undefined ? { solvedAt } : {}), updatedAt: incoming.updatedAt };
+}
+
+function mergeSolved(base: SolvedMap, incoming: SolvedMap): { next: SolvedMap; changed: boolean } {
+  const next = { ...base };
+  let changed = false;
+  for (const [levelId, record] of Object.entries(incoming)) {
+    const merged = mergedRecord(next[levelId], record);
+    if (merged === null) continue;
+    changed = true;
+    next[levelId] = merged;
+  }
+  return { next, changed };
+}
+
+/**
+ * Cross-tab healing (mc-56): another tab's commit overwrites the shared
+ * record with its own map — the storage event re-reads it and merges by the
+ * solved-union semantics above, so a win in this tab is never erased by the
+ * other tab's write, and a win in the other tab appears here without a
+ * reload. The merged union is written back for the next reload; the merge is
+ * monotone and idempotent, so the one echo event the write-back triggers in
+ * the other tabs converges (no change → no second write).
+ */
+function onStorageEvent(e: StorageEvent): void {
+  if (e.key !== PROGRESS_KEY) return;
+  const { next, changed } = mergeSolved(readSolved(), loadSolved());
+  if (changed) commit(next);
+}
+
+if (typeof window !== 'undefined') window.addEventListener('storage', onStorageEvent);
+
 // ---- outbox -----------------------------------------------------------------
+
+/**
+ * Web Locks serialize the outbox read-modify-write across tabs (mc-56): two
+ * tabs enqueueing concurrently would each read the same queue and write their
+ * own copy back, losing the other tab's op. The critical sections here are
+ * synchronous, so the lock is held for microseconds. Where the API is
+ * unavailable (older browsers, non-secure contexts) the write falls back to
+ * best-effort — the queue still self-heals because every flush re-reads
+ * storage and the same-target upsert semantics bound the damage.
+ */
+const OUTBOX_LOCK = 'praxis.outbox.v1';
+
+function withOutboxLock(fn: () => void): Promise<void> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks) {
+    fn();
+    return Promise.resolve();
+  }
+  return locks.request(OUTBOX_LOCK, () => fn());
+}
 
 function loadOps(): OutboxOp[] {
   const s = storage();
@@ -117,11 +179,15 @@ function targetOf(op: OutboxOp): string {
   return op.kind === 'progress' ? `progress:${op.levelId}` : `rate:${op.itemId}`;
 }
 
-/** Queues one write per target: a re-win / re-rate upserts the queued entry. */
-export function enqueue(op: OutboxOp): void {
-  const ops = loadOps().filter((o) => targetOf(o) !== targetOf(op));
-  ops.push(op);
-  writeOps(ops);
+/** Queues one write per target: a re-win / re-rate upserts the queued entry.
+ *  Resolves after the read-modify-write landed — a flush started afterwards
+ *  sees the op (withOutboxLock serializes the write across tabs). */
+export function enqueue(op: OutboxOp): Promise<void> {
+  return withOutboxLock(() => {
+    const ops = loadOps().filter((o) => targetOf(o) !== targetOf(op));
+    ops.push(op);
+    writeOps(ops);
+  });
 }
 
 /** Errors that a later retry can still resolve — the op stays queued. */
@@ -138,8 +204,9 @@ function retryable(e: unknown): boolean {
 export function markLevelSolved(levelId: string, at: Date = new Date()): void {
   const solvedAt = nowIso(at);
   commit({ ...readSolved(), [levelId]: { solved: true, solvedAt, updatedAt: solvedAt } });
-  enqueue({ kind: 'progress', levelId, solved: true, solvedAt });
-  void flushOutbox(); // fire-and-forget: a failure keeps the op queued
+  // The flush chains on the enqueue: with cross-tab locking the write is
+  // async, and the flush must read a queue that already holds the op.
+  void enqueue({ kind: 'progress', levelId, solved: true, solvedAt }).then(() => flushOutbox());
 }
 
 /**
@@ -152,11 +219,13 @@ export async function submitRating(itemId: string, value: number): Promise<{ agg
     const r = await postRating(itemId, value);
     // a direct success supersedes any queued rate for the same item — replaying
     // it later would overwrite the fresher value with the older one
-    writeOps(loadOps().filter((o) => !(o.kind === 'rate' && o.itemId === itemId)));
+    await withOutboxLock(() => {
+      writeOps(loadOps().filter((o) => !(o.kind === 'rate' && o.itemId === itemId)));
+    });
     return { aggregate: r, queued: false };
   } catch (e) {
     if (retryable(e)) {
-      enqueue({ kind: 'rate', itemId, value });
+      await enqueue({ kind: 'rate', itemId, value });
       return { aggregate: null, queued: true };
     }
     throw e;
@@ -208,9 +277,13 @@ async function flushOnce(): Promise<void> {
     // Remove exactly the op we sent (ops are plain JSON objects freshly parsed
     // on every read — identity comparison across generations never matches).
     // A same-target op enqueued while the PUT was in flight serializes
-    // differently and survives: the newer value must win.
+    // differently and survives: the newer value must win. The removal itself
+    // is a read-modify-write — locked like enqueue, so a concurrent tab's
+    // enqueue landing between the read and the write above is never dropped.
     const sent = JSON.stringify(op);
-    writeOps(loadOps().filter((o) => JSON.stringify(o) !== sent));
+    await withOutboxLock(() => {
+      writeOps(loadOps().filter((o) => JSON.stringify(o) !== sent));
+    });
   }
 }
 
@@ -232,12 +305,10 @@ export async function syncProgress(): Promise<void> {
   const next = { ...readSolved() };
   let changed = false;
   for (const record of items) {
-    if (!record.solved) continue;
-    const prev = next[record.levelId];
-    const solvedAt = [prev?.solvedAt, record.solvedAt].filter((t): t is string => typeof t === 'string').sort()[0];
-    if (prev?.solved === true && prev.solvedAt === solvedAt) continue;
+    const merged = mergedRecord(next[record.levelId], { solved: record.solved, solvedAt: record.solvedAt, updatedAt: record.updatedAt });
+    if (merged === null) continue;
     changed = true;
-    next[record.levelId] = { solved: true, ...(solvedAt !== undefined ? { solvedAt } : {}), updatedAt: record.updatedAt };
+    next[record.levelId] = merged;
   }
   if (changed) commit(next);
 }

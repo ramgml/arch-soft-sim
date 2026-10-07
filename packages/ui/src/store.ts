@@ -100,6 +100,10 @@ interface EditorState {
   /** Last share-link decode failure (architecture § 6) — shown app-wide (App.tsx);
    *  the decode counterpart of the community rateNote (set by shareRoute). */
   shareNote: string;
+  /** Another tab saved the shared sandbox slot while this tab holds the sandbox
+   *  open (mc-56): the next save here overwrites the competing tab's copy —
+   *  SandboxPanel surfaces the conflict, the tab's own next edit clears it. */
+  sandboxConflict: boolean;
 
   openLibrary(): void;
   openLevel(levelId: string): void;
@@ -280,6 +284,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   packNote: null,
   packFindings: [],
   shareNote: '',
+  sandboxConflict: false,
 
   openLibrary: () => {
     playback.reset();
@@ -911,16 +916,41 @@ engine.on({
   },
 });
 
-// Sandbox autosave — every mutation while the sandbox workspace is open.
-useStore.subscribe((state) => {
-  if (state.route.view === 'workspace' && state.route.kind === 'sandbox' && state.scenario) {
-    try {
-      localStorage.setItem(SANDBOX_KEY, JSON.stringify(state.scenario));
-    } catch {
-      // ignore storage failures on the autosave path
-    }
+// Sandbox autosave — every document change while the sandbox workspace is
+// open. Selection/run/playback churn keeps the scenario reference and writes
+// nothing; the flag reset below is such a churn-only set (no second write).
+useStore.subscribe((state, prev) => {
+  if (state.route.view !== 'workspace' || state.route.kind !== 'sandbox' || !state.scenario) return;
+  if (state.scenario === prev.scenario) return;
+  try {
+    localStorage.setItem(SANDBOX_KEY, JSON.stringify(state.scenario));
+  } catch {
+    // ignore storage failures on the autosave path
   }
+  if (state.sandboxConflict) useStore.setState({ sandboxConflict: false });
 });
+
+// Cross-tab sandbox conflict (mc-56): `praxis.sandbox.v1` is one shared
+// document, and a competing tab's autosave silently overwrites this tab's
+// copy (last-writer-wins — no merge semantics for a scenario document). A
+// storage event from another tab while the sandbox is open raises a visible
+// conflict note (SandboxPanel) instead of failing silently; the tab's own
+// next document change (autosave above) clears it.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== SANDBOX_KEY) return;
+    const st = useStore.getState();
+    if (st.route.view !== 'workspace' || st.route.kind !== 'sandbox' || !st.scenario) return;
+    if (st.sandboxConflict) return;
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(SANDBOX_KEY);
+    } catch {
+      return; // storage unavailable — nothing to compare against
+    }
+    if (saved !== null && saved !== JSON.stringify(st.scenario)) useStore.setState({ sandboxConflict: true });
+  });
+}
 
 // Level working-state autosave (companion #44) — the same store-change trigger
 // as the sandbox autosave above: every change to the persisted triple
