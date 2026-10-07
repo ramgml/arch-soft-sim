@@ -88,6 +88,25 @@ test('edited params survive the YAML export', async ({ page }) => {
   expect(yaml).toContain('workers: 16');
 });
 
+test('scenario param values survive a reload (mc-54)', async ({ page }) => {
+  await page.goto('/');
+  await page.click('[data-testid="sandbox-card"]');
+  await expect(page.locator(canvas)).toBeVisible();
+
+  // a custom scenario parameter + a non-default Inspector value
+  await page.fill('[data-testid="param-new-id"]', 'throughput');
+  await page.click('[data-testid="param-add"]');
+  const input = page.locator('[data-testid="param-throughput"]');
+  await expect(input).toBeVisible();
+  await input.fill('42');
+
+  // reload: the persisted route reopens the sandbox and the autosaved
+  // envelope (scenario + params) restores the value — not the default 0
+  await page.reload();
+  await expect(page.locator(canvas)).toBeVisible();
+  await expect(page.locator('[data-testid="param-throughput"]')).toHaveValue('42');
+});
+
 test('level blocks keep authored params (no editor)', async ({ page }) => {
   await page.goto('/');
   await page.click('[data-testid="level-sequential-processing"]');

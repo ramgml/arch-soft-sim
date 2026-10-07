@@ -76,6 +76,7 @@ const en = {
   'sandbox.paramDefault': 'default',
   'sandbox.addParameter': 'Add parameter',
   'sandbox.conflict': 'Another tab saved a newer sandbox — saving here overwrites it.',
+  'sandbox.unreadable': 'The saved sandbox could not be read — its bytes were backed up to praxis.sandbox.v1.bak.',
 
   // shared
   'common.back': '← Library',
@@ -310,6 +311,7 @@ const ru: Record<MessageKey, string> = {
   'sandbox.paramDefault': 'по умолчанию',
   'sandbox.addParameter': 'Добавить параметр',
   'sandbox.conflict': 'В другой вкладке сохранена более новая песочница — сохранение здесь перезапишет её.',
+  'sandbox.unreadable': 'Сохранённую песочницу не удалось разобрать — её байты сохранены в praxis.sandbox.v1.bak.',
 
   // shared
   'common.back': '← Библиотека',

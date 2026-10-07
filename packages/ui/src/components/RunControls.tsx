@@ -5,9 +5,8 @@
 // in flight (run() refuses a second run anyway).
 import { useMemo } from 'react';
 import { useT } from '../i18n';
+import { PLAYBACK_SPEEDS } from '../playback';
 import { isWin, useStore } from '../store';
-
-const SPEEDS = [0.25, 0.5, 1, 2, 4, 8, 16];
 
 const CONFETTI_COLORS = ['#0891b2', '#7c3aed', '#16a34a', '#f59e0b', '#e11d48', '#0ea5e9'];
 
@@ -54,7 +53,7 @@ export function RunControls() {
           {t('run.run')}
         </button>
         <select data-testid="playback-speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label={t('run.speed')}>
-          {SPEEDS.map((s) => (
+          {PLAYBACK_SPEEDS.map((s) => (
             <option key={s} value={s}>
               {s}×
             </option>
