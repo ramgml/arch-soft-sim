@@ -1,7 +1,7 @@
 // task 59 — camera math invariants: zoom-to-cursor keeps the world point
 // under the cursor stationary, scale clamps, fit reveals without magnifying.
 import { describe, expect, it } from 'vitest';
-import { IDENTITY, MAX_SCALE, MIN_SCALE, clampScale, fitView, zoomAt, zoomCenter } from '../src/camera';
+import { IDENTITY, MAX_SCALE, MIN_SCALE, clampScale, fitContent, fitView, zoomAt, zoomCenter } from '../src/camera';
 
 /** world → canvas coords under a view */
 const toCanvas = (v: { x: number; y: number; scale: number }, wx: number, wy: number) => ({
@@ -66,5 +66,48 @@ describe('camera', () => {
     const big = fitView(1920, 1080, 1280, 800);
     expect(big.scale).toBe(1);
     expect(big.x).toBeCloseTo((1920 - 1280) / 2);
+  });
+
+  it('content fit keeps the identity camera while everything is visible at 1:1', () => {
+    // the e2e contract (task 76): content fully inside the canvas at 1:1 →
+    // identity, never a centered view — coordinate clicks depend on it
+    const rects = [
+      { x: 80, y: 200, w: 120, h: 48 },
+      { x: 1760, y: 340, w: 120, h: 48 },
+    ];
+    expect(fitContent(1920, 800, rects)).toBe(IDENTITY);
+    // no content (fresh sandbox) — identity too
+    expect(fitContent(760, 800, [])).toBe(IDENTITY);
+  });
+
+  it('content fit reveals every block on narrow viewports, without magnifying', () => {
+    // 1800px of content (anti-corruption-layer reaches x 1880) in a 760px
+    // canvas: the fit may fall below MIN_SCALE, but every rect lands inside
+    const rects = [
+      { x: 80, y: 120, w: 120, h: 48 },
+      { x: 1760, y: 120, w: 120, h: 48 },
+    ];
+    const v = fitContent(760, 800, rects);
+    expect(v.scale).toBeLessThan(MIN_SCALE);
+    expect(v.scale).toBeCloseTo(Math.min((760 - 48) / 1800, (800 - 48) / 48));
+    for (const r of rects) {
+      const tl = toCanvas(v, r.x, r.y);
+      const br = toCanvas(v, r.x + r.w, r.y + r.h);
+      expect(tl.x).toBeGreaterThanOrEqual(0);
+      expect(br.x).toBeLessThanOrEqual(760);
+      expect(tl.y).toBeGreaterThanOrEqual(0);
+      expect(br.y).toBeLessThanOrEqual(800);
+    }
+    // fit reveals — it does not magnify: a lone far-off block fits at 1:1
+    const tiny = fitContent(1920, 800, [{ x: 1100, y: 700, w: 120, h: 48 }]);
+    expect(tiny.scale).toBe(1);
+  });
+
+  it('a deep content fit zooms around its own scale instead of snapping to 0.5', () => {
+    const deep = { x: 0, y: 0, scale: 0.4 };
+    // zoom-out has a soft floor at the current scale …
+    expect(zoomAt(deep, 100, 100, 1 / 1.1).scale).toBeCloseTo(0.4);
+    // … and zoom-in climbs normally
+    expect(zoomAt(deep, 100, 100, 1.1).scale).toBeCloseTo(0.44);
   });
 });

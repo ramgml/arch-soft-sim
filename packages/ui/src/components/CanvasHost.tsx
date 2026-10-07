@@ -2,7 +2,12 @@
 // arrowheads, drag/wire/select/delete interactions, rubber band and playback
 // dots. The scene (world 1280×800) lives in a `world` container with a
 // pan+zoom camera (task 59): wheel zooms to the cursor (0.5–2), dragging
-// empty space pans, +/-/fit/reset controls sit above the canvas. Everything
+// empty space pans, +/-/fit/reset controls sit above the canvas. The camera
+// opens at the content fit and re-fits on window resize until the user pans
+// or zooms (task 76) — the whole scenario is visible without manual zooming
+// on narrow viewports, and at the e2e viewport the fit resolves to the
+// identity camera (screen px == world px) the coordinate-based specs rely on
+// (see the playwright.config.ts layout comment). Everything
 // geometric (hit testing, drags, wires, stickers) works in world coordinates
 // via `world.toLocal(ev.global)`; the camera never reaches the store.
 // Hit testing is geometric and single-dispatch (port > edge > block > empty)
@@ -20,11 +25,16 @@ import { playback } from '../playback';
 import { blockLabel, blockTooltip } from '../profiles';
 import { checkViolations } from '../violations';
 import { BLOCK_H, BLOCK_W, blockHit, edgeHit, portHit, portPos } from '../geometry';
-import { IDENTITY, fitView, zoomAt, zoomCenter, type View } from '../camera';
+import { IDENTITY, fitContent, zoomAt, zoomCenter, type Rect, type View } from '../camera';
 
 /** Block decl for rendering/hit-testing: core catalog (§ 3) or a loaded pack
  *  decl (§ 8 presets registered by the content loader under `<packId>/<id>`). */
 const declOf = (type: string): BlockDecl | undefined => blockDecl(type) ?? CONTENT.ctx.blockTypes.get(type);
+
+/** Block rects (world px) of the current scenario — the content the auto-fit
+ *  camera (task 76) keeps visible. Edges and highlights stay inside them. */
+const contentRects = (): Rect[] =>
+  (useStore.getState().scenario?.blocks ?? []).map((b) => ({ x: b.x, y: b.y, w: BLOCK_W, h: BLOCK_H }));
 
 const CANVAS_W = 1280;
 const CANVAS_H = 800;
@@ -124,6 +134,10 @@ export function CanvasHost() {
   // the Pixi handlers read `viewRef` so listeners never see a stale closure
   const [view, setView] = useState<View>(IDENTITY);
   const viewRef = useRef<View>(IDENTITY);
+  // task 76: the last view the auto-fit applied (open / resize). While the
+  // current view is still that object the camera is auto-managed and window
+  // resizes re-fit; once the user pans/zooms the view is theirs.
+  const autoViewRef = useRef<View | null>(null);
   const worldRef = useRef<Container | null>(null);
   const appRef = useRef<Application | null>(null);
   const applyView = (v: View): void => {
@@ -140,10 +154,16 @@ export function CanvasHost() {
     if (!app) return;
     applyView(zoomCenter(viewRef.current, app.screen.width, app.screen.height, factor));
   };
+  /** Content fit (task 76): the whole scenario in view, never magnified past
+   *  1:1 — and kept at the identity camera while everything is already
+   *  visible at 1:1 (the coordinate-click e2e contract). The same fit the
+   *  camera opens with: ⤢ always means “show me everything”. */
   const fit = (): void => {
     const app = appRef.current;
     if (!app) return;
-    applyView(fitView(app.screen.width, app.screen.height, CANVAS_W, CANVAS_H));
+    const v = fitContent(app.screen.width, app.screen.height, contentRects());
+    autoViewRef.current = v;
+    applyView(v);
   };
 
   useEffect(() => {
@@ -184,10 +204,13 @@ export function CanvasHost() {
       app.stage.eventMode = 'static';
       app.stage.hitArea = app.screen;
       worldRef.current = world;
-      // camera starts at identity — CSS px == world px, so coordinate-based
-      // e2e clicks keep working without any reset preamble
-      world.position.set(viewRef.current.x, viewRef.current.y);
-      world.scale.set(viewRef.current.scale, viewRef.current.scale);
+      // the camera opens at the content fit (task 76) — the whole scenario is
+      // visible without manual zooming. At the e2e viewport (see the
+      // playwright.config.ts layout comment) every authored level is already
+      // inside the canvas at 1:1, so the fit resolves to the identity camera
+      // (CSS px == world px) and coordinate-based clicks keep working
+      // without any reset preamble.
+      fit();
 
       // wheel zoom to the cursor: a native non-passive listener so
       // preventDefault reliably stops the page from scrolling
@@ -199,6 +222,11 @@ export function CanvasHost() {
       const ro = new ResizeObserver(() => {
         app.resize();
         app.stage.hitArea = app.screen;
+        // task 76: re-fit on window resize while the camera is still
+        // auto-managed, so the scene never ends up hidden under the right
+        // panel when the window narrows; a manual pan/zoom stays put (the ⤢
+        // fit button is one click away).
+        if (autoViewRef.current === viewRef.current) fit();
       });
       ro.observe(host);
 
@@ -519,8 +547,16 @@ export function CanvasHost() {
       let prevWire: unknown;
       let prevProfile: unknown;
       let prevObjectives: unknown;
+      let prevRoute: unknown = useStore.getState().route;
       const sync = () => {
         const s = useStore.getState();
+        // task 76: a scenario load that does not remount the canvas (import/
+        // share/open while the workspace stays up) re-fits — “on open”
+        // semantics; scenario EDITS keep the camera
+        if (s.route !== prevRoute) {
+          prevRoute = s.route;
+          fit();
+        }
         if (
           s.scenario !== prevScenario ||
           s.selection !== prevSelection ||

@@ -18,9 +18,19 @@ export default defineConfig({
   workers: 1,
   use: {
     baseURL: 'http://localhost:4173',
-    // palette (180) + scene (1280) + right panel (340) fit side by side,
-    // nothing overlays the canvas (Task 23)
-    viewport: { width: 1800, height: 800 },
+    // Layout contract (Task 23): palette (180) + scene + right panel (340) fit
+    // side by side and nothing overlays the canvas — the canvas column is
+    // exactly window width − 520 (styles.css .workspace). 2440×800 gives the
+    // scene 1920×800: wider and taller than every authored scenario's block
+    // bbox (≤ 1880×768 — anti-corruption-layer reaches x 1880, bounded-contexts
+    // y 768), so the fit-on-open camera (task 76) resolves to the IDENTITY
+    // camera here and coordinate-based clicks (screen px == world px) keep
+    // working without a reset preamble (e2e/canvas-fit.spec.ts pins this).
+    // On narrower viewports the camera fits the scene instead — the same spec
+    // covers 1280×800. canvas-view.spec.ts pins the canonical 1800×800 layout
+    // (scene column exactly the 1280px world) its coordinate math is written
+    // against.
+    viewport: { width: 2440, height: 800 },
   },
   webServer: [
     {
