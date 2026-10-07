@@ -17,7 +17,7 @@ describe('undo/redo', () => {
     st().addBlock('source');
     st().addBlock('sink');
     st().startWire('source-1');
-    st().completeWire('sink-1');
+    st().completeWire('sink-2');
     expect(edges().length).toBe(1);
     st().select({ kind: 'edge', id: 'e1' });
     st().deleteSelection();

@@ -630,6 +630,14 @@ export const useStore = create<EditorState>()((set, get) => ({
       return;
     }
     const fromBlockId = st.pendingWire.blockId;
+    // task 77: a broken edge is impossible — both endpoints must be live
+    // blocks (the source or the target may have been deleted or undone away
+    // while the gesture was pending)
+    const live = new Set(st.scenario.blocks.map((b) => b.id));
+    if (!live.has(fromBlockId) || !live.has(toBlockId)) {
+      set({ pendingWire: null });
+      return;
+    }
     let maxCounter = 0;
     for (const e of st.scenario.edges) {
       const m = /^e(\d+)$/.exec(e.id);
@@ -649,7 +657,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   },
 
   deleteSelection: () => {
-    const { selection } = get();
+    const { selection, pendingWire } = get();
     if (!selection) return;
     set(
       withHistory(get(), (s) => {
@@ -663,7 +671,13 @@ export const useStore = create<EditorState>()((set, get) => ({
         }
       }),
     );
-    set({ selection: null });
+    set({
+      selection: null,
+      // task 77: deleting the wire source abandons the wire gesture — a stale
+      // pendingWire would later complete an edge from a block that no longer
+      // exists (the renderer silently drops it, the document keeps it broken)
+      pendingWire: pendingWire && selection.kind === 'block' && pendingWire.blockId === selection.id ? null : pendingWire,
+    });
   },
 
   setParam: (id, value) => set({ paramValues: { ...get().paramValues, [id]: value } }),
