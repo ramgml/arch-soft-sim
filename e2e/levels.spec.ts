@@ -131,6 +131,18 @@ test.describe('R-track end-to-end', () => {
     await run(page);
     // the authored crossed ordering deadlocks: the run ends with the wait-for cycle
     await expect(page.locator('[data-testid="run-status"]')).toHaveText('deadlock');
+    // task 74 DoD 5/1: the wait-for cycle is SHOWN — the cycle participants
+    // (task ids) and the waiter→holder edges with their resource blocks
+    await expect(page.locator('[data-testid="run-diagnostics"]')).toBeVisible();
+    const cycle = page.locator('[data-testid="deadlock-participants"]');
+    await expect(cycle).toBeVisible();
+    await expect(cycle).toContainText('task-0');
+    await expect(cycle).toContainText('task-1');
+    const edges = page.locator('[data-testid="deadlock-edges"]');
+    await expect(edges).toContainText('mutex-a');
+    await expect(edges).toContainText('mutex-b');
+    await expect(page.locator('[data-testid="waitfor-task-0"]')).toContainText('task-1');
+    await expect(page.locator('[data-testid="waitfor-task-1"]')).toContainText('task-0');
     // rewire stream B to the same A→B order (mutex pairing is by declaration order:
     // the new edges append, so stream B stays on the k=2 pair)
     await deleteEdge(page, out(320, 360), inp(560, 240)); // eb2 pool-b → mutex-b
@@ -141,6 +153,8 @@ test.describe('R-track end-to-end', () => {
     await wire(page, out(560, 240), inp(880, 360)); // mutex-b → snk-b
     await run(page);
     await expectWin(page);
+    // the fixed ordering completes — the deadlock diagnostics are gone
+    await expect(page.locator('[data-testid="deadlock-participants"]')).toHaveCount(0);
   });
 
   test('R7 timeouts-retries-dlq: retries amplify, DLQ catches the exhausted', async ({ page }) => {

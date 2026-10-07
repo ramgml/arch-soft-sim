@@ -107,6 +107,7 @@ const en = {
 
   // Run controls
   'run.run': 'Run',
+  'run.stop': '⏹ Stop',
   'run.speed': 'Playback speed',
   'run.play': '▶ Play',
   'run.pause': '⏸ Pause',
@@ -116,6 +117,13 @@ const en = {
   'run.winComputed': 'Win computed — not counted yet',
   'run.winComputedSub': 'watch the run to its end or confirm — the win is counted only then',
   'run.confirm': 'Confirm win',
+  'run.engineError': 'engine failed — run aborted: {error}',
+  'run.diagnostics': 'Run diagnostics',
+  'run.deadlockCycle': 'wait-for cycle',
+  'run.deadlockParticipants': 'cycle participants',
+  'run.waitforEdge': '{waiter} waits for {holder} at {block}',
+  'run.violations': 'violations',
+  'run.violation': '{rule} at {path}: {message}',
 
   // Faults panel
   'faults.title': 'Faults',
@@ -343,6 +351,7 @@ const ru: Record<MessageKey, string> = {
 
   // Run controls
   'run.run': 'Запустить',
+  'run.stop': '⏹ Стоп',
   'run.speed': 'Скорость воспроизведения',
   'run.play': '▶ Воспроизвести',
   'run.pause': '⏸ Пауза',
@@ -352,6 +361,13 @@ const ru: Record<MessageKey, string> = {
   'run.winComputed': 'Победа вычислена — ещё не засчитана',
   'run.winComputedSub': 'досмотрите прогон до конца или подтвердите — только тогда победа засчитывается',
   'run.confirm': 'Засчитать победу',
+  'run.engineError': 'движок завершился ошибкой — прогон прерван: {error}',
+  'run.diagnostics': 'Диагностика прогона',
+  'run.deadlockCycle': 'цикл ожидания',
+  'run.deadlockParticipants': 'участники цикла',
+  'run.waitforEdge': '{waiter} ждёт {holder} на {block}',
+  'run.violations': 'нарушения',
+  'run.violation': '{rule} в {path}: {message}',
 
   // Faults panel
   'faults.title': 'Отказы',

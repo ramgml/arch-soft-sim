@@ -1,11 +1,14 @@
-// Run controls — Run button, playback speed/pause/step, run-status badge and
-// the level-complete banner. The banner is the win condition — terminal status
-// `completed` + all objectives satisfied — the same predicate run:end uses to
-// park a computed win (store.ts `isWin`). Task 71: the banner and confetti are
-// RELEASED only after the run has been watched (the replay plays out) or the
-// result confirmed explicitly — until then the win is shown as COMPUTED and
-// `solved:true` is not written. Pause/Play/Step are disabled in idle/running
-// (nothing to control) and drive the replay in the `finished` state.
+// Run controls — Run/Stop buttons, playback speed/pause/step, run-status badge,
+// the engine-error note and the level-complete banner. The banner is the win
+// condition — terminal status `completed` + all objectives satisfied — the same
+// predicate run:end uses to park a computed win (store.ts `isWin`). Task 71:
+// the banner and confetti are RELEASED only after the run has been watched (the
+// replay plays out) or the result confirmed explicitly — until then the win is
+// shown as COMPUTED and `solved:true` is not written. Pause/Play/Step are
+// disabled in idle/running (nothing to control) and drive the replay in the
+// `finished` state. Stop cancels the run in flight (the engine worker is
+// terminated — DoD 3); `runError` is the localized report of a run the engine
+// failed mid-flight (DoD 4).
 import { useMemo } from 'react';
 import { useT } from '../i18n';
 import { PLAYBACK_SPEEDS } from '../playback';
@@ -39,7 +42,9 @@ function Confetti(): React.JSX.Element {
 export function RunControls() {
   const t = useT();
   const run = useStore((s) => s.run);
+  const stopRun = useStore((s) => s.stopRun);
   const runStatus = useStore((s) => s.runStatus);
+  const runError = useStore((s) => s.runError);
   const objectives = useStore((s) => s.objectives);
   const playing = useStore((s) => s.playing);
   const speed = useStore((s) => s.speed);
@@ -68,6 +73,10 @@ export function RunControls() {
         <button data-testid="run-btn" className="primary" onClick={run} disabled={runStatus === 'running'}>
           {t('run.run')}
         </button>
+        {/* DoD 3: Stop cancels the run in flight — dead when nothing runs */}
+        <button data-testid="stop-btn" onClick={stopRun} disabled={runStatus !== 'running'}>
+          {t('run.stop')}
+        </button>
         <select data-testid="playback-speed" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} aria-label={t('run.speed')}>
           {PLAYBACK_SPEEDS.map((s) => (
             <option key={s} value={s}>
@@ -86,6 +95,13 @@ export function RunControls() {
       <div data-testid="run-status" className={`status status-${runStatus ?? 'idle'}`}>
         {runStatus ?? 'idle'}
       </div>
+      {/* DoD 4: the engine/worker failed mid-run — localized report (Message),
+          the raw engine text rides in as the {error} parameter */}
+      {runError && (
+        <div data-testid="run-error" className="banner banner-error">
+          {t(runError.key, runError.params)}
+        </div>
+      )}
       {finished && (
         <div data-testid="result-kind" className={`status status-${replayDone ? 'played' : 'computed'}`}>
           {replayDone ? 'played' : 'computed'}
