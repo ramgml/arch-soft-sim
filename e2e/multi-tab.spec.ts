@@ -30,6 +30,10 @@ async function winLevel(page: Page, levelId: string, prepare?: (page: Page) => P
   await expect(page.locator(canvas)).toBeVisible();
   if (prepare) await prepare(page);
   await page.click('[data-testid="run-btn"]');
+  // task 71: a computed win is counted only after watching/confirming it —
+  // confirm keeps the assertions deterministic (the button is gone once the
+  // replay played the run out on its own)
+  await page.locator('[data-testid="confirm-result"]').click({ timeout: 30_000 }).catch(() => {});
   await expect(page.locator('[data-testid="level-complete"]')).toBeVisible({ timeout: 30_000 });
 }
 

@@ -129,3 +129,59 @@ describe('playback lifecycle', () => {
     expect(p.playing).toBe(true);
   });
 });
+
+describe('watched tracking (task 71)', () => {
+  const log = [
+    ev(0, 0, 'task-created', 't1', 'src'),
+    ev(1, 10_000, 'task-enqueued', 't1', 'queue'),
+    ev(2, 20_000, 'task-dequeued', 't1', 'queue'),
+  ];
+
+  it('a played-out replay reports watched and fires onDone once', () => {
+    const p = new PlaybackController();
+    let dones = 0;
+    p.onDone = () => dones++;
+    p.load(log, blocks);
+    expect(p.playedOut).toBe(false);
+    p.autoplay();
+    p.tick(5); // mid-replay
+    p.finish(); // run:end arrives early — not watched yet, no release
+    expect(p.playedOut).toBe(false);
+    expect(dones).toBe(0);
+    p.tick(20); // the ticker plays the log out to its end — now it is watched
+    expect(p.playedOut).toBe(true);
+    expect(dones).toBe(1);
+  });
+
+  it('a log with nothing to play never reports watched (confirmation required)', () => {
+    const p = new PlaybackController();
+    let dones = 0;
+    p.onDone = () => dones++;
+    p.load([], blocks);
+    p.finish(); // empty log — vt trivially sits at the end, nothing was watched
+    expect(p.playedOut).toBe(false);
+    expect(dones).toBe(0);
+    p.step(); // still nothing to traverse
+    expect(p.playedOut).toBe(false);
+  });
+
+  it('Play/Step on a finished replay re-watch it from the top', () => {
+    const p = new PlaybackController();
+    p.load(log, blocks);
+    p.play();
+    p.tick(30); // played out — done and watched
+    expect(p.playedOut).toBe(true);
+    p.play(); // restart: the controls stay live in the `finished` state
+    expect(p.virtualTime).toBe(0);
+    expect(p.playing).toBe(true);
+    p.tick(5);
+    expect(p.virtualTime).toBe(5_000);
+    expect(p.dots().length).toBeGreaterThan(0); // the timeline survives completion
+    p.pause();
+    p.tick(30); // paused — stays put
+    expect(p.virtualTime).toBe(5_000);
+    p.step(); // one frame forward, staying paused
+    expect(p.virtualTime).toBeGreaterThan(5_000);
+    expect(p.playing).toBe(false);
+  });
+});

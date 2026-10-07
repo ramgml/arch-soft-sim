@@ -516,6 +516,20 @@ button:focus-visible {
   color: #b91c1c;
 }
 
+/* result-kind badge (task 71): computed = the run was computed but not played
+   back; played = the replay ran it out to the end of the log */
+.status-computed {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.status-played {
+  background: #e0e7ff;
+  border-color: #a5b4fc;
+  color: #4338ca;
+}
+
 /* victory banner: pop-in + good→cyan gradient; 'Level complete' text and the
    data-testid stay exact (e2e contract) — the sub-line is a separate element */
 .banner {
@@ -541,6 +555,29 @@ button:focus-visible {
   font-size: 11px;
   font-weight: 500;
   opacity: 0.9;
+}
+
+/* computed-but-uncounted win (task 71): informational — deliberately NOT the
+   victory gradient, no confetti, until the run is watched or confirmed */
+.banner-pending {
+  background: linear-gradient(135deg, #f59e0b, #f97316);
+  box-shadow: 0 8px 24px rgb(245 158 11 / 0.35);
+}
+
+.banner button {
+  margin-top: 8px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  color: #9a3412;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.banner button:hover {
+  filter: brightness(0.95);
 }
 
 @keyframes pop-in {

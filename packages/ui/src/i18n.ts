@@ -113,6 +113,9 @@ const en = {
   'run.step': '⏭ Step',
   'run.levelComplete': 'Level complete',
   'run.allObjectives': 'all objectives satisfied',
+  'run.winComputed': 'Win computed — not counted yet',
+  'run.winComputedSub': 'watch the run to its end or confirm — the win is counted only then',
+  'run.confirm': 'Confirm win',
 
   // Faults panel
   'faults.title': 'Faults',
@@ -346,6 +349,9 @@ const ru: Record<MessageKey, string> = {
   'run.step': '⏭ Шаг',
   'run.levelComplete': 'Уровень пройден',
   'run.allObjectives': 'все цели достигнуты',
+  'run.winComputed': 'Победа вычислена — ещё не засчитана',
+  'run.winComputedSub': 'досмотрите прогон до конца или подтвердите — только тогда победа засчитывается',
+  'run.confirm': 'Засчитать победу',
 
   // Faults panel
   'faults.title': 'Отказы',

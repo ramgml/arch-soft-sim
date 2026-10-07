@@ -14,6 +14,7 @@ import { playback } from './playback';
 import { importPack, readPacksState, safeStorage, uninstallPack, writePacksState, type StorageLike } from './packs';
 import { LOCALE_KEY, type Locale, type Message } from './i18n';
 import { markLevelSolved } from './progress';
+import { clearPendingWin, readPendingWin, writePendingWin } from './pendingWin';
 import { clearLevelSnapshot, loadLevelSnapshot, saveLevelSnapshot } from './levelPersist';
 import { SANDBOX_DEFAULT_SEED, SANDBOX_KEY, emptySandbox } from './sandbox';
 import { loadSandboxState, saveSandboxState, storedScenarioJson } from './sandboxPersist';
@@ -109,6 +110,19 @@ interface EditorState {
    *  unreadable and its raw bytes were backed up to praxis.sandbox.v1.bak —
    *  SandboxPanel surfaces the warning; the next openSandbox re-evaluates it. */
   sandboxNote: Message | null;
+  /** Task 71: a finished run's win is COMPUTED but not yet COUNTED —
+   *  `solved:true` and the victory banner are released only once the run has
+   *  been watched (the replay plays out to the end of the log) or the user
+   *  confirms the result explicitly. An instant Run never solves a level. */
+  winPending: boolean;
+  /** The computed win has been released (watched or confirmed) — the victory
+   *  banner and confetti show; `solved:true` is written (architecture § 7). */
+  winReleased: boolean;
+  /** Level the released win credits — null = sandbox/shared (credit nobody). */
+  winLevelId: string | null;
+  /** The replay of the finished run's log has played to its end — the run was
+   *  WATCHED (RunControls result badge: computed → played). */
+  replayDone: boolean;
 
   openLibrary(): void;
   openLevel(levelId: string): void;
@@ -145,6 +159,8 @@ interface EditorState {
   setBlockParam(blockId: string, name: string, value: ParamValue): void;
   setToggle(toggleId: string | null): void;
   run(): void;
+  /** Task 71: count the computed win — the release path of `winPending`. */
+  releaseWin(): void;
   setSpeed(speed: number): void;
   setProfile(profileId: string | null): void;
   /** Set the UI locale and persist the choice (praxis.locale, best-effort);
@@ -247,6 +263,10 @@ const RESET_RUN: Partial<EditorState> = {
   metrics: {},
   objectives: null,
   events: [],
+  winPending: false,
+  winReleased: false,
+  winLevelId: null,
+  replayDone: false,
 };
 
 /** § Level toggles — the Variant selector is a level-workspace control only:
@@ -291,6 +311,10 @@ export const useStore = create<EditorState>()((set, get) => ({
   shareNote: '',
   sandboxConflict: false,
   sandboxNote: null,
+  winPending: false,
+  winReleased: false,
+  winLevelId: null,
+  replayDone: false,
 
   openLibrary: () => {
     playback.reset();
@@ -309,6 +333,10 @@ export const useStore = create<EditorState>()((set, get) => ({
     // confirms their removal).
     const saved = loadLevelSnapshot(levelId);
     const scenario = saved ? saved.scenario : structuredClone(src);
+    // Task 71: a computed win parked for this level is restored as the
+    // workspace result — still NOT counted (`solved:true` needs the explicit
+    // confirmation here: the replay is gone, the log died with the navigation).
+    const pending = readPendingWin(levelId);
     playback.reset();
     set({
       route: { view: 'workspace', kind: 'level', levelId },
@@ -318,6 +346,10 @@ export const useStore = create<EditorState>()((set, get) => ({
       paramValues: saved ? saved.paramValues : defaultsOf(scenario),
       seed: scenario.seed ?? SANDBOX_DEFAULT_SEED,
       ...RESET_RUN,
+      runStatus: pending ? (pending.status as RunStatus) : null,
+      objectives: pending ? pending.objectives : null,
+      winPending: pending !== null,
+      winLevelId: pending ? levelId : null,
       paletteHit: null,
       playing: false,
       storm: false,
@@ -620,6 +652,9 @@ export const useStore = create<EditorState>()((set, get) => ({
     // route at run:end delivery time. Sandbox/shared runs credit nobody.
     const levelId = route.view === 'workspace' && route.kind === 'level' ? route.levelId : null;
     runContexts.set(runId, { levelId });
+    // Task 71: a fresh run supersedes any parked computed win for this level —
+    // the new result replaces the old one.
+    if (levelId !== null) clearPendingWin(levelId);
     playback.reset();
     // The fresh run owns the store: metrics/events of the previous run must
     // not survive into it (before the first batch only this run may show).
@@ -633,11 +668,30 @@ export const useStore = create<EditorState>()((set, get) => ({
       metrics: {},
       events: [],
       playing: false,
+      winPending: false,
+      winReleased: false,
+      winLevelId: null,
+      replayDone: false,
       undoStack: [],
       redoStack: [],
       gestureBefore: null,
     });
     engine.run(config);
+  },
+
+  // Task 71: count the computed win — the ONLY place `solved:true` is written.
+  // Reached by watching the replay to the end of the log or by the explicit
+  // confirmation in RunControls; an instant Run alone never gets here.
+  // Sandbox/shared runs (winLevelId null) release the banner but credit nobody.
+  releaseWin: () => {
+    const st = get();
+    if (!st.winPending) return;
+    const levelId = st.winLevelId;
+    if (levelId !== null) {
+      markLevelSolved(levelId);
+      clearPendingWin(levelId);
+    }
+    set({ winPending: false, winReleased: true });
   },
 
   setSpeed: (speed) => {
@@ -863,11 +917,12 @@ export const useStore = create<EditorState>()((set, get) => ({
 // Engine message routing (§ 8.3) — every message carries the runId of the run
 // that produced it, and only the run attached to the workspace may touch the
 // store. A run orphaned by a navigation (open*) is detached from the store but
-// keeps its run context, so its run:end still records the win for the level
-// captured at run() start — never for the level open at delivery time; runIds
-// that belong to no in-flight run are dropped outright. Status badge,
-// objectives and metrics update on EVERY run:end / metrics:batch of the
-// attached run (winning or not).
+// keeps its run context: its run:end parks the computed win for the level
+// captured at run() start (pendingWin) — never for the level open at delivery
+// time — and an orphaned win is never counted blindly (task 71: `solved:true`
+// requires watching the run or confirming it). runIds that belong to no
+// in-flight run are dropped outright. Status badge, objectives and metrics
+// update on EVERY run:end / metrics:batch of the attached run (winning or not).
 
 /** The win condition — shared by run:end progress attribution and the
  *  RunControls "Level complete" banner: the terminal status `completed` and
@@ -895,27 +950,49 @@ engine.on({
     if (!ctx) return; // foreign run id — nothing of ours
     runContexts.delete(m.runId);
     const objectives = m.objectives as ObjectiveResult[];
-    // Level win records progress (local record + queued service sync,
-    // architecture § 7): attribution comes from the run context fixed at run()
-    // start, and sandbox/shared runs (levelId null) credit nobody.
-    if (isWin(m.status, objectives) && ctx.levelId !== null) markLevelSolved(ctx.levelId);
+    // Task 71: a win is COMPUTED here but NOT counted — `solved:true`
+    // (architecture § 7) is written only when the run has been watched (the
+    // replay plays out to the end of the log) or the user confirms the result
+    // explicitly. The computed win is parked per level (pendingWin) so a
+    // navigation or reload cannot lose it; attribution comes from the run
+    // context fixed at run() start, and sandbox/shared runs (levelId null)
+    // credit nobody.
+    const win = isWin(m.status, objectives);
+    if (win && ctx.levelId !== null) {
+      writePendingWin({ levelId: ctx.levelId, status: m.status, objectives, at: new Date().toISOString() });
+    }
     const st = useStore.getState();
-    if (m.runId !== st.activeRunId) return; // orphaned run — outcome recorded above
+    if (m.runId !== st.activeRunId) return; // orphaned run — parked above, never credited blindly
     // The log is complete — the replay is NOT: the dots keep animating to the
     // end of the log and all go out there (fix #32 residue dies with the last
     // waypoint, not by wiping the timeline the moment it loaded — that used to
     // teleport `vt` and leave Speed/Pause/Step dead). `vt` parks at endT only
     // once the replay has factually finished, so the sticky fault highlight
     // (e2e faults.spec.ts) keeps its meaning.
-    playback.finish();
     useStore.setState({
       runStatus: m.status as RunStatus,
       objectives,
       activeRunId: null,
-      playing: playback.playing,
+      winPending: win,
+      winReleased: false,
+      winLevelId: ctx.levelId,
+      replayDone: playback.playedOut,
     });
+    playback.finish();
+    // a log with nothing to play (empty/zero-length) has no viewing to offer:
+    // the result stays "computed" until confirmed; a replay that already
+    // played out between the log:events and run:end messages counts as watched
+    if (win && playback.playedOut) useStore.getState().releaseWin();
+    useStore.setState({ playing: playback.playing });
   },
 });
+
+// The replay played out to the end of the log — the run has been WATCHED
+// (task 71): the result flips to `played` and a computed win is counted.
+playback.onDone = () => {
+  useStore.setState({ replayDone: true });
+  useStore.getState().releaseWin();
+};
 
 // Sandbox autosave — every working-state change (document or Inspector param
 // values, mc-54) while the sandbox workspace is open, persisted as one

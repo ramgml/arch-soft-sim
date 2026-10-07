@@ -14,6 +14,11 @@ interface Waypoint {
 const FRAME_STEP_US = 1000 / 60; // wall ms per 60 fps frame
 const MIN_TRANSIT_US = 2000;
 
+// Task 71 — the run outcome is gated on the REPLAY: run:end computes the
+// result in <100 ms of wall time, but a win is only counted once the run has
+// been WATCHED (the replay traverses the whole log) or the user confirms it
+// explicitly. `played`/`done`/`onDone` below are that gate's playback side.
+
 /** Replay speeds the RunControls selector offers; prefs persistence (mc-54)
  *  validates the restored speed against this set. Lives here (not in the
  *  component) so boot restore and the selector share one source of truth. */
@@ -26,6 +31,19 @@ export class PlaybackController {
   private vt = 0;
   /** A log is loaded → toggle/step are meaningful; before that they are no-ops. */
   private loaded = false;
+  /** The replay traversed a real log to its end — the run was WATCHED (task 71).
+   *  Monotonic per loaded log: re-watching never un-watches. */
+  private played = false;
+  /** Replay parked at endT — played out, or a log with nothing to play. */
+  private done = false;
+  /** Fired once per played-out replay when it reaches the end of the log —
+   *  the store releases a computed win here (task 71). */
+  onDone: (() => void) | null = null;
+
+  /** The run was WATCHED: the replay traversed the whole log (task 71). */
+  get playedOut(): boolean {
+    return this.played && this.done;
+  }
   /** Explicit user pause — never overwritten by autoplay (log:events). */
   private userPaused = false;
   playing = false;
@@ -75,6 +93,8 @@ export class PlaybackController {
     this.endT = endT;
     this.vt = 0;
     this.loaded = true;
+    this.played = false;
+    this.done = false;
   }
 
   reset(): void {
@@ -84,6 +104,8 @@ export class PlaybackController {
     this.loaded = false;
     this.userPaused = false;
     this.playing = false;
+    this.played = false;
+    this.done = false;
   }
 
   /** `run:end` — the LOG is complete, the REPLAY is not. The timeline survives
@@ -98,17 +120,31 @@ export class PlaybackController {
     this.complete();
   }
 
-  /** Replay complete: all dots out, `vt` parked at endT so every fault in the
-   *  log stays highlighted on the canvas. */
+  /** Replay complete: `vt` parks at endT so every fault in the log stays
+   *  highlighted on the canvas. The waypoint timelines are KEPT (dot expiry is
+   *  positional — `posAt` drops them at their last waypoint) so Play on a
+   *  finished replay can re-watch the run (task 71: the controls stay live in
+   *  the `finished` state). `onDone` fires only for a played-out replay — an
+   *  empty/zero-length log has nothing to watch and stays "computed". */
   private complete(): void {
-    this.tasks.clear();
     this.vt = this.endT;
     this.playing = false;
     this.userPaused = false;
+    if (this.done) return;
+    this.done = true;
+    if (this.played) this.onDone?.();
+  }
+
+  /** Re-watch: a finished replay restarts from the top. `played` stays set —
+   *  the run has been watched already; re-watching never un-watches. */
+  private restart(): void {
+    this.vt = 0;
+    this.done = false;
   }
 
   play(): void {
     this.userPaused = false;
+    if (this.done) this.restart();
     this.playing = true;
   }
 
@@ -138,10 +174,12 @@ export class PlaybackController {
     return this.vt;
   }
 
-  /** One paused step advances a 60 fps frame worth of sim time at current speed. */
+  /** One paused step advances a 60 fps frame worth of sim time at current speed.
+   *  On a finished replay the first step restarts it (like play). */
   step(): void {
     if (!this.loaded) return; // meaningful only with a loaded log (§ 6.1)
     this.pause();
+    if (this.done) this.restart();
     this.advance(FRAME_STEP_US * 1000 * this.speed);
   }
 
@@ -153,6 +191,7 @@ export class PlaybackController {
 
   private advance(stepUs: number): void {
     this.vt = Math.min(this.vt + stepUs, this.endT);
+    if (this.endT > 0) this.played = true; // a real log is being traversed — watched
     if (this.vt >= this.endT) this.complete(); // end of log — replay is done
   }
 
