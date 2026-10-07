@@ -47,6 +47,7 @@ export function Workspace() {
   const redoCount = useStore((s) => s.redoStack.length);
   const undo = useStore((s) => s.undo);
   const redo = useStore((s) => s.redo);
+  const resetLevel = useStore((s) => s.resetLevel);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -157,6 +158,13 @@ export function Workspace() {
           >
             ↷
           </button>
+          {/* «Reset level» (companion #44): back to the authored snapshot and
+              the saved working state is cleared — the explicit confirmation. */}
+          {isLevel && (
+            <button data-testid="reset-level" onClick={resetLevel} title={t('level.reset.hint')}>
+              {t('level.reset')}
+            </button>
+          )}
           {!isLevel && (scenario.metadata.mode === 'ddd' || scenario.metadata.mode === 'clean') && (
             <>
               <button

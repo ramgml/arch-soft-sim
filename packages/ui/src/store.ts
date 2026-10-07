@@ -1,5 +1,6 @@
 // Editor state (Zustand) — routing, scenario mutations, inspector values,
-// run assembly + engine message routing, sandbox persistence, pack registry.
+// run assembly + engine message routing, sandbox + level working-state
+// persistence, pack registry.
 import { create } from 'zustand';
 import { applyToggle, blockDecl, dumpScenario, loadScenarioText, sandboxScenarioSchema } from '@praxis/schema';
 import type { Finding, LevelToggle, PackDocument, Scenario, ScenarioFault, SandboxScenario, SharePayload, ValidationResult } from '@praxis/schema';
@@ -12,6 +13,7 @@ import { playback } from './playback';
 import { importPack, readPacksState, safeStorage, uninstallPack, writePacksState, type StorageLike } from './packs';
 import { LOCALE_KEY, type Locale } from './i18n';
 import { markLevelSolved } from './progress';
+import { clearLevelSnapshot, loadLevelSnapshot, saveLevelSnapshot } from './levelPersist';
 import { SANDBOX_DEFAULT_SEED, SANDBOX_KEY, emptySandbox } from './sandbox';
 
 export type Route =
@@ -99,6 +101,9 @@ interface EditorState {
 
   openLibrary(): void;
   openLevel(levelId: string): void;
+  /** «Reset level» — the explicit persistence confirmation: back to the
+   *  authored snapshot and the saved working state is removed. */
+  resetLevel(): void;
   openSandbox(): void;
   openShared(payload: SharePayload): void;
   openGlossary(): void;
@@ -281,14 +286,20 @@ export const useStore = create<EditorState>()((set, get) => ({
   openLevel: (levelId) => {
     const src = CONTENT.levels.get(levelId);
     if (!src) return;
-    const scenario = structuredClone(src);
+    // Companion #44: the learner's working state (edits, faults, param values,
+    // the active toggle) survives a reload — levelPersist validates the saved
+    // snapshot and anything missing, broken or stale falls back to the
+    // authored snapshot without touching the stored bytes (only resetLevel
+    // confirms their removal).
+    const saved = loadLevelSnapshot(levelId);
+    const scenario = saved ? saved.scenario : structuredClone(src);
     playback.reset();
     set({
       route: { view: 'workspace', kind: 'level', levelId },
       scenario,
       baseScenario: structuredClone(src),
-      activeToggle: null,
-      paramValues: defaultsOf(scenario),
+      activeToggle: saved ? saved.activeToggle : null,
+      paramValues: saved ? saved.paramValues : defaultsOf(scenario),
       seed: scenario.seed ?? SANDBOX_DEFAULT_SEED,
       ...RESET_RUN,
       paletteHit: null,
@@ -334,6 +345,35 @@ export const useStore = create<EditorState>()((set, get) => ({
     playback.reset();
     // navigation orphans any in-flight run (see openLibrary)
     set({ route: { view: 'glossary' }, playing: false, ...RESET_RUN });
+  },
+
+  // «Reset level» (companion #44): the explicit confirmation — the working
+  // state returns to the authored snapshot (base + default params, toggle off)
+  // and only now are the persisted bytes removed. The autosave subscription
+  // below re-writes the just-reset triple inside set() — clearing AFTER it
+  // leaves the key absent until the next real edit.
+  resetLevel: () => {
+    const st = get();
+    if (st.route.view !== 'workspace' || st.route.kind !== 'level') return;
+    const src = CONTENT.levels.get(st.route.levelId);
+    if (!src) return;
+    const scenario = structuredClone(src);
+    playback.reset();
+    set({
+      route: st.route,
+      scenario,
+      baseScenario: structuredClone(src),
+      activeToggle: null,
+      paramValues: defaultsOf(scenario),
+      seed: scenario.seed ?? SANDBOX_DEFAULT_SEED,
+      ...RESET_RUN,
+      paletteHit: null,
+      playing: false,
+      storm: false,
+      stormGroup: null,
+      heat: false,
+    });
+    clearLevelSnapshot(st.route.levelId);
   },
 
   // architecture § 6: a share link restores the exact triple — scenario
@@ -874,4 +914,28 @@ useStore.subscribe((state) => {
       // ignore storage failures on the autosave path
     }
   }
+});
+
+// Level working-state autosave (companion #44) — the same store-change trigger
+// as the sandbox autosave above: every change to the persisted triple
+// (scenario + paramValues + activeToggle) while a level workspace is open
+// snapshots it per levelId (levelPersist: validated restore, LRU-capped).
+// Route transitions are LOADS (openLevel restores or falls back to the authored
+// snapshot) and never write — a broken or stale record keeps its bytes until
+// the explicit «Reset level» confirms their removal.
+useStore.subscribe((state, prev) => {
+  if (state.route.view !== 'workspace' || state.route.kind !== 'level' || !state.scenario) return;
+  if (state.route !== prev.route) return; // open*/navigation — a load, not an edit
+  if (
+    state.scenario === prev.scenario &&
+    state.paramValues === prev.paramValues &&
+    state.activeToggle === prev.activeToggle
+  ) {
+    return; // selection/run/playback churn — not a working-state change
+  }
+  saveLevelSnapshot(state.route.levelId, {
+    scenario: state.scenario,
+    paramValues: state.paramValues,
+    activeToggle: state.activeToggle,
+  });
 });

@@ -35,6 +35,10 @@ const en = {
   'sandbox.open': 'Open sandbox',
   'workspace.back': '← Library',
   'toggle.base': 'as authored',
+  // «Reset level» (companion #44): back to the authored snapshot + the saved
+  // working state is cleared — the only action that deletes the snapshot bytes.
+  'level.reset': 'Reset level',
+  'level.reset.hint': 'Back to the authored snapshot; the saved working state is cleared',
 } as const;
 
 export type MessageKey = keyof typeof en;
@@ -58,6 +62,8 @@ const ru: Record<MessageKey, string> = {
   'sandbox.open': 'Открыть песочницу',
   'workspace.back': '← Библиотека',
   'toggle.base': 'как задано',
+  'level.reset': 'Сбросить уровень',
+  'level.reset.hint': 'Возврат к эталонному снимку; сохранённое рабочее состояние очищается',
 };
 
 export const MESSAGES: Record<Locale, Record<MessageKey, string>> = { en, ru };
