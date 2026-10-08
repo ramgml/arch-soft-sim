@@ -1,52 +1,50 @@
-// Objectives — list from run:end, index-aligned with scenario.objective;
-// per-item data-satisfied, human comparator text and final value.
-// The run-status badge and level-complete banner live in RunControls.
-import type { ObjectiveResult } from '@praxis/engine';
+// Objectives — list from run:end, each row paired with the objective
+// DEFINITION the run was evaluated against (store `runObjectiveDefs` — the
+// run() snapshot, restored with a parked win), never with the indices of the
+// CURRENT scenario.objective (task 79): add/removeObjective reshapes that
+// list under a parked result and index-pairing used to misalign thresholds
+// with foreign values or render raw kinds. A stale badge (task 79) marks rows
+// that predate the latest scenario edit. The run-status badge and
+// level-complete banner live in RunControls.
 import { t } from '../i18n';
-import type { Locale } from '../i18n';
-import { useStore } from '../store';
-import { comparatorText, fmtNum } from '../format';
-
-function describe(index: number, result: ObjectiveResult, locale: Locale): string {
-  const item = useStore.getState().scenario?.objective[index];
-  if (!item) return result.kind;
-  if (item.kind === 'metric' && result.kind === 'metric') {
-    // metric names (engine § 5.2) stay raw ids — only the words around them translate
-    return t(locale, 'objectives.metric', {
-      metric: item.metric.metric,
-      comparator: comparatorText(item.metric.comparator, locale),
-      threshold: fmtNum(item.metric.threshold),
-    });
-  }
-  if (item.kind === 'check') return t(locale, 'objectives.check', { rule: item.rule });
-  return result.kind;
-}
+import { useStore, resultsPresent } from '../store';
+import { fmtNum } from '../format';
+import { objectiveRows } from '../objectives';
 
 export function ObjectivesPanel() {
   const locale = useStore((s) => s.locale);
   const objectives = useStore((s) => s.objectives);
+  const runObjectiveDefs = useStore((s) => s.runObjectiveDefs);
+  const stale = useStore((s) => s.resultsStale && resultsPresent(s));
   const scenario = useStore((s) => s.scenario);
   const hasObjectives = (scenario?.objective.length ?? 0) > 0;
-  const satisfied = objectives?.filter((o) => o.satisfied).length ?? 0;
+  // pairing by the RUN's definitions (task 79) — see objectives.ts
+  const rows = objectiveRows(runObjectiveDefs, objectives, locale);
+  const satisfied = rows.filter((r) => r.satisfied).length;
   return (
-    <section className="objectives">
+    <section className="objectives" data-testid="objectives" data-stale={String(stale)}>
       <h2>
         {t(locale, 'objectives.title')}
+        {stale && (
+          <span className="stale-badge" data-testid="objectives-stale">
+            {t(locale, 'results.stale')}
+          </span>
+        )}
         {objectives && (
           <span className="objectives-count" data-testid="objectives-count">
-            {satisfied}/{objectives.length}
+            {satisfied}/{rows.length}
           </span>
         )}
       </h2>
       {!objectives && (
         <p className="muted">{hasObjectives ? t(locale, 'objectives.runToEvaluate') : t(locale, 'objectives.none')}</p>
       )}
-      {objectives?.map((o, i) => (
-        <div key={i} data-testid={`objective-${i}`} data-satisfied={String(o.satisfied)} className={`objective ${o.satisfied ? 'ok' : 'bad'}`}>
-          <span className="objective-desc">{describe(i, o, locale)}</span>
+      {rows.map((row, i) => (
+        <div key={i} data-testid={`objective-${i}`} data-satisfied={String(row.satisfied)} className={`objective ${row.satisfied ? 'ok' : 'bad'}`}>
+          <span className="objective-desc">{row.desc}</span>
           <span className="objective-value">
-            {t(locale, 'objectives.value', { value: typeof o.value === 'boolean' ? String(o.value) : fmtNum(o.value) })} ·{' '}
-            {o.satisfied ? t(locale, 'objectives.satisfied') : t(locale, 'objectives.notSatisfied')}
+            {t(locale, 'objectives.value', { value: typeof row.value === 'boolean' ? String(row.value) : fmtNum(row.value) })} ·{' '}
+            {row.satisfied ? t(locale, 'objectives.satisfied') : t(locale, 'objectives.notSatisfied')}
           </span>
         </div>
       ))}

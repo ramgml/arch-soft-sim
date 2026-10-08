@@ -9,6 +9,7 @@
 // The localStorage slot is best-effort (private mode, unit tests) — the
 // in-memory map is the source of truth within a session.
 import type { ObjectiveResult } from '@praxis/engine';
+import type { ObjectiveItem } from '@praxis/schema';
 import { safeStorage } from './packs';
 
 export interface PendingWin {
@@ -16,6 +17,11 @@ export interface PendingWin {
   /** run:end status — always `completed` in practice (only wins are parked). */
   status: string;
   objectives: ObjectiveResult[];
+  /** Task 79: the objective definitions the parked values were measured
+   *  against (the run() snapshot) — ObjectivesPanel pairs them by index.
+   *  Optional for records written before task 79: those pair as raw kinds
+   *  instead of borrowing shifted neighbours from the current document. */
+  defs?: ObjectiveItem[];
   /** Parked-at timestamp (ISO) — diagnostics only. */
   at: string;
 }
@@ -33,7 +39,8 @@ function isPendingWin(v: unknown): v is PendingWin {
     typeof p.status === 'string' &&
     typeof p.at === 'string' &&
     Array.isArray(p.objectives) &&
-    p.objectives.every((o) => !!o && typeof o.satisfied === 'boolean')
+    p.objectives.every((o) => !!o && typeof o.satisfied === 'boolean') &&
+    (p.defs === undefined || Array.isArray(p.defs))
   );
 }
 

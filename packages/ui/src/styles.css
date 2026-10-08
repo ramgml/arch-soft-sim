@@ -606,6 +606,33 @@ button:focus-visible {
   box-shadow: 0 8px 24px rgb(245 158 11 / 0.35);
 }
 
+/* task 79: stale run results — the scenario changed under the run. Neutral
+   and flat on purpose: never the victory gradient, no pop-in */
+.banner-stale {
+  background: #f1f5f9;
+  border: 1px dashed #94a3b8;
+  color: #475569;
+  font-weight: 600;
+  font-size: 12px;
+  box-shadow: none;
+  animation: none;
+}
+
+/* per-panel stale badge (metrics/objectives headers) */
+.stale-badge {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
 .banner button {
   margin-top: 8px;
   padding: 6px 14px;

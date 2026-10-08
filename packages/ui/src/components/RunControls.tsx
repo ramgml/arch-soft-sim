@@ -8,11 +8,15 @@
 // disabled in idle/running (nothing to control) and drive the replay in the
 // `finished` state. Stop cancels the run in flight (the engine worker is
 // terminated — DoD 3); `runError` is the localized report of a run the engine
-// failed mid-flight (DoD 4).
+// failed mid-flight (DoD 4). Task 79: a scenario edit (blocks, edges, params,
+// faults…) marks the attached run results STALE — the banner/metrics/heat must
+// never look current over an edited document: a stale note replaces the win
+// celebration (the computed/released win flags die with the edit, store.ts
+// STALE_RESULTS) and the status/result badges carry data-stale.
 import { useMemo } from 'react';
 import { useT } from '../i18n';
 import { PLAYBACK_SPEEDS } from '../playback';
-import { isWin, useStore } from '../store';
+import { isWin, resultsPresent, useStore } from '../store';
 
 const CONFETTI_COLORS = ['#0891b2', '#7c3aed', '#16a34a', '#f59e0b', '#e11d48', '#0ea5e9'];
 
@@ -57,6 +61,9 @@ export function RunControls() {
   const togglePlayback = useStore((s) => s.togglePlayback);
   const stepPlayback = useStore((s) => s.stepPlayback);
   const releaseWin = useStore((s) => s.releaseWin);
+  // Task 79: stale run results (the scenario changed under the run) — only
+  // meaningful while results are attached at all
+  const stale = useStore((s) => s.resultsStale && resultsPresent(s));
 
   const won = isWin(runStatus, objectives);
   // DoD 3 (task 71): Pause/Play/Step are visibly disabled when they would be
@@ -92,7 +99,7 @@ export function RunControls() {
         </button>
       </div>
       {/* run statuses (idle/completed/deadline/deadlock) are untranslated ids */}
-      <div data-testid="run-status" className={`status status-${runStatus ?? 'idle'}`}>
+      <div data-testid="run-status" className={`status status-${runStatus ?? 'idle'}`} data-stale={String(stale)}>
         {runStatus ?? 'idle'}
       </div>
       {/* DoD 4: the engine/worker failed mid-run — localized report (Message),
@@ -103,11 +110,21 @@ export function RunControls() {
         </div>
       )}
       {finished && (
-        <div data-testid="result-kind" className={`status status-${replayDone ? 'played' : 'computed'}`}>
+        <div data-testid="result-kind" className={`status status-${replayDone ? 'played' : 'computed'}`} data-stale={String(stale)}>
           {replayDone ? 'played' : 'computed'}
         </div>
       )}
-      {won && winPending && (
+      {/* Task 79 DoD 1/3: the explicit stale marking — the results above
+          (status/metrics/objectives/heat) belong to a PRE-edit scenario. The
+          win banners below never render over it: the edit dropped the
+          computed/released win flags and the parked pending win. */}
+      {stale && (
+        <div data-testid="results-stale" className="banner banner-stale">
+          <span className="banner-title">{t('run.resultsStale')}</span>
+          <span className="banner-sub">{t('run.resultsStaleSub')}</span>
+        </div>
+      )}
+      {won && winPending && !stale && (
         <div data-testid="win-computed" className="banner banner-pending">
           <span className="banner-title">{t('run.winComputed')}</span>
           <span className="banner-sub">{t('run.winComputedSub')}</span>
@@ -116,7 +133,7 @@ export function RunControls() {
           </button>
         </div>
       )}
-      {won && winReleased && (
+      {won && winReleased && !stale && (
         <>
           <div data-testid="level-complete" className="banner">
             <span className="banner-title">{t('run.levelComplete')}</span>
