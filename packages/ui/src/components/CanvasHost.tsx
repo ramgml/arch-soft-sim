@@ -138,6 +138,9 @@ export function CanvasHost() {
   // under the pointer; positioned in canvas CSS px (`ev.global` is the
   // renderer's screen space — the world camera does not affect it)
   const [tooltip, setTooltip] = useState<{ x: number; y: number; text: string } | null>(null);
+  // a11y (task 84): aria-live status of the keyboard canvas path — what the
+  // arrow/Enter/Delete keys just did, announced without moving focus
+  const [a11yStatus, setA11yStatus] = useState('');
   // camera (task 59): mirrored into React state for the controls overlay;
   // the Pixi handlers read `viewRef` so listeners never see a stale closure
   const [view, setView] = useState<View>(IDENTITY);
@@ -201,6 +204,12 @@ export function CanvasHost() {
       canvas.style.display = 'block';
       canvas.style.touchAction = 'none';
       canvas.setAttribute('data-testid', 'canvas');
+      // a11y (task 84): the canvas is a keyboard-reachable widget — role,
+      // label and a tab stop on the canvas element itself; the arrow-key
+      // block navigation below is what the label describes
+      canvas.setAttribute('role', 'application');
+      canvas.tabIndex = 0;
+      canvas.setAttribute('aria-label', t(useStore.getState().locale, 'canvas.a11yLabel'));
       hostRef.current.appendChild(canvas);
 
       const world = new Container();
@@ -227,6 +236,49 @@ export function CanvasHost() {
         applyView(zoomAt(viewRef.current, e.offsetX, e.offsetY, e.deltaY < 0 ? 1.1 : 1 / 1.1));
       };
       canvas.addEventListener('wheel', onWheel, { passive: false });
+      // ---- keyboard path (a11y): arrows move the block selection, Enter
+      // selects the first block, Delete/Backspace removes the selected one.
+      // The hover tooltip and the aria-live status follow the keyboard focus,
+      // so the information pointer hover shows is reachable without a mouse.
+      const onKeyDown = (e: KeyboardEvent): void => {
+        const st = useStore.getState();
+        const sc = st.scenario;
+        if (!sc || sc.blocks.length === 0) return;
+        const ids = sc.blocks.map((b) => b.id);
+        const sel = st.selection?.kind === 'block' ? st.selection.id : null;
+        const idx = sel ? ids.indexOf(sel) : -1;
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          // a BLOCK selection is ours to delete; an edge selection (or none)
+          // stays with the workspace hotkey — let the event bubble
+          if (sel) {
+            e.preventDefault();
+            // the workspace hotkey listens on window — keep the deletion single
+            e.stopPropagation();
+            const b = sc.blocks.find((bl) => bl.id === sel)!;
+            setTooltip(null);
+            st.deleteSelection();
+            setA11yStatus(t(st.locale, 'canvas.a11yDeleted', { text: blockTooltip(st.profileId, b.type) }));
+          }
+          return;
+        }
+        let next: string | null = null;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = ids[(idx + 1) % ids.length];
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = ids[(idx - 1 + ids.length) % ids.length];
+        else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (!sel) next = ids[0];
+        } else return;
+        if (!next) return;
+        e.preventDefault();
+        st.select({ kind: 'block', id: next });
+        const b = sc.blocks.find((bl) => bl.id === next)!;
+        const text = blockTooltip(st.profileId, b.type);
+        // the same hover tooltip, pinned at the block's screen position
+        const v = viewRef.current;
+        setTooltip({ x: b.x * v.scale + v.x + 14, y: b.y * v.scale + v.y + 14, text });
+        setA11yStatus(t(st.locale, 'canvas.a11ySelected', { text }));
+      };
+      canvas.addEventListener('keydown', onKeyDown);
       const ro = new ResizeObserver(() => {
         app.resize();
         app.stage.hitArea = app.screen;
@@ -591,6 +643,7 @@ export function CanvasHost() {
       let prevProfile: unknown;
       let prevObjectives: unknown;
       let prevRoute: unknown = useStore.getState().route;
+      let prevLocale = useStore.getState().locale;
       const sync = () => {
         const s = useStore.getState();
         // task 76: a scenario load that does not remount the canvas (import/
@@ -599,6 +652,11 @@ export function CanvasHost() {
         if (s.route !== prevRoute) {
           prevRoute = s.route;
           fit();
+        }
+        // a11y: the canvas label follows a live UI-locale switch
+        if (s.locale !== prevLocale) {
+          prevLocale = s.locale;
+          canvas.setAttribute('aria-label', t(s.locale, 'canvas.a11yLabel'));
         }
         if (
           s.scenario !== prevScenario ||
@@ -676,6 +734,7 @@ export function CanvasHost() {
       teardown = () => {
         ro.disconnect();
         canvas.removeEventListener('wheel', onWheel);
+        canvas.removeEventListener('keydown', onKeyDown);
         unsubscribe();
         // a drag cut short by unmount still leaves at most one history entry
         useStore.getState().commitEdit();
@@ -756,6 +815,10 @@ export function CanvasHost() {
           {tooltip.text}
         </div>
       )}
+      {/* a11y (task 84): keyboard/screen-reader status of the canvas path */}
+      <div className="sr-only" role="status" data-testid="canvas-a11y-status">
+        {a11yStatus}
+      </div>
     </div>
   );
 }
