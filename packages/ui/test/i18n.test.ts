@@ -20,7 +20,7 @@ import {
   metricLabelKey,
   t,
 } from '../src/i18n';
-import { LEVEL_HINTS, levelHint } from '../src/hints';
+import { LEVEL_HINTS, levelHint, registerLevelHints, unregisterLevelHints } from '../src/hints';
 import { useStore } from '../src/store';
 
 /** Same shape as the routePersist test memory stub — node-env vitest has no DOM. */
@@ -212,5 +212,26 @@ describe('levelHint()', () => {
     expect(levelHint('worker-pool', 'en')).toBe(LEVEL_HINTS['worker-pool'].en);
     expect(levelHint('worker-pool', 'ru')).toBe(LEVEL_HINTS['worker-pool'].ru);
     expect(levelHint('sandbox', 'ru')).toBe('');
+    expect(levelHint('playbooks/product-cards', 'ru')).toBe('');
+  });
+
+  it('pack hints extend the lookup through the registerLevelHints seam (task 83)', () => {
+    try {
+      // a pack level with no built-in hint gains one from its pack
+      registerLevelHints({ 'playbooks/product-cards': { en: 'Registered pack hint', ru: 'Подсказка пака' } });
+      expect(levelHint('playbooks/product-cards', 'en')).toBe('Registered pack hint');
+      expect(levelHint('playbooks/product-cards', 'ru')).toBe('Подсказка пака');
+      // en fallback applies to registered pairs like to the built-ins
+      registerLevelHints({ 'demo-pack/two': { en: 'EN only', ru: '' } });
+      expect(levelHint('demo-pack/two', 'en')).toBe('EN only');
+      // registration overrides the built-ins (a re-import refreshes in place)
+      registerLevelHints({ 'worker-pool': { en: 'override', ru: 'переопределение' } });
+      expect(levelHint('worker-pool', 'en')).toBe('override');
+    } finally {
+      unregisterLevelHints(['playbooks/product-cards', 'demo-pack/two', 'worker-pool']);
+    }
+    // unregistration drops the pack entries and restores the built-ins
+    expect(levelHint('playbooks/product-cards', 'en')).toBe('');
+    expect(levelHint('worker-pool', 'en')).toBe(LEVEL_HINTS['worker-pool'].en);
   });
 });

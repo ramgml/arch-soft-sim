@@ -359,8 +359,9 @@ describe('documentsOf (uploads → pack documents, npm tarball seam)', () => {
   });
 
   it('passes loose files through unchanged', async () => {
-    const docs = await documentsOf([file('pack.yaml', 'apiVersion: praxis/v1')]);
-    expect(docs).toEqual([{ name: 'pack.yaml', text: 'apiVersion: praxis/v1' }]);
+    const res = await documentsOf([file('pack.yaml', 'apiVersion: praxis/v1')]);
+    expect(res.docs).toEqual([{ name: 'pack.yaml', text: 'apiVersion: praxis/v1' }]);
+    expect(res.findings).toEqual([]);
   });
 
   it('unpacks an .tgz npm pack tarball into the same document list', async () => {
@@ -378,13 +379,43 @@ describe('documentsOf (uploads → pack documents, npm tarball seam)', () => {
     tar.set(header, 0);
     tar.set(data, 512);
     tar.set(pad, 512 + data.length);
-    const docs = await documentsOf([
+    const res = await documentsOf([
       {
         name: 'praxis-pack-acme-lab-1.0.0.tgz',
         text: async () => '',
         arrayBuffer: async () => new Blob([gzipSync(tar)]).arrayBuffer(),
       },
     ]);
-    expect(docs).toEqual([{ name: 'pack.yaml', text }]);
+    expect(res.docs).toEqual([{ name: 'pack.yaml', text }]);
+    expect(res.findings).toEqual([]);
+  });
+
+  // task 83 #4 — read failures land as `pack-read` findings instead of a
+  // rejected promise nobody observes (the console-only death)
+  it('a corrupt .tgz becomes a pack-read finding instead of a rejection', async () => {
+    const res = await documentsOf([
+      { name: 'broken.tgz', text: async () => '', arrayBuffer: async () => new Blob([new Uint8Array([1, 2, 3, 4])]).arrayBuffer() },
+    ]);
+    expect(res.docs).toEqual([]);
+    expect(res.findings).toHaveLength(1);
+    expect(res.findings[0]).toMatchObject({ path: 'broken.tgz', rule: 'pack-read', severity: 'error' });
+    expect(res.findings[0].message.length).toBeGreaterThan(0);
+  });
+
+  it('a missing DecompressionStream becomes a pack-read finding, not a throw', async () => {
+    const globals = globalThis as { DecompressionStream?: unknown };
+    const saved = globals.DecompressionStream;
+    delete globals.DecompressionStream;
+    try {
+      const res = await documentsOf([
+        { name: 'praxis-pack-1.0.0.tgz', text: async () => '', arrayBuffer: async () => new Blob([new Uint8Array([1])]).arrayBuffer() },
+      ]);
+      expect(res.docs).toEqual([]);
+      expect(res.findings).toHaveLength(1);
+      expect(res.findings[0]).toMatchObject({ path: 'praxis-pack-1.0.0.tgz', rule: 'pack-read', severity: 'error' });
+      expect(res.findings[0].message).toContain('DecompressionStream');
+    } finally {
+      globals.DecompressionStream = saved;
+    }
   });
 });

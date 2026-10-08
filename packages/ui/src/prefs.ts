@@ -1,9 +1,9 @@
 // Prefs persistence (mc-54): the terms profile (data-model § 9), the Library
-// mode filter and the replay speed used to reset on every reload — after one
-// the block labels fell back to raw ids and the Library showed all tracks
-// again. One validated record (praxis.prefs.v1), the route-persistence
-// pattern (routePersist.ts): a subscribe-to-write + restore-at-boot pair with
-// injectable storage (unit tests pass a memory stub).
+// mode filter, the Library tab (task 83 #1) and the replay speed used to reset
+// on every reload — after one the block labels fell back to raw ids and the
+// Library showed all tracks again. One validated record (praxis.prefs.v1), the
+// route-persistence pattern (routePersist.ts): a subscribe-to-write +
+// restore-at-boot pair with injectable storage (unit tests pass a memory stub).
 //
 // Boot order matters: restorePrefs() runs BEFORE restoreRoute() (main.tsx) —
 // openSandbox seeds a fresh scenario's metadata.mode from the mode filter, so
@@ -24,9 +24,18 @@ const PREFS_VERSION = 1;
  *  usable, the next successful write persists the full record. */
 export function startPrefsPersistence(storage: Storage = globalThis.localStorage): void {
   useStore.subscribe((s, prev) => {
-    if (s.profileId === prev.profileId && s.modeFilter === prev.modeFilter && s.speed === prev.speed) return;
+    if (
+      s.profileId === prev.profileId &&
+      s.modeFilter === prev.modeFilter &&
+      s.speed === prev.speed &&
+      s.libraryTab === prev.libraryTab
+    )
+      return;
     try {
-      storage.setItem(PREFS_KEY, JSON.stringify({ v: PREFS_VERSION, profileId: s.profileId, modeFilter: s.modeFilter, speed: s.speed }));
+      storage.setItem(
+        PREFS_KEY,
+        JSON.stringify({ v: PREFS_VERSION, profileId: s.profileId, modeFilter: s.modeFilter, speed: s.speed, libraryTab: s.libraryTab }),
+      );
     } catch {
       // storage unavailable — prefs persistence is best-effort
     }
@@ -58,4 +67,5 @@ export function restorePrefs(storage: Storage = globalThis.localStorage): void {
     useStore.setState({ modeFilter: r.modeFilter });
   }
   if (typeof r.speed === 'number' && (PLAYBACK_SPEEDS as number[]).includes(r.speed)) useStore.getState().setSpeed(r.speed);
+  if (r.libraryTab === 'library' || r.libraryTab === 'community') useStore.setState({ libraryTab: r.libraryTab });
 }

@@ -47,6 +47,10 @@ export function Workspace() {
   // controlled select is remounted to snap its value back to the store's
   // activeToggle (React does not reset an un-re-rendered controlled input).
   const [toggleEpoch, setToggleEpoch] = useState(0);
+  // Task 83 #3: the level hint is a spoiler — it renders behind the explicit
+  // reveal action and stays revealed per level for the session; hint-less
+  // levels (sandbox, pack levels without a registered hint) get no box at all.
+  const [hintShown, setHintShown] = useState<string[]>([]);
   const baseScenario = useStore((s) => s.baseScenario);
   const runStatus = useStore((s) => s.runStatus);
   const undoCount = useStore((s) => s.undoStack.length);
@@ -79,6 +83,7 @@ export function Workspace() {
 
   if (!scenario || route.view !== 'workspace') return null;
   const isLevel = route.kind === 'level';
+  const hint = isLevel ? levelHint(route.levelId, locale) : '';
   // variants are named in the base document (§ Level toggles); the working
   // snapshot is materialized without them. The Variant selector is a
   // level-workspace control only — a shared/imported snapshot has no base
@@ -239,11 +244,20 @@ export function Workspace() {
         <MetricsPanel />
         <RunLog />
         <SharePanel />
-        {isLevel && (
-          <div className="hint" data-testid="level-hint">
-            {levelHint(route.levelId, locale)}
-          </div>
-        )}
+        {isLevel &&
+          hint !== '' &&
+          (hintShown.includes(route.levelId) ? (
+            <div className="hint" data-testid="level-hint">
+              {hint}
+            </div>
+          ) : (
+            <button
+              data-testid="reveal-hint"
+              onClick={() => setHintShown((ids) => (ids.includes(route.levelId) ? ids : [...ids, route.levelId]))}
+            >
+              {t('hint.reveal')}
+            </button>
+          ))}
         {route.kind === 'sandbox' && <SandboxPanel />}
       </aside>
     </div>

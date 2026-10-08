@@ -7,13 +7,13 @@
 // The registry itself is rebuilt in ../packs (persistence in
 // localStorage + re-registration on every page load).
 import { useMemo, useState } from 'react';
-import type { PackDocument } from '@praxis/schema';
+import type { Finding } from '@praxis/schema';
 import { CONTENT } from '../content';
 import { formatMessage, localizedTitle, useT } from '../i18n';
 import { documentsOf, quarantinedPacks } from '../packs';
 import { useStore } from '../store';
 
-async function docsOf(list: FileList | null): Promise<PackDocument[]> {
+async function docsOf(list: FileList | null) {
   return documentsOf(Array.from(list ?? []));
 }
 
@@ -32,6 +32,12 @@ export function PackPanel() {
   // the quarantine) and explicit removal. contentVersion re-reads the state
   // after import/remove rewrites it.
   const quarantined = useMemo(() => quarantinedPacks(), [contentVersion]);
+  // task 83 #4: `pack-read` findings carry the raw read error (a corrupt
+  // `.tgz`, a missing `DecompressionStream`, an unreadable file) — rendered
+  // wrapped in the localized sentence; schema findings keep their untranslated
+  // messages (they come from packages/schema).
+  const findingText = (f: Finding): string =>
+    f.rule === 'pack-read' ? t('packs.readError', { error: f.message }) : f.message;
   return (
     <section className="card" data-testid="pack-panel" data-version={contentVersion}>
       <h2>{t('packs.title')}</h2>
@@ -47,7 +53,7 @@ export function PackPanel() {
         onDrop={(e) => {
           e.preventDefault();
           setDragOver(false);
-          void docsOf(e.dataTransfer.files).then(importPackFiles);
+          void docsOf(e.dataTransfer.files).then((res) => importPackFiles(res.docs, res.findings));
         }}
       >
         <input
@@ -57,7 +63,7 @@ export function PackPanel() {
           accept=".yaml,.yml,.tgz,.tar.gz,.js,.mjs,text/yaml,application/gzip"
           aria-label={t('packs.importFiles')}
           onChange={(e) => {
-            void docsOf(e.target.files).then(importPackFiles);
+            void docsOf(e.target.files).then((res) => importPackFiles(res.docs, res.findings));
             e.target.value = '';
           }}
         />
@@ -71,7 +77,7 @@ export function PackPanel() {
         <ul data-testid="pack-findings" className="import-errors">
           {packFindings.map((f, i) => (
             <li key={i} data-testid="pack-finding" data-rule={f.rule} data-severity={f.severity}>
-              <code>{f.path}</code> [{f.rule}] {f.message}
+              <code>{f.path}</code> [{f.rule}] {findingText(f)}
             </li>
           ))}
         </ul>
@@ -92,7 +98,7 @@ export function PackPanel() {
                   {/* findings (path/rule/message) come from packages/schema — untranslated */}
                   {p.findings!.slice(0, 4).map((f, i) => (
                     <li key={i} data-rule={f.rule} data-severity={f.severity}>
-                      <code>{f.path}</code> [{f.rule}] {f.message}
+                      <code>{f.path}</code> [{f.rule}] {findingText(f)}
                     </li>
                   ))}
                 </ul>

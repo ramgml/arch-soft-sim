@@ -77,7 +77,10 @@ test('RU switch: library chrome, level cards (titleRu) and the level hint go Rus
   await toBeRussian(page.locator('section.objectives h2'), 'Objectives');
   await toBeRussian(page.locator('section.metrics h2'), 'Metrics');
 
-  // the hint box shows the RU variant of the bilingual pair
+  // the hint box (behind its reveal action, task 83 #3) shows the RU variant
+  // of the bilingual pair
+  await expect(page.locator('[data-testid="reveal-hint"]')).toHaveText('Показать подсказку');
+  await page.click('[data-testid="reveal-hint"]');
   const hint = page.locator('[data-testid="level-hint"]');
   await expect(hint).toContainText(cyrillic);
   await expect(hint).not.toContainText('One worker:');
@@ -117,8 +120,9 @@ test('switching back to EN restores the English chrome', async ({ page }) => {
   await expect(page.locator('.library h1')).toHaveText('Praxis — Architecture & Software Simulation');
   await expect(page.locator('[data-testid="locale-switch"]')).toHaveValue('en');
 
-  // level hint back to the EN variant
+  // level hint back to the EN variant (behind its reveal action again)
   await openLevel(page, 'sequential-processing');
+  await page.click('[data-testid="reveal-hint"]');
   await expect(page.locator('[data-testid="level-hint"]')).toContainText('One worker:');
   await expect(page.locator('[data-testid="level-hint"]')).not.toContainText(cyrillic);
 });

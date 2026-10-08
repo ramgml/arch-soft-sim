@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { CONTENT } from '../content';
 import { useT } from '../i18n';
 import { useStore } from '../store';
-import { filterGlossaryRows } from '../profiles';
+import { filterGlossaryRows, modeOfAbstraction } from '../profiles';
 
 export function Glossary() {
   const t = useT();
@@ -59,7 +59,13 @@ export function Glossary() {
                       <button
                         data-testid={`glossary-cell-${r.abstraction}-${c.lang}`}
                         title={c.hint}
-                        onClick={() => openFromGlossary(r.abstraction)}
+                        onClick={() =>
+                          openFromGlossary(r.abstraction, () =>
+                            // task 83 #2: dropping the saved sandbox parameter
+                            // values is only ever done knowingly (setToggle precedent)
+                            window.confirm(t('glossary.confirm', { mode: modeOfAbstraction(r.abstraction) })),
+                          )
+                        }
                       >
                         {c.term}
                       </button>
