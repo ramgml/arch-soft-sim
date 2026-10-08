@@ -31,9 +31,9 @@ edges:
   - { id: e10, from: { block: tr, port: dlq }, to: { block: snk-failed, port: in }, delay: 0 }
   - { id: e11, from: { block: breaker, port: fail }, to: { block: snk-failed, port: in }, delay: 0 }
 parameters:
-  - { id: rate, label: 'Arrival rate, tasks/s', type: float, min: 1, max: 100, default: 20, step: 1 }
-  - { id: workers, label: 'Payment workers', type: int, min: 1, max: 10, default: 3, step: 1 }
-  - { id: breaker-window, label: 'Breaker window, µs', type: int, min: 100000, max: 10000000, default: 2000000, step: 100000 }
+  - { id: rate, label: 'Arrival rate, tasks/s', labelRu: 'Интенсивность поступления задач, задач/с', type: float, min: 1, max: 100, default: 20, step: 1 }
+  - { id: workers, label: 'Payment workers', labelRu: 'Воркеры платежей', type: int, min: 1, max: 10, default: 3, step: 1 }
+  - { id: breaker-window, label: 'Breaker window, µs', labelRu: 'Окно предохранителя, мкс', type: int, min: 100000, max: 10000000, default: 2000000, step: 100000 }
 objective:
   - { kind: metric, metric: { metric: completed_tasks, comparator: '==', threshold: 400 } }
   - { kind: metric, metric: { metric: drop_rate, comparator: '==', threshold: 0 } }

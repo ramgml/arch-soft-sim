@@ -5,11 +5,14 @@
 //
 // Scope: UI chrome ONLY (buttons, panel headings, labels, empty states,
 // aria-label and title attributes). The domain layer is never routed through
-// here — run statuses (completed/deadline/deadlock), mode ids, metric names
+// here — run statuses (completed/deadline/deadlock), mode ids, metric ids
 // (engine § 5.2), block and term ids, schema-validation findings and
 // community-service messages are load-bearing contracts (e2e, engine § 5.2,
 // data-model § 3/§ 9): they pass through as parameters ({message}, {rule},
-// {id}, …) or raw ids.
+// {id}, …) or raw ids. Captions around a contract id ARE chrome and translate:
+// metric chips carry a `metric.label.*` caption with the raw id in the `title`
+// attribute, and the breaker states (closed/open/half-open) render through
+// `runInspector.state.*` — the id/word split of the run-inspector rows.
 //
 // This is NOT the terminology profile of data-model § 9 (goroutine/Thread/Task
 // — the `profile-switch` control): that one switches domain term labels, this
@@ -149,6 +152,10 @@ const en = {
   'runInspector.title': 'Run inspector',
   'runInspector.na': 'n/a',
   'runInspector.breaker': '{block}: {state} (trips: {trips})',
+  // breaker-state words — the `closed|open|half-open` ids localized as chrome
+  'runInspector.state.closed': 'closed',
+  'runInspector.state.open': 'open',
+  'runInspector.state.half-open': 'half-open',
   'runInspector.row.utilization': 'saturation',
   'runInspector.row.queue_depth': 'queue depth',
   'runInspector.row.breaker-state': 'breaker state',
@@ -180,8 +187,25 @@ const en = {
   'comparator.>=': 'at least',
   'comparator.==': 'equal to',
 
-  // Metrics
+  // Metrics (chip captions — the engine § 5.2 ids stay the contract)
   'metrics.title': 'Metrics',
+  'metric.label.throughput': 'throughput',
+  'metric.label.completed_tasks': 'completed tasks',
+  'metric.label.latency_p50': 'latency p50',
+  'metric.label.latency_p95': 'latency p95',
+  'metric.label.latency_p99': 'latency p99',
+  'metric.label.queue_depth': 'queue depth',
+  'metric.label.drop_rate': 'drop rate',
+  'metric.label.error_rate': 'error rate',
+  'metric.label.dlq_count': 'DLQ count',
+  'metric.label.event_loop_lag': 'event loop lag',
+  'metric.label.utilization': 'utilization',
+  'metric.label.retries': 'retries',
+  'metric.label.cache_hit_ratio': 'cache hit ratio',
+  'metric.label.staleness': 'staleness',
+  'metric.label.availability': 'availability',
+  'metric.label.invariant_violations': 'invariant violations',
+  'metric.label.cost': 'cost',
 
   // Run log
   'runLog.title': 'Run log',
@@ -402,6 +426,9 @@ const ru: Record<MessageKey, string> = {
   'runInspector.title': 'Инспектор прогона',
   'runInspector.na': 'н/д',
   'runInspector.breaker': '{block}: {state} (срабатываний: {trips})',
+  'runInspector.state.closed': 'закрыт',
+  'runInspector.state.open': 'открыт',
+  'runInspector.state.half-open': 'полуоткрыт',
   'runInspector.row.utilization': 'насыщение',
   'runInspector.row.queue_depth': 'глубина очереди',
   'runInspector.row.breaker-state': 'состояние автомата',
@@ -433,8 +460,25 @@ const ru: Record<MessageKey, string> = {
   'comparator.>=': 'не менее',
   'comparator.==': 'равно',
 
-  // Metrics
+  // Metrics (chip captions — the engine § 5.2 ids stay the contract)
   'metrics.title': 'Метрики',
+  'metric.label.throughput': 'пропускная способность',
+  'metric.label.completed_tasks': 'завершённые задачи',
+  'metric.label.latency_p50': 'латентность p50',
+  'metric.label.latency_p95': 'латентность p95',
+  'metric.label.latency_p99': 'латентность p99',
+  'metric.label.queue_depth': 'глубина очереди',
+  'metric.label.drop_rate': 'доля отброшенных',
+  'metric.label.error_rate': 'доля ошибок',
+  'metric.label.dlq_count': 'объём DLQ',
+  'metric.label.event_loop_lag': 'лаг цикла событий',
+  'metric.label.utilization': 'насыщение',
+  'metric.label.retries': 'повторы',
+  'metric.label.cache_hit_ratio': 'доля попаданий в кеш',
+  'metric.label.staleness': 'отставание данных',
+  'metric.label.availability': 'доступность',
+  'metric.label.invariant_violations': 'нарушения инвариантов',
+  'metric.label.cost': 'стоимость',
 
   // Run log
   'runLog.title': 'Лог прогона',
@@ -539,6 +583,26 @@ const ru: Record<MessageKey, string> = {
 export const MESSAGES: Record<Locale, Record<MessageKey, string>> = { en, ru };
 
 export type TFunction = (key: MessageKey, vars?: MessageVars) => string;
+
+/** Dictionary key of a core-metric caption (`metric.label.<metricId>`). */
+export function metricLabelKey(metricId: string): MessageKey {
+  return `metric.label.${metricId}` as MessageKey;
+}
+
+/** Minimal `document` shape the locale sync needs — test-injectable. */
+export interface HtmlLangTarget {
+  documentElement: { lang: string };
+}
+
+/** DOM half of the UI locale: `document.documentElement.lang` mirrors the
+ *  active locale so assistive tech reads the page in the right voice (the task:
+ *  «html lang = активной локали при переключении и на reload»). Every locale
+ *  change goes through setLocale → applyHtmlLang, and initLocale runs before
+ *  the first render, so the attribute is fresh both live and after a reload.
+ *  `doc` is injectable for the node-env unit tests; no DOM — no-op. */
+export function applyHtmlLang(locale: Locale, doc: HtmlLangTarget | null | undefined = globalThis.document): void {
+  if (doc) doc.documentElement.lang = locale;
+}
 
 /** Translate one key; `{var}` placeholders are filled from `vars` (an unknown
  *  placeholder stays verbatim — visible, not silently dropped). */

@@ -19,8 +19,8 @@ edges:
   - { id: e4, from: { block: brk, port: out }, to: { block: svc, port: in }, delay: 0 }
   - { id: e5, from: { block: svc, port: out }, to: { block: snk, port: in }, delay: 0 }
 parameters:
-  - { id: rate, label: 'Arrival rate, tasks/s', type: float, min: 10, max: 500, default: 150, step: 10 }
-  - { id: cooldown, label: 'Breaker cooldown, µs', type: int, min: 100000, max: 5000000, default: 500000, step: 100000 }
+  - { id: rate, label: 'Arrival rate, tasks/s', labelRu: 'Интенсивность поступления задач, задач/с', type: float, min: 10, max: 500, default: 150, step: 10 }
+  - { id: cooldown, label: 'Breaker cooldown, µs', labelRu: 'Пауза предохранителя, мкс', type: int, min: 100000, max: 5000000, default: 500000, step: 100000 }
 objective:
   - { kind: metric, metric: { metric: completed_tasks, comparator: '>=', threshold: 340 } }
   - { kind: metric, metric: { metric: availability, comparator: '>=', threshold: 0.55 } }

@@ -1,6 +1,14 @@
 apiVersion: praxis/v1
 kind: Track
-metadata: { id: architecture, title: 'Architecture', titleRu: 'Архитектура', version: 1, requiresEngine: '>=1' }
+metadata: {
+  id: architecture,
+  title: 'Architecture',
+  titleRu: 'Архитектура',
+  description: 'Bounded contexts, aggregates, ports and adapters — the architecture toolbox.',
+  descriptionRu: 'Ограниченные контексты, агрегаты, порты и адаптеры — инструменты архитектуры.',
+  version: 1,
+  requiresEngine: '>=1'
+}
 palettes: [architecture]
 modes: [ddd, clean]
 levels: [bounded-contexts, aggregates-invariants, ports-adapters, dependency-rule, anti-corruption-layer]

@@ -32,9 +32,9 @@ edges:
   - { id: e12, from: { block: b3, port: out }, to: { block: snk, port: in }, delay: 0 }
   - { id: e13, from: { block: b4, port: out }, to: { block: snk, port: in }, delay: 0 }
 parameters:
-  - { id: rate, label: 'Arrival rate, tasks/s', type: float, min: 10, max: 1000, default: 60, step: 10 }
-  - { id: workers, label: 'Workers per backend', type: int, min: 1, max: 8, default: 2, step: 1 }
-  - { id: strategy, label: 'Balancing strategy', type: enum, enum: [round-robin, random, least-connections, ewma], default: round-robin }
+  - { id: rate, label: 'Arrival rate, tasks/s', labelRu: 'Интенсивность поступления задач, задач/с', type: float, min: 10, max: 1000, default: 60, step: 10 }
+  - { id: workers, label: 'Workers per backend', labelRu: 'Воркеров на бэкенд', type: int, min: 1, max: 8, default: 2, step: 1 }
+  - { id: strategy, label: 'Balancing strategy', labelRu: 'Стратегия балансировки', type: enum, enum: [round-robin, random, least-connections, ewma], default: round-robin }
 objective:
   - { kind: metric, metric: { metric: completed_tasks, comparator: '==', threshold: 400 } }
   - { kind: metric, metric: { metric: latency_p95, comparator: '<=', threshold: 600000 } }

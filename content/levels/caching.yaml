@@ -16,8 +16,8 @@ edges:
   - { id: e5, from: { block: db, port: out }, to: { block: q, port: in }, delay: 0 }
   - { id: e6, from: { block: q, port: out }, to: { block: cach, port: in }, delay: 0 }
 parameters:
-  - { id: ttl, label: 'TTL, µs', type: int, min: 100000, max: 30000000, default: 5000000, step: 100000 }
-  - { id: invalidation, label: 'Invalidation', type: enum, enum: [ttl, explicit], default: ttl }
+  - { id: ttl, label: 'TTL, µs', labelRu: 'TTL, мкс', type: int, min: 100000, max: 30000000, default: 5000000, step: 100000 }
+  - { id: invalidation, label: 'Invalidation', labelRu: 'Инвалидация', type: enum, enum: [ttl, explicit], default: ttl }
 objective:
   - { kind: metric, metric: { metric: cache_hit_ratio, comparator: '>=', threshold: 0.8 } }
   - { kind: metric, metric: { metric: latency_p95, comparator: '<=', threshold: 100000 } }

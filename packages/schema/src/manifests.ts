@@ -17,6 +17,15 @@ const manifestMetadata = z.strictObject({
   requiresEngine: z.string().min(1),
 });
 
+/** Track card subtitles (task: «сабтайтл трека не дублирует чужую локаль»):
+ *  `description`/`descriptionRu` are the en/ru captions, each rendered ONLY in
+ *  its own locale — the UI never falls back across the pair, so a track card
+ *  never shows one locale's text under the other locale's title. */
+const trackDescriptionFields = {
+  description: z.string().min(1).optional(),
+  descriptionRu: z.string().min(1).optional(),
+};
+
 /** § 12 Palette. */
 export const paletteSchema = z.strictObject({
   apiVersion: z.literal('praxis/v1'),
@@ -31,7 +40,7 @@ export const paletteSchema = z.strictObject({
 export const trackSchema = z.strictObject({
   apiVersion: z.literal('praxis/v1'),
   kind: z.literal('Track'),
-  metadata: manifestMetadata,
+  metadata: manifestMetadata.extend(trackDescriptionFields),
   palettes: z.array(coreOrPackId).min(1),
   modes: z.array(z.string().min(1)).min(1),
   levels: z.array(coreOrPackId),

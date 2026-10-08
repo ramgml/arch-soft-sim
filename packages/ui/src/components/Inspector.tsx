@@ -3,7 +3,7 @@
 // After a run the check-rule report (engine § 8.3 details) lists the violating
 // edges here — mirroring the deadlock diagnostics of engine § 7.
 import { useStore } from '../store';
-import { useT } from '../i18n';
+import { localizedTitle, useT } from '../i18n';
 import { blockTerm } from '../profiles';
 import { checkViolations } from '../violations';
 import { CORE_BLOCKS } from '@praxis/schema';
@@ -168,6 +168,7 @@ function ParamControl({ param }: { param: ScenarioParam }) {
 
 export function Inspector() {
   const t = useT();
+  const locale = useStore((s) => s.locale);
   const scenario = useStore((s) => s.scenario);
   const selection = useStore((s) => s.selection);
   const profileId = useStore((s) => s.profileId);
@@ -185,8 +186,10 @@ export function Inspector() {
       {scenario.parameters.length === 0 && <p className="muted">{t('inspector.noParams')}</p>}
       {scenario.parameters.map((p) => (
         <label key={p.id} className="param-row">
+          {/* the caption is en/ru content (`label`/`labelRu`) — the active
+              locale picks one, like the titleRu of a level (fallback: label) */}
           <span className="param-label" title={p.id}>
-            {p.label}
+            {localizedTitle({ title: p.label, titleRu: p.labelRu }, locale)}
           </span>
           <ParamControl param={p} />
         </label>

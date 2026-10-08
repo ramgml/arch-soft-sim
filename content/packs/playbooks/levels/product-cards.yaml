@@ -25,7 +25,7 @@ edges:
   - { id: e6, from: { block: guard, port: fail }, to: { block: tr, port: in }, delay: 0 }
   - { id: e7, from: { block: tr, port: dlq }, to: { block: snk-dlq, port: in }, delay: 0 }
 parameters:
-  - { id: rate, label: 'Arrival rate, tasks/s', type: float, min: 1, max: 100, default: 40, step: 1 }
+  - { id: rate, label: 'Arrival rate, tasks/s', labelRu: 'Интенсивность поступления задач, задач/с', type: float, min: 1, max: 100, default: 40, step: 1 }
 objective:
   - { kind: metric, metric: { metric: completed_tasks, comparator: '==', threshold: 200 } }
   - { kind: metric, metric: { metric: error_rate, comparator: '<=', threshold: 0.1 } }

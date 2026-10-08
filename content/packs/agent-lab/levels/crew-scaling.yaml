@@ -14,7 +14,7 @@ edges:
   - { id: e2, from: { block: q, port: out }, to: { block: crew, port: in }, delay: 0 }
   - { id: e3, from: { block: crew, port: out }, to: { block: out, port: in }, delay: 0 }
 parameters:
-  - { id: step-time, label: 'LLM step time per role agent, µs', type: int, min: 10000, max: 500000, default: 100000, step: 5000 }
+  - { id: step-time, label: 'LLM step time per role agent, µs', labelRu: 'Время шага LLM на агента роли, мкс', type: int, min: 10000, max: 500000, default: 100000, step: 5000 }
 objective:
   - { kind: metric, metric: { metric: completed_tasks, comparator: '>=', threshold: 1000 } }
   - { kind: metric, metric: { metric: throughput, comparator: '>=', threshold: 100 } }

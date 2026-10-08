@@ -1,5 +1,5 @@
 // P3 Architecture track smoke (Task 27 DoD): the Library shows the Architecture
-// track from content/tracks/architecture.yaml (manifest titleRu per data-model
+// track from content/tracks/architecture.yaml (manifest captions per data-model
 // § 12), A1 opens from it, and a run counts its objectives — the shared-kernel
 // trap: one context < minContexts 3, so the context-isolation check evaluates
 // to value 1 and stays unsatisfied.
@@ -11,7 +11,14 @@ test('Library показывает Architecture track; A1 открыт, objectiv
   await page.goto('/');
   const track = page.locator('[data-testid="track-architecture"]');
   await expect(track).toBeVisible();
+  // the card speaks one locale («сабтайтл трека не дублирует чужую локаль»):
+  // the EN card carries the EN title + description — the manifest titleRu
+  // appears only after switching the interface locale to ru
+  await expect(track).toContainText('Bounded contexts, aggregates, ports and adapters');
+  await expect(track).not.toContainText('Архитектура');
+  await page.selectOption('[data-testid="locale-switch"]', 'ru');
   await expect(track).toContainText('Архитектура');
+  await page.selectOption('[data-testid="locale-switch"]', 'en');
   await expect(track.locator('[data-testid="level-bounded-contexts"]')).toBeVisible();
 
   await page.click('[data-testid="level-bounded-contexts"]');

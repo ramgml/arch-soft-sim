@@ -127,8 +127,10 @@ export function Library() {
           titleRu: manifest?.metadata.titleRu ?? fallback?.titleRu,
         };
         const title = localizedTitle(meta, locale);
-        // the card stays bilingual: the other language under the title
-        const altTitle = locale === 'ru' ? meta.title : meta.titleRu;
+        // The subtitle is the track's OWN-locale description (track metadata
+        // `description`/`descriptionRu`) — it never falls back to the other
+        // locale's text («сабтайтл трека не дублирует чужую локаль»).
+        const description = locale === 'ru' ? manifest?.metadata.descriptionRu : manifest?.metadata.description;
         // palette composition badge (§ 12): the union of the track's palettes
         const palette = trackPaletteTypes(trackId);
         // mission progress: x/y solved across the WHOLE track (no mode filter)
@@ -137,7 +139,7 @@ export function Library() {
         return (
           <section key={trackId} className="card" data-testid={`track-${trackId}`}>
             <h2>{title}</h2>
-            {altTitle && altTitle !== title && <p className="muted">{altTitle}</p>}
+            {description && <p className="muted">{description}</p>}
             {palette.length > 0 && (
               <span className="badge" data-testid={`track-palette-${trackId}`} title={palette.join(', ')}>
                 {t('track.palette', { count: palette.length })}

@@ -18,8 +18,8 @@ edges:
   - { id: e3, from: { block: legacy, port: out }, to: { block: db, port: in }, delay: 0 }
   - { id: e4, from: { block: db, port: out }, to: { block: snk, port: in }, delay: 0 }
 parameters:
-  - { id: optimistic, label: 'Optimistic locking', type: bool, default: true }
-  - { id: max-retries, label: 'Max conflict retries', type: int, min: 0, max: 5, default: 3, step: 1 }
+  - { id: optimistic, label: 'Optimistic locking', labelRu: 'Оптимистичная блокировка', type: bool, default: true }
+  - { id: max-retries, label: 'Max conflict retries', labelRu: 'Максимум повторов при конфликте', type: int, min: 0, max: 5, default: 3, step: 1 }
 objective:
   - { kind: metric, metric: { metric: invariant_violations, comparator: '==', threshold: 0 } }
 seed: 12345
