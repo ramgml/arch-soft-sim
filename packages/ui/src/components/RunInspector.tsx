@@ -11,7 +11,7 @@ import { MODE_METRIC_ROWS, breakerStates } from '../modeOverlay';
 import type { ModeMetricRow } from '../modeOverlay';
 import { useT } from '../i18n';
 import type { MessageKey } from '../i18n';
-import { fmtNum } from '../format';
+import { fmtMetricValue } from '../format';
 
 /** The dictionary key for a mode-overlay row label (metric/derived id → key). */
 function rowLabelKey(row: ModeMetricRow): MessageKey {
@@ -20,6 +20,7 @@ function rowLabelKey(row: ModeMetricRow): MessageKey {
 
 export function RunInspector() {
   const t = useT();
+  const locale = useStore((s) => s.locale);
   const scenario = useStore((s) => s.scenario);
   const metrics = useStore((s) => s.metrics);
   const events = useStore((s) => s.events);
@@ -97,7 +98,10 @@ export function RunInspector() {
                   <span className="chip-name" title={row.metric}>
                     {t(rowLabelKey(row))}
                   </span>
-                  <b className="chip-value">{fmtNum(metrics[row.metric!])}</b>
+                  <b className="chip-value">
+                    {/* time metrics (µs) render as durations — the same formatter as the objectives */}
+                    {fmtMetricValue(row.metric, metrics[row.metric!], locale)}
+                  </b>
                 </div>
               ),
             )}

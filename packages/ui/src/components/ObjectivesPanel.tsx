@@ -8,7 +8,7 @@
 // level-complete banner live in RunControls.
 import { t } from '../i18n';
 import { useStore, resultsPresent } from '../store';
-import { fmtNum } from '../format';
+import { fmtMetricValue } from '../format';
 import { objectiveRows } from '../objectives';
 
 export function ObjectivesPanel() {
@@ -43,7 +43,11 @@ export function ObjectivesPanel() {
         <div key={i} data-testid={`objective-${i}`} data-satisfied={String(row.satisfied)} className={`objective ${row.satisfied ? 'ok' : 'bad'}`}>
           <span className="objective-desc">{row.desc}</span>
           <span className="objective-value">
-            {t(locale, 'objectives.value', { value: typeof row.value === 'boolean' ? String(row.value) : fmtNum(row.value) })} ·{' '}
+            {/* time metrics (engine § 5.2 µs) render as durations — same style as the faults list */}
+            {t(locale, 'objectives.value', {
+              value: typeof row.value === 'boolean' ? String(row.value) : fmtMetricValue(row.metric, row.value, locale),
+            })}{' '}
+            ·{' '}
             {row.satisfied ? t(locale, 'objectives.satisfied') : t(locale, 'objectives.notSatisfied')}
           </span>
         </div>

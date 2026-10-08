@@ -5,6 +5,7 @@
 import { useStore } from '../store';
 import { useT } from '../i18n';
 import { blockTerm } from '../profiles';
+import { fmtDuration } from '../format';
 import type { LogEvent } from '@praxis/engine';
 
 /** Actions without a counterpart that closes the window stay sticky. */
@@ -38,12 +39,9 @@ export function isFaultEvent(e: LogEvent): boolean {
 /** Tail of the log — head rows are warmup and never the interesting part. */
 const MAX_ROWS = 300;
 
-function formatTime(us: number): string {
-  return us >= 1_000_000 ? `${(us / 1_000_000).toFixed(2)}s` : `${Math.round(us / 1000)}ms`;
-}
-
 export function RunLog() {
   const t = useT();
+  const locale = useStore((s) => s.locale);
   const events = useStore((s) => s.events);
   const runStatus = useStore((s) => s.runStatus);
   const scenario = useStore((s) => s.scenario);
@@ -69,7 +67,7 @@ export function RunLog() {
         {/* event types, task/block ids and payloads are engine data — untranslated */}
         {rows.map((e) => (
           <li key={e.seq} data-fault={isFaultEvent(e) ? 'true' : undefined}>
-            <span className="log-t">{formatTime(e.time)}</span> {e.type}
+            <span className="log-t">{fmtDuration(e.time, locale)}</span> {e.type}
             {e.blockId ? ` @${mention(e.blockId)}` : ''}
             {e.taskId ? ` #${e.taskId}` : ''}
             {e.data ? ` ${JSON.stringify(e.data)}` : ''}
