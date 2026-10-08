@@ -146,8 +146,9 @@ export function Workspace() {
             value={scenario.metadata.mode}
             onChange={(e) => setMode(e.target.value)}
             disabled={route.kind !== 'sandbox'}
-            title={route.kind === 'sandbox' ? t('workspace.modeHintSandbox') : t('workspace.modeHintFixed')}
+            title={route.kind === 'sandbox' ? t('workspace.modeHintSandbox') : undefined}
             aria-label={t('workspace.mode')}
+            aria-describedby={route.kind === 'sandbox' ? undefined : 'mode-fixed-hint'}
           >
             {CORE_MODES.map((m) => (
               <option key={m} value={m}>
@@ -155,11 +156,19 @@ export function Workspace() {
               </option>
             ))}
           </select>
+          {/* a11y (task 84): a disabled select never gets hover or focus, so a
+              title on it is unreachable — the fixed-mode note is real text */}
+          {route.kind !== 'sandbox' && (
+            <span id="mode-fixed-hint" className="mode-hint" data-testid="mode-hint">
+              {t('workspace.modeHintFixed')}
+            </span>
+          )}
           <button
             data-testid="undo-btn"
             onClick={undo}
             disabled={undoCount === 0}
             title={t('workspace.undo')}
+            aria-label={t('workspace.undo')}
           >
             ↶
           </button>
@@ -168,6 +177,7 @@ export function Workspace() {
             onClick={redo}
             disabled={redoCount === 0}
             title={t('workspace.redo')}
+            aria-label={t('workspace.redo')}
           >
             ↷
           </button>

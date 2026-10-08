@@ -274,6 +274,12 @@ const en = {
   'canvas.panHint': 'Pan: drag empty space · middle-drag anywhere · wheel zooms',
   'canvas.stormBadge': 'Sticker mode',
   'canvas.stormHint': 'click — drop a sticker · drag — pan',
+  // a11y (task 84): the canvas as a keyboard widget — its aria-label carries
+  // the keyboard map, and the live region announces what the keys did
+  'canvas.a11yLabel':
+    'Simulation canvas. Arrow keys move the selection between blocks, Enter selects the first block, Delete removes the selected block.',
+  'canvas.a11ySelected': 'Selected: {text}',
+  'canvas.a11yDeleted': 'Deleted: {text}',
 
   // Glossary
   'glossary.title': 'Glossary — 4 languages',
@@ -550,6 +556,10 @@ const ru: Record<MessageKey, string> = {
   'canvas.panHint': 'Pan: тяните пустое место · средняя кнопка — отовсюду · колесо — масштаб',
   'canvas.stormBadge': 'Режим стикеров',
   'canvas.stormHint': 'клик — стикер · тяните — pan',
+  'canvas.a11yLabel':
+    'Канва симуляции. Стрелки перемещают выделение между блоками, Enter выделяет первый блок, Delete удаляет выделенный блок.',
+  'canvas.a11ySelected': 'Выделено: {text}',
+  'canvas.a11yDeleted': 'Удалено: {text}',
 
   // Glossary
   'glossary.title': 'Глоссарий — 4 языка',

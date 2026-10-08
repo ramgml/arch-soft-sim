@@ -183,10 +183,20 @@ export function Library() {
         );
       })}
       <PackPanel />
+      {/* a11y (task 84): role=button carries its keyboard half — a tab stop
+          and Enter/Space activation (the inner button keeps its own) */}
       <section
         className="card clickable"
         data-testid="sandbox-card"
         onClick={openSandbox}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openSandbox();
+          }
+        }}
+        tabIndex={0}
         role="button"
         aria-label={t('sandbox.open')}
       >
