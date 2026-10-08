@@ -11,7 +11,7 @@ edges:
   - { id: e2, from: { block: src-w, port: out }, to: { block: db, port: in }, delay: 0 }
   - { id: e3, from: { block: db, port: out }, to: { block: snk, port: in }, delay: 0 }
 parameters:
-  - { id: key-distribution, label: 'Shard key distribution', type: enum, enum: [zipf, uniform], default: zipf }
+  - { id: key-distribution, label: 'Shard key distribution', labelRu: 'Распределение ключа шардирования', type: enum, enum: [zipf, uniform], default: zipf }
 objective:
   - { kind: metric, metric: { metric: throughput, comparator: '>=', threshold: 3000 } }
   - { kind: metric, metric: { metric: invariant_violations, comparator: '==', threshold: 0 } }

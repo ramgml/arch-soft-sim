@@ -15,8 +15,10 @@ test('языковой профиль достаёт экраны системн
   await page.selectOption('[data-testid="profile-switch"]', 'python');
   // палитра уровня mode=system переключилась на термины профиля
   await expect(page.locator('[data-testid="palette-circuit-breaker"]')).toHaveText('none in stdlib');
-  // Library: манифест трека несёт RU-заголовок
+  // Library: манифест трека несёт RU-заголовок — карточка не дублирует чужую
+  // локаль, поэтому сначала переключаем интерфейс на ru
   await page.click('[data-testid="back"]');
+  await page.selectOption('[data-testid="locale-switch"]', 'ru');
   await expect(page.locator('[data-testid="track-system-design"]')).toContainText('Системный дизайн');
   // Glossary: термин системного трека ищется, RU-имя отрисовывается
   await page.click('[data-testid="open-glossary"]');

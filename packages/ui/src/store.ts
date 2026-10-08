@@ -12,7 +12,7 @@ import { modeOfAbstraction } from './profiles';
 import { engine } from './engineClient';
 import { playback } from './playback';
 import { importPack, readPacksState, safeStorage, uninstallPack, writePacksState, type StorageLike } from './packs';
-import { LOCALE_KEY, type Locale, type Message } from './i18n';
+import { LOCALE_KEY, applyHtmlLang, type Locale, type Message } from './i18n';
 import { markLevelSolved } from './progress';
 import { clearPendingWin, readPendingWin, writePendingWin } from './pendingWin';
 import { clearLevelSnapshot, loadLevelSnapshot, saveLevelSnapshot } from './levelPersist';
@@ -210,8 +210,9 @@ interface EditorState {
   releaseWin(): void;
   setSpeed(speed: number): void;
   setProfile(profileId: string | null): void;
-  /** Set the UI locale and persist the choice (praxis.locale, best-effort);
-   *  `storage` is injectable (unit tests pass a memory stub). */
+  /** Set the UI locale, mirror it to `document.documentElement.lang` and persist
+   *  the choice (praxis.locale, best-effort); `storage` is injectable (unit
+   *  tests pass a memory stub). */
   setLocale(locale: Locale, storage?: StorageLike | null): void;
   togglePlayback(): void;
   stepPlayback(): void;
@@ -898,6 +899,9 @@ export const useStore = create<EditorState>()((set, get) => ({
 
   setLocale: (locale, storage = safeStorage()) => {
     set({ locale });
+    // html lang follows the active locale (a11y: screen readers pick the voice
+    // from it) — the same path serves a live switch and the initLocale boot
+    applyHtmlLang(locale);
     try {
       storage?.setItem(LOCALE_KEY, locale);
     } catch {

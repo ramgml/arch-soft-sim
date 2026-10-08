@@ -15,9 +15,9 @@ edges:
   - { id: e3, from: { block: q, port: out }, to: { block: crew, port: in }, delay: 0 }
   - { id: e4, from: { block: crew, port: out }, to: { block: snk, port: in }, delay: 0 }
 parameters:
-  - { id: rate, label: 'Arrival rate, tasks/s', type: float, min: 0.1, max: 100000, default: 5, step: 0.5 }
-  - { id: plan-time, label: 'Planner step time, µs', type: int, min: 10000, max: 500000, default: 100000, step: 5000 }
-  - { id: exec-time, label: 'Crew step time, µs', type: int, min: 10000, max: 500000, default: 100000, step: 5000 }
+  - { id: rate, label: 'Arrival rate, tasks/s', labelRu: 'Интенсивность поступления задач, задач/с', type: float, min: 0.1, max: 100000, default: 5, step: 0.5 }
+  - { id: plan-time, label: 'Planner step time, µs', labelRu: 'Время шага планировщика, мкс', type: int, min: 10000, max: 500000, default: 100000, step: 5000 }
+  - { id: exec-time, label: 'Crew step time, µs', labelRu: 'Время шага команды, мкс', type: int, min: 10000, max: 500000, default: 100000, step: 5000 }
 objective:
   - { kind: metric, metric: { metric: completed_tasks, comparator: '==', threshold: 200 } }
   - { kind: metric, metric: { metric: latency_p95, comparator: '<=', threshold: 60000000 } }

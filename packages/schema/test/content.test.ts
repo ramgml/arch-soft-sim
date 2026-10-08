@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { ContentFile, loadContent } from '../src/content.js';
 import { CORE_PALETTES, CORE_TERMS } from '../src/catalog.js';
+import { trackSchema } from '../src/manifests.js';
 import { validateScenario } from '../src/validate.js';
 
 const FIX = join(import.meta.dirname, 'fixtures');
@@ -173,5 +174,37 @@ describe('pack pipeline (§ 8)', () => {
     ];
     const { findings } = loadContent(files);
     expect(findings.some((f) => f.message.includes('cyclic'))).toBe(true);
+  });
+});
+
+describe('Track description pair (§ 12 metadata; same-locale track subtitle)', () => {
+  const base = {
+    apiVersion: 'praxis/v1',
+    kind: 'Track',
+    metadata: { id: 'demo', title: 'Demo', version: 1, requiresEngine: '>=1' },
+    palettes: ['runtime'],
+    modes: ['concurrency'],
+    levels: [],
+    metrics: [],
+    terms: [],
+    visualizers: [],
+  } as const;
+
+  it('accepts description + descriptionRu and preserves both halves', () => {
+    const res = trackSchema.safeParse({
+      ...base,
+      metadata: { ...base.metadata, description: 'Demo track', descriptionRu: 'Демо-трек' },
+    });
+    expect(res.success).toBe(true);
+    expect(res.success && res.data.metadata.description).toBe('Demo track');
+    expect(res.success && res.data.metadata.descriptionRu).toBe('Демо-трек');
+  });
+
+  it('a track without descriptions parses — no subtitle beats a foreign-locale one', () => {
+    expect(trackSchema.safeParse(base).success).toBe(true);
+  });
+
+  it('rejects an empty description half (never render an empty caption)', () => {
+    expect(trackSchema.safeParse({ ...base, metadata: { ...base.metadata, description: '' } }).success).toBe(false);
   });
 });

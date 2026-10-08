@@ -75,11 +75,21 @@ export function RunInspector() {
               row.derived === 'breaker-state' ? (
                 <div key={row.label} className="chip" data-testid="run-metric-breaker-state">
                   <span className="chip-name">{t(rowLabelKey(row))}</span>
-                  {/* breaker states (closed/open/half-open) are untranslated ids */}
+                  {/* breaker states: the `closed|open|half-open` ids are
+                      contract (the run log carries them raw) — their words
+                      here are chrome and localize per UI locale */}
                   <b className="chip-value">
                     {breakers.length === 0
                       ? t('runInspector.na')
-                      : breakers.map((b) => t('runInspector.breaker', { block: b.blockId, state: b.state, trips: b.trips })).join(', ')}
+                      : breakers
+                          .map((b) =>
+                            t('runInspector.breaker', {
+                              block: b.blockId,
+                              state: t(`runInspector.state.${b.state}` as MessageKey),
+                              trips: b.trips,
+                            }),
+                          )
+                          .join(', ')}
                   </b>
                 </div>
               ) : (

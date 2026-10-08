@@ -56,6 +56,7 @@ edges:                         # id unique within the scenario
 parameters:                    # exposed in the Inspector
   - id: workers
     label: "Workers"
+    labelRu: "Воркеры"         # optional ru
     type: int                  # int | float | bool | enum
     min: 1                     # for int/float
     max: 32
@@ -90,7 +91,7 @@ Field rules:
 - `blocks[].id` — unique in the scenario; `type` — a core catalog id (§ 3) or a namespaced pack id `<packId>/<type>` (§ 8, § 12).
 - `blocks[]` declaration order is significant for `bounded-context` grouping — the rule the `context-isolation` check (§ 7) and the event-storming workflow (§ 11) share: every block except `bounded-context` markers belongs to the nearest `bounded-context` with a string `params.name` declared **before** it; markers are never members; blocks declared before the first named context belong to no context.
 - `edges[].delay` — integer `µs`, default 0.
-- `parameters[].type` — `int | float | bool | enum`; `min/max/step` for numeric, `enum` for enum; `default` required.
+- `parameters[].type` — `int | float | bool | enum`; `min/max/step` for numeric, `enum` for enum; `default` required. `label` (en) and `labelRu` (optional ru) are the Inspector captions of the row — the active UI locale picks one (missing `labelRu` falls back to `label`, the `titleRu` precedent).
 - `objective` — a list; **all items must hold** for the objective to be satisfied. Item keys: `kind` (required), `when?`, `metric?` (`kind: metric`), `rule?`/`params?` (`kind: check`). Comparators live inside `metric`: `comparator: "<=" | ">=" | "=="`; `window` optional (`µs`). For `kind: check`: `rule` — a core rule (`dependency-rule` / `context-isolation`, § 7) or a namespaced pack rule `<packId>/<ruleId>` (§ 7), `params` optional.
 - `when` — the item applies only if parameter `param` equals `value` (used for player-chosen contracts, e.g. [levels.md](levels.md) `consistency-cap` (S12)).
 - `until` / `deadline` / `faults` — see [simulation-engine.md](simulation-engine.md) § 6; all three are part of the scenario snapshot and therefore deterministic.
@@ -206,7 +207,7 @@ The **core** catalog is closed; new types arrive through the plugin API ([simula
 ## 5. Parameters & objectives
 
 - A block param value MAY be the string `"$<paramId>"` — a live binding to a scenario parameter; otherwise it is a literal. Bindings are resolved from `parameters` before validation of ranges.
-- `parameters[]` are rendered in the Inspector in declaration order; `type`, `min/max/step`, `enum` drive the controls.
+- `parameters[]` are rendered in the Inspector in declaration order; `type`, `min/max/step`, `enum` drive the controls, and the row caption is `label` (en) / `labelRu` (optional ru) under the active UI locale.
 - `objective` — ALL items must hold ([simulation-engine.md](simulation-engine.md) § 5, § 8.3 reports `objectives: [{kind, satisfied, value, details?}]`, where a `check` item's `details` lists its violating edges `[{edgeId, from, to}]`). Metric items reference core metric ids (17) or namespaced pack metrics `<packId>/<metricId>` ([simulation-engine.md](simulation-engine.md) § 5.2); check items reference the core rules `dependency-rule` / `context-isolation` or namespaced pack rules `<packId>/<ruleId>` registered via `ObjectiveEvaluatorRegistry` (§ 7). No other objective forms exist.
 
 ---
@@ -501,6 +502,8 @@ metadata:
   id: agent-lab/ai-agents        # kebab-case; core — no prefix, pack — <packId>/<trackId>
   title: "AI Agents"
   titleRu: "ИИ-агенты"
+  description: "Agents, tools, graphs and crews — LLM-agent workflows on the core mechanics."
+  descriptionRu: "Агенты, инструменты, графы и команды — LLM-агентные поверх механики ядра."
   version: 1
   requiresEngine: ">=1"
 palettes:                        # ≥ 1 palette ids; REQUIRED for every track
@@ -513,7 +516,7 @@ terms: [agent-lab/agent, agent-lab/tool, agent-lab/graph, agent-lab/crew]  # pro
 visualizers: [agent-lab/graph-view]  # UI-side view ids
 ```
 
-Field rules: `palettes` — REQUIRED for every track, core and pack alike; the union of the palettes is the set of block types allowed in the track's levels (§ 6 rule 5). Core palettes live in `content/palettes/*.yaml` (`kind: Palette`, id without the pack prefix) and are catalog-mirrored in `packages/schema` (`CORE_PALETTES`) like `blocks.yaml` mirrors § 3. `modes` / `levels` / `metrics` / `terms` / `visualizers` — ids resolvable in loaded content/registries; any unresolvable id → the track is rejected by validation (the same rule as for packs, § 8).
+Field rules: `palettes` — REQUIRED for every track, core and pack alike; the union of the palettes is the set of block types allowed in the track's levels (§ 6 rule 5). Core palettes live in `content/palettes/*.yaml` (`kind: Palette`, id without the pack prefix) and are catalog-mirrored in `packages/schema` (`CORE_PALETTES`) like `blocks.yaml` mirrors § 3. `modes` / `levels` / `metrics` / `terms` / `visualizers` — ids resolvable in loaded content/registries; any unresolvable id → the track is rejected by validation (the same rule as for packs, § 8). `metadata.description` / `metadata.descriptionRu` — the track-card subtitles (en/ru): each half renders ONLY in its own locale, so the card never repeats one language under the other; a track without a half for the active locale simply shows no subtitle.
 
 ### Core tracks
 
@@ -523,7 +526,14 @@ The three core Track manifests declare explicit `palettes` like every track (§ 
 # content/tracks/runtime.yaml
 apiVersion: praxis/v1
 kind: Track
-metadata: { id: runtime, title: "Concurrency & Async", titleRu: "Многопоточность и асинхронность", version: 1, requiresEngine: ">=1" }
+metadata:
+  id: runtime
+  title: "Concurrency & Async"
+  titleRu: "Многопоточность и асинхронность"
+  description: "Tasks, queues, locks and event loops — the mechanics of concurrent execution."
+  descriptionRu: "Задачи, очереди, блокировки и циклы событий — механика конкурентного выполнения."
+  version: 1
+  requiresEngine: ">=1"
 palettes: [runtime]   # content/palettes/runtime.yaml (§ 12 core palettes)
 modes: [concurrency, async, queues]
 levels: [sequential-processing, worker-pool, races-and-locks, queues-backpressure, event-loop, deadlock-starvation, timeouts-retries-dlq]
@@ -536,7 +546,14 @@ visualizers: []
 # content/tracks/system-design.yaml
 apiVersion: praxis/v1
 kind: Track
-metadata: { id: system-design, title: "System Design", titleRu: "Системный дизайн", version: 1, requiresEngine: ">=1" }
+metadata:
+  id: system-design
+  title: "System Design"
+  titleRu: "Системный дизайн"
+  description: "Load balancing, caching, sharding and failure trade-offs — the system-design toolbox."
+  descriptionRu: "Балансировка нагрузки, кеширование, шардирование и компромиссы отказоустойчивости — инструменты системного дизайна."
+  version: 1
+  requiresEngine: ">=1"
 palettes: [system-design]   # content/palettes/system-design.yaml
 modes: [system]
 levels: [load-balancing, caching, sharding-replication, cascading-failure, consistency-cap]
@@ -549,7 +566,14 @@ visualizers: []
 # content/tracks/architecture.yaml
 apiVersion: praxis/v1
 kind: Track
-metadata: { id: architecture, title: "Architecture", titleRu: "Архитектура", version: 1, requiresEngine: ">=1" }
+metadata:
+  id: architecture
+  title: "Architecture"
+  titleRu: "Архитектура"
+  description: "Bounded contexts, aggregates, ports and adapters — the architecture toolbox."
+  descriptionRu: "Ограниченные контексты, агрегаты, порты и адаптеры — инструменты архитектуры."
+  version: 1
+  requiresEngine: ">=1"
 palettes: [architecture]   # content/palettes/architecture.yaml
 modes: [ddd, clean]
 levels: [bounded-contexts, aggregates-invariants, ports-adapters, dependency-rule, anti-corruption-layer]

@@ -11,7 +11,7 @@ edges:
   - { id: e1, from: { block: src, port: out }, to: { block: flow, port: in }, delay: 0 }
   - { id: e2, from: { block: flow, port: out }, to: { block: snk, port: in }, delay: 0 }
 parameters:
-  - { id: blocking-share, label: 'Share of blocking tool calls', type: float, min: 0, max: 1, default: 0.01, step: 0.01 }
+  - { id: blocking-share, label: 'Share of blocking tool calls', labelRu: 'Доля блокирующих вызовов инструментов', type: float, min: 0, max: 1, default: 0.01, step: 0.01 }
 objective:
   - { kind: metric, metric: { metric: event_loop_lag, comparator: '<=', threshold: 50000 } }
 until: 10000000

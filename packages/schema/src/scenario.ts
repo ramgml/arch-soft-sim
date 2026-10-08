@@ -32,10 +32,13 @@ const edge = z.strictObject({
 
 // ---- § 5 parameters ---------------------------------------------------------
 
-/** `parameters[]` items rendered in the Inspector (§ 5). */
+/** `parameters[]` items rendered in the Inspector (§ 5). `label`/`labelRu` are
+ *  the en/ru captions of the row (the titleRu precedent — the active UI locale
+ *  picks one, a missing `labelRu` falls back to `label`). */
 export const scenarioParam = z.strictObject({
   id: kebab,
   label: z.string().min(1),
+  labelRu: z.string().min(1).optional(),
   type: z.enum(['int', 'float', 'bool', 'enum']),
   min: z.number().optional(),
   max: z.number().optional(),

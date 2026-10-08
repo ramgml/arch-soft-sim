@@ -7,6 +7,8 @@ metadata:
   id: agent-lab/agents-track
   title: "AI Agents"
   titleRu: "ИИ-агенты"
+  description: "Agents, tools, graphs and crews — LLM-agent workflows on the core mechanics."
+  descriptionRu: "Агенты, инструменты, графы и команды — LLM-агентные поверх механики ядра."
   version: 1
   requiresEngine: ">=1"
 palettes: [agent-lab/ai-agents]

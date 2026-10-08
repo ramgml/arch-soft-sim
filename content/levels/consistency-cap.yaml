@@ -9,7 +9,7 @@ edges:
   - { id: e1, from: { block: src, port: out }, to: { block: db, port: in }, delay: 0 }
   - { id: e2, from: { block: db, port: out }, to: { block: snk, port: in }, delay: 0 }
 parameters:
-  - { id: strat, label: 'Replication contract', type: enum, enum: [sync, async], default: sync }
+  - { id: strat, label: 'Replication contract', labelRu: 'Модель репликации', type: enum, enum: [sync, async], default: sync }
 objective:
   - { kind: metric, when: { param: strat, value: sync }, metric: { metric: staleness, comparator: '==', threshold: 0 } }
   - { kind: metric, when: { param: strat, value: async }, metric: { metric: availability, comparator: '>=', threshold: 0.99 } }

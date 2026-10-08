@@ -105,4 +105,17 @@ describe('parameters (§ 5)', () => {
     const src = valid.replace(PARAM, '{ id: flag, label: "Flag", type: bool, min: 0, default: true }');
     expect(loadScenarioText(src).errors.length).toBeGreaterThan(0);
   });
+
+  it('accepts the optional labelRu caption and keeps it on the parsed parameter', () => {
+    const src = valid.replace(PARAM, '{ id: workers, label: "Workers", labelRu: "Воркеры", type: int, min: 1, max: 32, default: 4, step: 1 }');
+    const res = loadScenarioText(src);
+    expect(res.errors).toEqual([]);
+    expect(res.scenario?.parameters[0]?.label).toBe('Workers');
+    expect(res.scenario?.parameters[0]?.labelRu).toBe('Воркеры');
+  });
+
+  it('rejects an empty labelRu (a caption is never blank)', () => {
+    const src = valid.replace(PARAM, '{ id: workers, label: "Workers", labelRu: "", type: int, min: 1, max: 32, default: 4, step: 1 }');
+    expect(loadScenarioText(src).errors.length).toBeGreaterThan(0);
+  });
 });

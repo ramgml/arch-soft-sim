@@ -89,7 +89,7 @@ Fixed choices:
 - **Zustand** — editor state (selection, viewport, palette, inspector bindings).
 - **Engine** — a pure TS module running in a **Web Worker**: no DOM, no wall clock, no RNG outside the run PRNG ([simulation-engine.md](simulation-engine.md) § 3). Exchange via the run protocol: `run:start`, `metrics:batch` (throttled 10 Hz), `log:events`, `run:end`.
 - **Content** — YAML files validated against schemas derived from [data-model.md](data-model.md).
-- **i18n** — UI strings are i18n keys with `en`/`ru` locales (the product is bilingual); level content carries `title` (en) + optional `titleRu`.
+- **i18n** — UI strings are i18n keys with `en`/`ru` locales (the product is bilingual); `document.documentElement.lang` mirrors the active locale. Authored captions carry `title` (en) + optional `titleRu`, scenario parameters `label` + optional `labelRu`, and track cards a `description`/`descriptionRu` subtitle pair — each half renders only in its own locale.
 - **Performance targets** (design goals, not guarantees): engine ≥ 10⁶ events/s in a Web Worker (Chrome, mid-range laptop); UI ≥ 60 fps with 2000 animated tasks on the canvas.
 
 ---

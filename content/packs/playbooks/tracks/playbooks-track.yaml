@@ -8,6 +8,8 @@ metadata:
   id: playbooks/playbooks-track
   title: "Playbooks"
   titleRu: "Плейбуки"
+  description: "Operational playbooks: payment flows, product catalogs and the incidents around them."
+  descriptionRu: "Операционные плейбуки: платёжные потоки, каталоги товаров и инциденты вокруг них."
   version: 1
   requiresEngine: ">=1"
 palettes: [playbooks/playbooks]

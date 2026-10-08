@@ -1,6 +1,14 @@
 apiVersion: praxis/v1
 kind: Track
-metadata: { id: system-design, title: 'System Design', titleRu: 'Системный дизайн', version: 1, requiresEngine: '>=1' }
+metadata: {
+  id: system-design,
+  title: 'System Design',
+  titleRu: 'Системный дизайн',
+  description: 'Load balancing, caching, sharding and failure trade-offs — the system-design toolbox.',
+  descriptionRu: 'Балансировка нагрузки, кеширование, шардирование и компромиссы отказоустойчивости — инструменты системного дизайна.',
+  version: 1,
+  requiresEngine: '>=1'
+}
 palettes: [system-design]
 modes: [system]
 levels: [load-balancing, caching, sharding-replication, cascading-failure, consistency-cap]

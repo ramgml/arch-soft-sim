@@ -13,8 +13,8 @@ edges:
   - { id: e3, from: { block: brk, port: out }, to: { block: svc, port: in }, delay: 0 }
   - { id: e4, from: { block: svc, port: out }, to: { block: snk, port: in }, delay: 0 }
 parameters:
-  - { id: workers, label: 'Bulkhead workers', type: int, min: 1, max: 8, default: 1 }
-  - { id: breaker-window, label: 'Breaker window, µs', type: int, min: 100000, max: 60000000, default: 60000000, step: 100000 }
+  - { id: workers, label: 'Bulkhead workers', labelRu: 'Воркеры bulkhead-изоляции', type: int, min: 1, max: 8, default: 1 }
+  - { id: breaker-window, label: 'Breaker window, µs', labelRu: 'Окно предохранителя, мкс', type: int, min: 100000, max: 60000000, default: 60000000, step: 100000 }
 objective:
   - { kind: metric, metric: { metric: error_rate, comparator: '<=', threshold: 0.05 } }
   - { kind: metric, metric: { metric: utilization, comparator: '<=', threshold: 0.95 } }

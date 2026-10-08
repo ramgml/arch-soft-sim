@@ -4,10 +4,22 @@
 // placeholders, formatMessage() renders a deferred store message,
 // localizedTitle() prefers the authored titleRu in ru and falls back to title,
 // and initLocale() resolves praxis.locale → navigator.language → en with the
-// choice persisted through setLocale. levelHint() serves the bilingual
-// per-level hint box.
-import { beforeEach, describe, expect, it } from 'vitest';
-import { LOCALE_KEY, MESSAGES, formatMessage, initLocale, localizedTitle, t } from '../src/i18n';
+// choice persisted through setLocale. The lang-attribute half of the task DoD
+// («html lang = активной локали»): setLocale/initLocale mirror the active
+// locale into document.documentElement.lang through applyHtmlLang.
+// levelHint() serves the bilingual per-level hint box.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CORE_METRICS } from '@praxis/schema';
+import {
+  LOCALE_KEY,
+  MESSAGES,
+  applyHtmlLang,
+  formatMessage,
+  initLocale,
+  localizedTitle,
+  metricLabelKey,
+  t,
+} from '../src/i18n';
 import { LEVEL_HINTS, levelHint } from '../src/hints';
 import { useStore } from '../src/store';
 
@@ -46,6 +58,67 @@ describe('message dictionaries', () => {
     for (const [key, value] of Object.entries(MESSAGES.en)) {
       expect(slots(MESSAGES.ru[key as keyof typeof MESSAGES.ru]), key).toEqual(slots(value));
     }
+  });
+
+  it('every core metric id has an en+ru caption (metric.label.*)', () => {
+    for (const id of CORE_METRICS) {
+      expect(MESSAGES.en[metricLabelKey(id)], `en caption of ${id}`).toBeTruthy();
+      expect(MESSAGES.ru[metricLabelKey(id)], `ru caption of ${id}`).toBeTruthy();
+      expect(MESSAGES.ru[metricLabelKey(id)], `ru caption of ${id}`).not.toBe(MESSAGES.en[metricLabelKey(id)]);
+    }
+  });
+
+  it('every breaker state id has an en+ru word (runInspector.state.*)', () => {
+    for (const state of ['closed', 'open', 'half-open'] as const) {
+      const key = `runInspector.state.${state}` as const;
+      expect(MESSAGES.en[key], `en word of ${state}`).toBeTruthy();
+      expect(MESSAGES.ru[key], `ru word of ${state}`).toBeTruthy();
+    }
+  });
+});
+
+describe('html lang attribute (DoD: lang = активной локали)', () => {
+  /** The one attribute applyHtmlLang owns — a stub stands in for the DOM. */
+  const stub = { documentElement: { lang: '' } };
+
+  beforeEach(() => {
+    stub.documentElement.lang = '';
+    (globalThis as { document?: unknown }).document = stub;
+  });
+  afterEach(() => {
+    delete (globalThis as { document?: unknown }).document;
+  });
+
+  it('applyHtmlLang mirrors the locale into documentElement.lang', () => {
+    applyHtmlLang('ru', stub);
+    expect(stub.documentElement.lang).toBe('ru');
+    applyHtmlLang('en', stub);
+    expect(stub.documentElement.lang).toBe('en');
+  });
+
+  it('a live locale switch (setLocale) writes the lang attribute', () => {
+    useStore.getState().setLocale('ru', memoryStorage());
+    expect(stub.documentElement.lang).toBe('ru');
+    useStore.getState().setLocale('en', memoryStorage());
+    expect(stub.documentElement.lang).toBe('en');
+  });
+
+  it('startup/reload (initLocale) writes the lang attribute from the persisted choice', () => {
+    initLocale(memoryStorage({ [LOCALE_KEY]: 'ru' }), 'en-US');
+    expect(stub.documentElement.lang).toBe('ru');
+    initLocale(memoryStorage(), 'en-US');
+    expect(stub.documentElement.lang).toBe('en');
+  });
+
+  it('navigator language detection lands in the lang attribute too', () => {
+    initLocale(memoryStorage(), 'ru-RU');
+    expect(stub.documentElement.lang).toBe('ru');
+  });
+
+  it('without a DOM the sync is a no-op, not a crash', () => {
+    delete (globalThis as { document?: unknown }).document;
+    expect(() => useStore.getState().setLocale('ru', memoryStorage())).not.toThrow();
+    expect(() => applyHtmlLang('ru', null)).not.toThrow();
   });
 });
 

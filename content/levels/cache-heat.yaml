@@ -22,8 +22,8 @@ edges:
   - { id: e6, from: { block: cache, port: out }, to: { block: snk, port: in }, delay: 0 }
   - { id: e7, from: { block: wr, port: out }, to: { block: db, port: in }, delay: 200000 }
 parameters:
-  - { id: rate, label: 'Read rate, tasks/s', type: float, min: 10, max: 1000, default: 200, step: 10 }
-  - { id: ttl, label: 'Cache TTL, µs', type: int, min: 100000, max: 60000000, default: 30000000, step: 100000 }
+  - { id: rate, label: 'Read rate, tasks/s', labelRu: 'Интенсивность чтения, задач/с', type: float, min: 10, max: 1000, default: 200, step: 10 }
+  - { id: ttl, label: 'Cache TTL, µs', labelRu: 'TTL кеша, мкс', type: int, min: 100000, max: 60000000, default: 30000000, step: 100000 }
 objective:
   - { kind: metric, metric: { metric: completed_tasks, comparator: '==', threshold: 660 } }
   - { kind: metric, metric: { metric: cache_hit_ratio, comparator: '>=', threshold: 0.8 } }
