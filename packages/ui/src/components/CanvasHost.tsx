@@ -9,7 +9,10 @@
 // identity camera (screen px == world px) the coordinate-based specs rely on
 // (see the playwright.config.ts layout comment). Everything
 // geometric (hit testing, drags, wires, stickers) works in world coordinates
-// via `world.toLocal(ev.global)`; the camera never reaches the store.
+// via `world.toLocal(ev.global)`; the camera never reaches the store. An
+// empty-space left press is always the pan gesture first (mc-78): a Storm
+// sticker drops only on a plain click (press + release within 5 px, sticker
+// mode armed), never on a drag.
 // Hit testing is geometric and single-dispatch (port > edge > block > empty)
 // so overlapping hit areas resolve deterministically.
 import { useEffect, useRef, useState } from 'react';
@@ -38,6 +41,11 @@ const contentRects = (): Rect[] =>
 
 const CANVAS_W = 1280;
 const CANVAS_H = 800;
+
+/** mc-78: click-vs-drag threshold (screen px). An empty-canvas left press is
+ *  ALWAYS a pan gesture first; only a release without a drag past this
+ *  threshold counts as the explicit click that drops a Storm sticker. */
+const CLICK_DRAG_PX = 5;
 
 const COLORS = {
   bg: 0xf6f8fc,
@@ -250,6 +258,9 @@ export function CanvasHost() {
       let drag: { id: string; dx: number; dy: number } | null = null;
       // camera pan in progress: pointer start (screen px) + camera origin
       let pan: { sx: number; sy: number; ox: number; oy: number } | null = null;
+      // mc-78: pending sticker intent of an empty-canvas press — world point to
+      // drop at + screen point the press started at (movement cancels it)
+      let sticker: { x: number; y: number; sx: number; sy: number } | null = null;
       const cursor = { x: 0, y: 0 };
       let renderedViolations = 0;
 
@@ -422,11 +433,13 @@ export function CanvasHost() {
           drag = { id: blockId, dx: pt.x - b.x, dy: pt.y - b.y };
           return;
         }
-        if (st.storm && !st.pendingWire) {
-          // storming: an empty-canvas click drops a domain-event sticker
-          st.stormPlace(pt.x, pt.y);
-          return;
-        }
+        // mc-78: the empty-space left drag is ALWAYS the pan gesture — the
+        // base canvas gesture is never taken away, Storm or not. The sticker
+        // mode (Storm, announced by the on-canvas indicator) claims only a
+        // plain click — press + release without a drag past CLICK_DRAG_PX,
+        // decided on pointerup — so pan attempts never litter the scene
+        // (each stray sticker used to be its own undo step).
+        sticker = st.storm && !st.pendingWire ? { x: pt.x, y: pt.y, sx: ev.global.x, sy: ev.global.y } : null;
         st.select(null);
         st.cancelWire();
         // empty left-drag pans the camera
@@ -441,6 +454,9 @@ export function CanvasHost() {
         cursor.y = wpt.y;
         if (pan) {
           setTooltip(null);
+          // mc-78: any real movement turns the gesture into a pan — the click
+          // that would drop a sticker dies with it
+          if (sticker && Math.hypot(ev.global.x - sticker.sx, ev.global.y - sticker.sy) > CLICK_DRAG_PX) sticker = null;
           applyView({ scale: viewRef.current.scale, x: pan.ox + (ev.global.x - pan.sx), y: pan.oy + (ev.global.y - pan.sy) });
           return;
         }
@@ -479,9 +495,20 @@ export function CanvasHost() {
       const endDrag = () => {
         drag = null;
         pan = null;
+        sticker = null;
         useStore.getState().commitEdit();
       };
-      app.stage.on('pointerup', endDrag);
+      // mc-78: a sticker drops on the RELEASE of a plain click (press + release
+      // without a drag past CLICK_DRAG_PX) while the sticker mode is armed —
+      // the explicit action the on-canvas indicator announces. A release
+      // outside the stage is not a canvas click and drops nothing.
+      app.stage.on('pointerup', () => {
+        if (sticker) {
+          const st = useStore.getState();
+          if (st.storm && !st.pendingWire) st.stormPlace(sticker.x, sticker.y);
+        }
+        endDrag();
+      });
       app.stage.on('pointerupoutside', endDrag);
 
       // ---- per-frame: playback dots + fault highlights + pending-wire rubber band
@@ -667,6 +694,9 @@ export function CanvasHost() {
 
   const heatOn = useStore((s) => s.heat);
   const toggleHeat = useStore((s) => s.toggleHeat);
+  // mc-78: the sticker mode announces itself on the canvas — a dedicated
+  // placement mode only counts as explicit if it is VISIBLE while it is armed
+  const stormOn = useStore((s) => s.storm);
   const ct = useT();
   return (
     <div id="canvas-host" ref={hostRef} className="canvas-host">
@@ -701,6 +731,21 @@ export function CanvasHost() {
             <span className="heat-legend-bar" aria-hidden="true" />
             <span>{ct('canvas.hot')}</span>
           </span>
+        )}
+      </div>
+      {/* mc-78: the pan cheat-sheet is always on screen (LMB drag, middle
+          button, wheel) and the armed sticker mode shows its own indicator.
+          `pointer-events: none` (like the tooltip below) is load-bearing: the
+          overlay must never eat a canvas gesture. */}
+      <div className="canvas-hints">
+        <div className="pan-hint" data-testid="pan-hint">
+          {ct('canvas.panHint')}
+        </div>
+        {stormOn && (
+          <div className="storm-indicator" data-testid="storm-indicator">
+            <strong>✎ {ct('canvas.stormBadge')}</strong>
+            <span className="muted">{ct('canvas.stormHint')}</span>
+          </div>
         )}
       </div>
       {tooltip && (

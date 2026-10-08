@@ -96,7 +96,7 @@ const en = {
   'workspace.undo': 'Undo (Ctrl+Z)',
   'workspace.redo': 'Redo (Ctrl+Shift+Z)',
   'workspace.storm': 'Storm',
-  'workspace.stormTitle': 'Event storming: click an empty canvas spot to drop a domain-event sticker',
+  'workspace.stormTitle': 'Event storming (sticker mode): a plain click on empty canvas drops a domain-event sticker; dragging pans the canvas',
   'workspace.stormGroup': 'Storm group',
   'workspace.noGroup': 'no group',
   'workspace.variant': 'Variant',
@@ -238,6 +238,9 @@ const en = {
   'canvas.idle': 'idle',
   'canvas.hot': 'hot',
   'canvas.util': ' · util {percent}%',
+  'canvas.panHint': 'Pan: drag empty space · middle-drag anywhere · wheel zooms',
+  'canvas.stormBadge': 'Sticker mode',
+  'canvas.stormHint': 'click — drop a sticker · drag — pan',
 
   // Glossary
   'glossary.title': 'Glossary — 4 languages',
@@ -345,7 +348,7 @@ const ru: Record<MessageKey, string> = {
   'workspace.undo': 'Отменить (Ctrl+Z)',
   'workspace.redo': 'Вернуть (Ctrl+Shift+Z)',
   'workspace.storm': 'Сторминг',
-  'workspace.stormTitle': 'Ивент-сторминг: кликните по пустому месту холста, чтобы положить стикер доменного события',
+  'workspace.stormTitle': 'Ивент-сторминг (режим стикеров): клик по пустому месту холста — стикер доменного события; перетаскивание — pan холста',
   'workspace.stormGroup': 'Группа сторминга',
   'workspace.noGroup': 'без группы',
   'workspace.variant': 'Вариант',
@@ -485,6 +488,9 @@ const ru: Record<MessageKey, string> = {
   'canvas.idle': 'простой',
   'canvas.hot': 'пик',
   'canvas.util': ' · утилизация {percent}%',
+  'canvas.panHint': 'Pan: тяните пустое место · средняя кнопка — отовсюду · колесо — масштаб',
+  'canvas.stormBadge': 'Режим стикеров',
+  'canvas.stormHint': 'клик — стикер · тяните — pan',
 
   // Glossary
   'glossary.title': 'Глоссарий — 4 языка',

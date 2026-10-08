@@ -361,6 +361,41 @@ button:focus-visible {
   border-radius: 8px;
 }
 
+/* mc-78: canvas gesture hints — the always-visible pan cheat-sheet (LMB drag,
+   middle button, wheel) plus the armed sticker mode's indicator. The whole
+   overlay is `pointer-events: none` (like .block-tooltip): it must never eat
+   a canvas gesture or a storm click underneath it. */
+.canvas-hints {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.pan-hint,
+.storm-indicator {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.92);
+  font-size: 11px;
+  color: var(--muted);
+  box-shadow: var(--shadow);
+}
+
+.storm-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: var(--accent);
+  color: var(--text);
+}
+
 .canvas-zoom {
   min-width: 40px;
   text-align: center;
