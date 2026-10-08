@@ -666,6 +666,9 @@ export function CanvasHost() {
   }, []);
 
   const heatOn = useStore((s) => s.heat);
+  // task 79: the heat overlay derives from the run log — stale once the
+  // scenario is edited under that run
+  const heatStale = useStore((s) => s.resultsStale);
   const toggleHeat = useStore((s) => s.toggleHeat);
   const ct = useT();
   return (
@@ -696,7 +699,7 @@ export function CanvasHost() {
           {Math.round(view.scale * 100)}%
         </span>
         {heatOn && (
-          <span className="heat-legend" data-testid="heat-legend">
+          <span className="heat-legend" data-testid="heat-legend" data-stale={String(heatStale)}>
             <span>{ct('canvas.idle')}</span>
             <span className="heat-legend-bar" aria-hidden="true" />
             <span>{ct('canvas.hot')}</span>

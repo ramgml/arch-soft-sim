@@ -3,7 +3,7 @@
 // persistence, pack registry.
 import { create } from 'zustand';
 import { applyToggle, blockDecl, dumpScenario, loadScenarioText } from '@praxis/schema';
-import type { Finding, LevelToggle, PackDocument, Scenario, ScenarioFault, SharePayload, ValidationResult } from '@praxis/schema';
+import type { Finding, LevelToggle, ObjectiveItem, PackDocument, Scenario, ScenarioFault, SharePayload, ValidationResult } from '@praxis/schema';
 import type { DeadlockDiagnostics, ObjectiveResult, RunConfig, RunStatus } from '@praxis/engine';
 import type { LogEvent } from '@praxis/engine';
 import { BASE_FILES, CONTENT, applyContent } from './content';
@@ -80,6 +80,19 @@ interface EditorState {
   runEpoch: number;
   metrics: Record<string, number>;
   objectives: ObjectiveResult[] | null;
+  /** Task 79: the objective DEFINITIONS the attached results were evaluated
+   *  against — the scenario.objective snapshot taken at run() start (restored
+   *  with a parked win). ObjectivesPanel pairs result i with definition i HERE
+   *  and never with the CURRENT scenario.objective: add/removeObjective
+   *  reshapes that list under a parked run:end result and its indices stop
+   *  meaning what they meant at run time. */
+  runObjectiveDefs: ObjectiveItem[] | null;
+  /** Task 79: the attached run results (status/metrics/objectives/log + the
+   *  heat overlay they feed) predate the current document — any scenario edit
+   *  (blocks, edges, params, faults, objectives…) marks them STALE so a
+   *  victory banner or metric set never looks current over an edited scenario.
+   *  Cleared by the next run or workspace load. */
+  resultsStale: boolean;
   events: LogEvent[];
   seed: number;
   playing: boolean;
@@ -246,11 +259,24 @@ function uniqueBlockId(type: string, scenario: Scenario): string {
   return `${base}-${n}`;
 }
 
+/** Task 79 DoD 1 — the stale marker every scenario mutation spreads in (via
+ *  withScenario/withHistory, undo/redo, setParam/setSeed): the attached run
+ *  results no longer match the document and are SHOWN as stale, never as
+ *  current. The win banners go with the edit — a victory over an edited
+ *  scenario must neither celebrate nor offer its confirmation; the parked
+ *  computed win (pendingWin) is dropped by the subscription below so a reload
+ *  cannot bring it back over the edited document. */
+const STALE_RESULTS: Partial<EditorState> = {
+  resultsStale: true,
+  winPending: false,
+  winReleased: false,
+};
+
 function withScenario(state: EditorState, mutate: (s: Scenario) => void): Partial<EditorState> {
   if (!state.scenario) return {};
   const next = structuredClone(state.scenario);
   mutate(next);
-  return { scenario: next };
+  return { scenario: next, ...STALE_RESULTS };
 }
 
 /** One reversible editing command (mc-60): the document before and after a
@@ -279,6 +305,7 @@ function withHistory(state: EditorState, mutate: (s: Scenario) => void): Partial
   mutate(next);
   return {
     scenario: next,
+    ...STALE_RESULTS,
     undoStack: [...state.undoStack, { before, after: next, beforeToggle: state.activeToggle, afterToggle: state.activeToggle }],
     redoStack: [],
   };
@@ -326,10 +353,13 @@ function defaultConfirm(): boolean {
 let runCounter = 0;
 
 // In-flight run contexts: runId → the level the run was started for (null =
-// sandbox/shared, which credit nobody). Fixed at run() start so a mid-run
-// navigation can neither steal a win for the level open at delivery time nor
-// lose one for the level that was actually run. Entries die with their run:end.
-const runContexts = new Map<string, { levelId: string | null }>();
+// sandbox/shared, which credit nobody) and the objective definitions the run
+// evaluates (the scenario.objective snapshot — parked with a computed win so
+// ObjectivesPanel can pair values with the thresholds they were measured
+// against). Fixed at run() start so a mid-run navigation can neither steal a
+// win for the level open at delivery time nor lose one for the level that was
+// actually run. Entries die with their run:end.
+const runContexts = new Map<string, { levelId: string | null; objectiveDefs: ObjectiveItem[] }>();
 
 const RESET_RUN: Partial<EditorState> = {
   selection: null,
@@ -344,6 +374,8 @@ const RESET_RUN: Partial<EditorState> = {
   activeRunId: null,
   metrics: {},
   objectives: null,
+  runObjectiveDefs: null,
+  resultsStale: false,
   events: [],
   winPending: false,
   winReleased: false,
@@ -378,6 +410,8 @@ export const useStore = create<EditorState>()((set, get) => ({
   runEpoch: 0,
   metrics: {},
   objectives: null,
+  runObjectiveDefs: null,
+  resultsStale: false,
   events: [],
   seed: SANDBOX_DEFAULT_SEED,
   playing: false,
@@ -435,6 +469,10 @@ export const useStore = create<EditorState>()((set, get) => ({
       ...RESET_RUN,
       runStatus: pending ? (pending.status as RunStatus) : null,
       objectives: pending ? pending.objectives : null,
+      // task 79: the parked win carries the definitions its values were
+      // measured against — the pairing survives the navigation (a legacy
+      // record without them pairs as raw kinds, never as shifted neighbours)
+      runObjectiveDefs: pending ? (pending.defs ?? []) : null,
       winPending: pending !== null,
       winLevelId: pending ? levelId : null,
       paletteHit: null,
@@ -680,7 +718,7 @@ export const useStore = create<EditorState>()((set, get) => ({
     });
   },
 
-  setParam: (id, value) => set({ paramValues: { ...get().paramValues, [id]: value } }),
+  setParam: (id, value) => set({ paramValues: { ...get().paramValues, [id]: value }, ...STALE_RESULTS }),
 
   setBlockParam: (blockId, name, value) => {
     const st = get();
@@ -775,7 +813,7 @@ export const useStore = create<EditorState>()((set, get) => ({
     // Win attribution is fixed HERE, in the run context — never read from the
     // route at run:end delivery time. Sandbox/shared runs credit nobody.
     const levelId = route.view === 'workspace' && route.kind === 'level' ? route.levelId : null;
-    runContexts.set(runId, { levelId });
+    runContexts.set(runId, { levelId, objectiveDefs: structuredClone(scenario.objective) });
     // Task 71: a fresh run supersedes any parked computed win for this level —
     // the new result replaces the old one.
     if (levelId !== null) clearPendingWin(levelId);
@@ -789,6 +827,8 @@ export const useStore = create<EditorState>()((set, get) => ({
       runStatus: 'running',
       runEpoch: get().runEpoch + 1,
       objectives: null,
+      runObjectiveDefs: structuredClone(scenario.objective),
+      resultsStale: false,
       metrics: {},
       events: [],
       playing: false,
@@ -820,6 +860,8 @@ export const useStore = create<EditorState>()((set, get) => ({
       activeRunId: null,
       metrics: {},
       objectives: null,
+      runObjectiveDefs: null,
+      resultsStale: false,
       events: [],
       playing: false,
       winPending: false,
@@ -882,7 +924,8 @@ export const useStore = create<EditorState>()((set, get) => ({
     // restore — wiping the sandbox on reload (task 73 #3). Clamp at the single
     // entry point; the input adds min=0 on top.
     const value = Number.isFinite(seed) ? Math.max(0, Math.trunc(seed)) : 0;
-    set({ seed: value });
+    // the effective run seed (run() resolution) — an edit like any other
+    set({ seed: value, ...STALE_RESULTS });
     const st = get();
     if (st.route.view === 'workspace' && st.route.kind === 'sandbox' && st.scenario) {
       set(withScenario(st, (s) => {
@@ -1025,6 +1068,7 @@ export const useStore = create<EditorState>()((set, get) => ({
     if (!entry || !st.scenario || st.gestureBefore) return;
     set({
       scenario: structuredClone(entry.before),
+      ...STALE_RESULTS,
       // the Variant selector rewinds with the document (task 73 #1)
       activeToggle: entry.beforeToggle,
       undoStack: st.undoStack.slice(0, -1),
@@ -1039,6 +1083,7 @@ export const useStore = create<EditorState>()((set, get) => ({
     if (!entry || !st.scenario || st.gestureBefore) return;
     set({
       scenario: structuredClone(entry.after),
+      ...STALE_RESULTS,
       activeToggle: entry.afterToggle,
       redoStack: st.redoStack.slice(0, -1),
       // the same canonical entry returns to the undo stack — undo of a redo
@@ -1124,6 +1169,18 @@ export function isWin(status: string | null, objectives: readonly ObjectiveResul
   return status === 'completed' && (objectives?.length ?? 0) > 0 && objectives!.every((o) => o.satisfied);
 }
 
+/** Task 79: are run results actually attached to the workspace? Stale marking
+ *  (and the badges derived from it) only means something when there is a run
+ *  result to go stale — a bare edit in an idle workspace has nothing to mark. */
+export function resultsPresent(s: {
+  runStatus: RunStatus | 'running' | null;
+  objectives: ObjectiveResult[] | null;
+  events: LogEvent[];
+  metrics: Record<string, number>;
+}): boolean {
+  return s.runStatus !== null || s.objectives !== null || s.events.length > 0 || Object.keys(s.metrics).length > 0;
+}
+
 engine.on({
   batch: (m) => {
     if (m.runId !== useStore.getState().activeRunId) return;
@@ -1155,11 +1212,22 @@ engine.on({
     // navigation or reload cannot lose it; attribution comes from the run
     // context fixed at run() start, and sandbox/shared runs (levelId null)
     // credit nobody.
-    const win = isWin(m.status, objectives);
-    if (win && ctx.levelId !== null) {
-      writePendingWin({ levelId: ctx.levelId, status: m.status, objectives, at: new Date().toISOString() });
-    }
     const st = useStore.getState();
+    // Task 79: an edit made while the run was in flight leaves the results
+    // STALE — the run evaluated the pre-edit snapshot — so its win neither
+    // parks nor releases over the edited document (the stale flag survives
+    // this delivery: RunControls gates the win banners behind it).
+    const stale = m.runId === st.activeRunId && st.resultsStale;
+    const win = isWin(m.status, objectives) && !stale;
+    if (win && ctx.levelId !== null) {
+      writePendingWin({
+        levelId: ctx.levelId,
+        status: m.status,
+        objectives,
+        defs: ctx.objectiveDefs,
+        at: new Date().toISOString(),
+      });
+    }
     if (m.runId !== st.activeRunId) return; // orphaned run — parked above, never credited blindly
     // The log is complete — the replay is NOT: the dots keep animating to the
     // end of the log and all go out there (fix #32 residue dies with the last
@@ -1207,6 +1275,8 @@ engine.on({
       winLevelId: null,
       replayDone: false,
       diagnostics: null,
+      runObjectiveDefs: null,
+      resultsStale: false,
       runError: { key: 'run.engineError', params: { error: m.error } },
     });
   },
@@ -1301,4 +1371,14 @@ useStore.subscribe((state, prev) => {
     paramValues: state.paramValues,
     activeToggle: state.activeToggle,
   });
+});
+
+// Task 79: an edit under a parked computed win invalidates it — the confirm
+// banner must not come back (openLevel restore) looking current over the
+// edited scenario. Only the EDIT transition (the resultsStale flip) drops the
+// record: navigation keeps the parked win (run-identity), and releaseWin()/
+// run() clear it on their own paths.
+useStore.subscribe((state, prev) => {
+  if (!state.resultsStale || prev.resultsStale) return;
+  if (prev.winPending && prev.winLevelId !== null) clearPendingWin(prev.winLevelId);
 });

@@ -127,6 +127,11 @@ const en = {
   'run.waitforEdge': '{waiter} waits for {holder} at {block}',
   'run.violations': 'violations',
   'run.violation': '{rule} at {path}: {message}',
+  // task 79: run results over an edited scenario — marked stale, never shown
+  // as current (RunControls banner + per-panel stale badges)
+  'run.resultsStale': 'Scenario edited — run results are stale',
+  'run.resultsStaleSub': 'run the simulation again to get results that match this scenario',
+  'results.stale': 'stale',
 
   // Faults panel
   'faults.title': 'Faults',
@@ -374,6 +379,9 @@ const ru: Record<MessageKey, string> = {
   'run.waitforEdge': '{waiter} ждёт {holder} на {block}',
   'run.violations': 'нарушения',
   'run.violation': '{rule} в {path}: {message}',
+  'run.resultsStale': 'Сценарий изменён — результаты прогона устарели',
+  'run.resultsStaleSub': 'запустите симуляцию заново, чтобы получить результаты для этого сценария',
+  'results.stale': 'устарело',
 
   // Faults panel
   'faults.title': 'Отказы',
