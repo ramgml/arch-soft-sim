@@ -4,7 +4,7 @@
 // Community tab (published scenarios/levels — community-backend § HTTP API).
 // Solved levels carry a completion badge (architecture § 7 progress saving):
 // the local record renders even with the community service unreachable.
-import { useSyncExternalStore, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { CORE_MODES } from '@praxis/schema';
 import type { Scenario } from '@praxis/schema';
 import { CONTENT } from '../content';
@@ -63,7 +63,10 @@ export function Library() {
   const contentVersion = useStore((s) => s.contentVersion);
   // completion badges: local solved map (localStorage) merged with service records
   const solved = useSyncExternalStore(subscribeSolved, readSolved);
-  const [tab, setTab] = useState<'library' | 'community'>('library');
+  // Task 83 #1: the active tab is a persisted pref (praxis.prefs.v1) — a local
+  // useState reset it on every glossary/workspace trip and reload.
+  const tab = useStore((s) => s.libraryTab);
+  const setTab = useStore((s) => s.setLibraryTab);
   return (
     <div className="library" data-version={contentVersion}>
       <div className="toolbar">

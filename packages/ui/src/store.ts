@@ -107,6 +107,9 @@ interface EditorState {
   paletteHit: string | null;
   /** Library level-list filter: 'all' or one of the six core modes */
   modeFilter: string;
+  /** Active Library tab (task 83 #1) — a pref like the mode filter above; it
+   *  used to live in a local useState and reset on every navigation/reload. */
+  libraryTab: 'library' | 'community';
   /** Event-storming workbench (architecture § 2 Sandbox): when on, an empty
    *  canvas click places a `domain-event` sticker; `stormGroup` is the
    *  bounded-context block id whose declaration position new stickers join
@@ -168,8 +171,16 @@ interface EditorState {
   openSandbox(): void;
   openShared(payload: SharePayload): void;
   openGlossary(): void;
-  openFromGlossary(abstraction: string): void;
+  /** mc-21 glossary jump: opens the sandbox with the abstraction's blocks in
+   *  the palette (the mode switches for that). Task 83 #2: the jump also used
+   *  to reset the saved sandbox parameter values in one silent step. When the
+   *  values differ from the authored defaults the reset is gated on the
+   *  `confirm` callback (the setToggle precedent): declined keeps the saved
+   *  values and only the mode changes, accepted resets them knowingly. With
+   *  nothing to lose (or no confirm callback) the values are never dropped. */
+  openFromGlossary(abstraction: string, confirm?: () => boolean): void;
   setModeFilter(mode: string): void;
+  setLibraryTab(tab: 'library' | 'community'): void;
   setMode(mode: string): void;
   addBlock(type: string): void;
   toggleStorm(): void;
@@ -231,8 +242,11 @@ interface EditorState {
   removeParameter(index: number): void;
   addFault(fault: ScenarioFault): void;
   removeFault(index: number): void;
-  /** ExtensionPack import (§ 8): atomic — on any finding nothing is registered. */
-  importPackFiles(docs: PackDocument[]): void;
+  /** ExtensionPack import (§ 8): atomic — on any finding nothing is registered.
+   *  `readFindings` carries upload read failures (rule `pack-read`, task 83 #4:
+   *  a corrupt `.tgz`, a missing `DecompressionStream`) — any of them rejects
+   *  the import and lands in the findings panel instead of the console. */
+  importPackFiles(docs: PackDocument[], readFindings?: Finding[]): void;
   /** ExtensionPack removal (§ 8): uninstalled/tombstoned and persisted. */
   removePack(packId: string): void;
 }
@@ -421,6 +435,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   locale: 'en',
   paletteHit: null,
   modeFilter: 'all',
+  libraryTab: 'library',
   storm: false,
   stormGroup: null,
   heat: false,
@@ -574,17 +589,32 @@ export const useStore = create<EditorState>()((set, get) => ({
 
   // mc-21: a glossary term click opens the sandbox with the abstraction's
   // blocks highlighted; the sandbox mode is switched so those blocks are in
-  // the palette (§ 6 mode → categories).
-  openFromGlossary: (abstraction) => {
+  // the palette (§ 6 mode → categories). Task 83 #2: the jump used to reset
+  // the restored parameter values along the way — silently, one line under
+  // the mode overwrite. Parameter values that differ from the authored
+  // defaults are work worth keeping: the reset asks first (`confirm`, the
+  // localized window.confirm closure the Glossary passes — setToggle
+  // precedent); declined the jump keeps the saved values and still opens the
+  // sandbox. Nothing to lose → no prompt, no behaviour change.
+  openFromGlossary: (abstraction, confirm) => {
     get().openSandbox();
     const st = get();
     if (!st.scenario) return;
     const next = structuredClone(st.scenario);
     next.metadata.mode = modeOfAbstraction(abstraction);
-    set({ scenario: next, paramValues: defaultsOf(next), paletteHit: abstraction });
+    const defaults = defaultsOf(st.scenario);
+    const hasSavedWork = Object.entries(defaults).some(([id, d]) => st.paramValues[id] !== undefined && st.paramValues[id] !== d);
+    const reset = hasSavedWork ? (confirm?.() ?? false) : true;
+    set({
+      scenario: next,
+      paramValues: reset ? defaultsOf(next) : st.paramValues,
+      paletteHit: abstraction,
+    });
   },
 
   setModeFilter: (mode) => set({ modeFilter: mode }),
+
+  setLibraryTab: (tab) => set({ libraryTab: tab }),
 
   setMode: (mode) => {
     // mode selection is saved in the scenario (§ 2 metadata.mode)
@@ -1123,7 +1153,15 @@ export const useStore = create<EditorState>()((set, get) => ({
   // ExtensionPack import (data-model § 8) — the uploaded documents register as
   // one pack against the loaded content; atomic refusal keeps both the registry
   // and the persisted state untouched, findings go to the Library panel.
-  importPackFiles: (docs) => {
+  importPackFiles: (docs, readFindings = []) => {
+    // task 83 #4: unreadable upload bytes (a corrupt `.tgz`, no
+    // DecompressionStream, a File read failure) reject the import atomically,
+    // with the read findings listed — the PackPanel renders rule `pack-read`
+    // through the localized packs.readError message.
+    if (readFindings.length > 0) {
+      set({ packNote: { key: 'pack.importRejected' }, packFindings: readFindings });
+      return;
+    }
     const storage = safeStorage();
     const res = importPack(docs, BASE_FILES, readPacksState(storage), new Set(CONTENT.packs.keys()));
     if (res.ok && res.content) {

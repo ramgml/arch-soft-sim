@@ -28,27 +28,38 @@ export interface TarFile {
 export async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
   const ctor = (globalThis as { DecompressionStream?: DecompressionCtor }).DecompressionStream;
   if (!ctor) throw new Error('gunzip: DecompressionStream is not available in this runtime');
-  const ds = new ctor('gzip');
-  const writer = ds.writable.getWriter();
-  const written = (async () => {
-    await writer.write(bytes);
-    await writer.close();
-  })();
-  const chunks: Uint8Array[] = [];
-  const reader = ds.readable.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) chunks.push(value);
+  try {
+    const ds = new ctor('gzip');
+    const writer = ds.writable.getWriter();
+    const written = (async () => {
+      await writer.write(bytes);
+      await writer.close();
+    })();
+    // a corrupt gzip stream errors on BOTH sides of the pipe; the writer's
+    // rejection is swallowed here so the reader's (the descriptive one) is the
+    // only error that escapes — and never as an unhandled rejection
+    written.catch(() => {});
+    const chunks: Uint8Array[] = [];
+    const reader = ds.readable.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) chunks.push(value);
+    }
+    await written;
+    const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+    let off = 0;
+    for (const c of chunks) {
+      out.set(c, off);
+      off += c.length;
+    }
+    return out;
+  } catch (err) {
+    // runtimes surface corrupt streams with opaque (sometimes empty) messages —
+    // rethrow with the gunzip context so the import findings text is useful
+    const detail = err instanceof Error ? err.message || err.name : String(err);
+    throw new Error(`gunzip: ${detail.length > 0 ? detail : 'the data is not valid gzip data'}`);
   }
-  await written;
-  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
-  let off = 0;
-  for (const c of chunks) {
-    out.set(c, off);
-    off += c.length;
-  }
-  return out;
 }
 
 function cstr(bytes: Uint8Array, off: number, len: number): string {

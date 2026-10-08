@@ -110,6 +110,8 @@ const en = {
   // working state is cleared — the only action that deletes the snapshot bytes.
   'level.reset': 'Reset level',
   'level.reset.hint': 'Back to the authored snapshot; the saved working state is cleared',
+  // level hint box (task 83 #3): the hint is a spoiler behind this reveal action
+  'hint.reveal': 'Show hint',
 
   // Run controls
   'run.run': 'Run',
@@ -243,6 +245,8 @@ const en = {
   'packs.importFiles': 'Import ExtensionPack files',
   'packs.broken': 'broken',
   'packs.brokenNote': '— files kept on this machine; re-import the pack to restore it, or remove it',
+  // pack upload read failures (task 83 #4, finding rule `pack-read`)
+  'packs.readError': 'could not read the pack file: {error}',
 
   // pack import/removal notes (store packNote)
   'pack.installed': 'pack {id} installed',
@@ -278,6 +282,7 @@ const en = {
   'glossary.filter': 'Filter glossary',
   'glossary.abstraction': 'abstraction',
   'glossary.empty': 'Nothing matches “{query}”.',
+  'glossary.confirm': 'A Glossary term opens the sandbox in mode «{mode}». Reset the saved parameter values to their defaults?',
 
   // Community panel
   'community.title': 'Community',
@@ -386,6 +391,7 @@ const ru: Record<MessageKey, string> = {
   'toggle.confirm': 'Смена варианта удалит правки, сделанные в этой рабочей области. Продолжить?',
   'level.reset': 'Сбросить уровень',
   'level.reset.hint': 'Возврат к эталонному снимку; сохранённое рабочее состояние очищается',
+  'hint.reveal': 'Показать подсказку',
 
   // Run controls
   'run.run': 'Запустить',
@@ -516,6 +522,7 @@ const ru: Record<MessageKey, string> = {
   'packs.importFiles': 'Импортировать файлы ExtensionPack',
   'packs.broken': 'сломан',
   'packs.brokenNote': '— файлы сохранены на этой машине; переимпортируйте пак, чтобы восстановить его, или удалите его',
+  'packs.readError': 'не удалось прочитать файл пакета: {error}',
 
   // pack import/removal notes (store packNote)
   'pack.installed': 'пак {id} установлен',
@@ -551,6 +558,7 @@ const ru: Record<MessageKey, string> = {
   'glossary.filter': 'Фильтр глоссария',
   'glossary.abstraction': 'абстракция',
   'glossary.empty': 'Ничего не найдено по «{query}».',
+  'glossary.confirm': 'Термин глоссария откроет песочницу в режиме «{mode}». Сбросить сохранённые значения параметров к значениям по умолчанию?',
 
   // Community panel
   'community.title': 'Сообщество',

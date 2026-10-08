@@ -96,21 +96,38 @@ export interface UploadFile {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
+/** Result of reading an upload batch: the documents plus per-file read
+ *  failures (task 83 #4) as `pack-read` findings — reading never throws, so a
+ *  corrupt `.tgz` or a runtime without `DecompressionStream` cannot die
+ *  silently in the console; the import pipeline surfaces the findings. */
+export interface PackReadResult {
+  docs: PackDocument[];
+  findings: Finding[];
+}
+
 /**
  * Uploads → pack documents: an `.tgz`/`.tar.gz` npm pack tarball unpacks to the
  * same flat document list as loose files (Phase 4 npm distribution — the built
- * tarball installs without a CDN, architecture § 5).
+ * tarball installs without a CDN, architecture § 5). A file that cannot be
+ * read (bad gzip bytes, no `DecompressionStream`, an unreadable `File`) yields
+ * a `pack-read` finding instead of rejecting the whole batch.
  */
-export async function documentsOf(files: readonly UploadFile[]): Promise<PackDocument[]> {
+export async function documentsOf(files: readonly UploadFile[]): Promise<PackReadResult> {
   const docs: PackDocument[] = [];
+  const findings: Finding[] = [];
   for (const file of files) {
-    if (/\.(?:tgz|tar\.gz)$/i.test(file.name)) {
-      docs.push(...(await unpackNpmPack(new Uint8Array(await file.arrayBuffer()))));
-    } else {
-      docs.push({ name: file.name, text: await file.text() });
+    try {
+      if (/\.(?:tgz|tar\.gz)$/i.test(file.name)) {
+        docs.push(...(await unpackNpmPack(new Uint8Array(await file.arrayBuffer()))));
+      } else {
+        docs.push({ name: file.name, text: await file.text() });
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message || err.name : String(err);
+      findings.push(finding(file.name, 'pack-read', message));
     }
   }
-  return docs;
+  return { docs, findings };
 }
 
 /** `packs/<packId>/…` → packId; core content → null. */

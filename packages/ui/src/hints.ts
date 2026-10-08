@@ -104,8 +104,30 @@ export const LEVEL_HINTS: Record<string, LevelHint> = {
   },
 };
 
+// ---- pack extension seam (§ 8) ---------------------------------------------
+
+// Pack hints (task 83: «LEVEL_HINTS расширяем для паков»): the built-in table
+// above is the core contract and cannot grow with every pack — packs (bundled
+// or imported at runtime) register their own per-level pairs here, keyed by the
+// global `<packId>/<levelId>` id, and the lookup serves registered hints over
+// the built-ins. Registration is idempotent (last write wins), so a pack's UI
+// re-registering after a reload is harmless.
+const registered: Record<string, LevelHint> = {};
+
+/** Registers pack-level hint pairs (the visualizers' registerVisualizer precedent). */
+export function registerLevelHints(hints: Record<string, LevelHint>): void {
+  Object.assign(registered, hints);
+}
+
+/** Drops registered hints (pack removal / test teardown). */
+export function unregisterLevelHints(levelIds: readonly string[]): void {
+  for (const id of levelIds) delete registered[id];
+}
+
 /** The level's hint in the requested locale — EN fallback, empty for
- *  hint-less ids (sandbox, unknown levels). */
+ *  hint-less ids (sandbox, unknown levels, pack levels without a registered
+ *  hint — the UI renders no hint box at all for those). */
 export function levelHint(levelId: string, locale: Locale): string {
-  return LEVEL_HINTS[levelId]?.[locale] ?? LEVEL_HINTS[levelId]?.en ?? '';
+  const hint = registered[levelId] ?? LEVEL_HINTS[levelId];
+  return hint?.[locale] ?? hint?.en ?? '';
 }

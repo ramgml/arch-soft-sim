@@ -23,6 +23,7 @@ import { CONTENT } from '../content';
 import type { BlockDecl, PortId } from '@praxis/schema';
 import { t, useT } from '../i18n';
 import { useStore } from '../store';
+import { registerLevelHints } from '../hints';
 import { blockHeat, heatColor } from '../heat';
 import { playback } from '../playback';
 import { blockLabel, blockTooltip } from '../profiles';
@@ -666,6 +667,9 @@ export function CanvasHost() {
           const b = useStore.getState().scenario?.blocks.find((bl) => bl.id === id);
           return b ? { x: b.x, y: b.y } : null;
         },
+        // task 83: the hints.ts pack seam (registerLevelHints) — e2e registers
+        // pack-level hints at runtime the same way a loaded pack's UI does
+        registerLevelHints,
         // camera (task 59): current view, identity reset and content fit for
         // e2e — coordinate clicks assume the identity camera
         view: () => viewRef.current,
