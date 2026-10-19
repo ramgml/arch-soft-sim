@@ -126,9 +126,13 @@ interface EditorState {
   packNote: Message | null;
   /** Findings of the last pack import/removal (§ 8 atomic rejection → readable list). */
   packFindings: Finding[];
-  /** Last share-link decode failure (architecture § 6) — shown app-wide (App.tsx);
-   *  the decode counterpart of the community rateNote (set by shareRoute). */
-  shareNote: string;
+  /** Last share-link failure (architecture § 6) — a dead `#s=…` decode or a
+   *  share refused because the scene is mid-edit. Shown app-wide (App.tsx) as a
+   *  dictionary message (localized at render) until dismissed; the next
+   *  navigation auto-clears it. */
+  shareNote: Message | null;
+  /** The findings behind shareNote — schema path/rule/message, untranslated. */
+  shareErrors: Finding[];
   /** Another tab saved the shared sandbox slot while this tab holds the sandbox
    *  open (mc-56): the next save here overwrites the competing tab's copy —
    *  SandboxPanel surfaces the conflict, the tab's own next edit clears it. */
@@ -170,6 +174,8 @@ interface EditorState {
   resetLevel(): void;
   openSandbox(): void;
   openShared(payload: SharePayload): void;
+  /** Dismiss the share-link note (its close button). */
+  dismissShareNote(): void;
   openGlossary(): void;
   /** mc-21 glossary jump: opens the sandbox with the abstraction's blocks in
    *  the palette (the mode switches for that). Task 83 #2: the jump also used
@@ -400,6 +406,10 @@ const RESET_RUN: Partial<EditorState> = {
   runError: null,
 };
 
+// A share-link note (dead link / refused share) never outlives the view it was
+// raised on: every navigation auto-clears it (App.tsx also offers a dismiss).
+const CLEAR_SHARE_NOTE: Partial<EditorState> = { shareNote: null, shareErrors: [] };
+
 /** § Level toggles — the Variant selector is a level-workspace control only:
  *  variants are patches over a level's base document, so the sandbox (freehand)
  *  and shared/imported snapshots (no base document — openShared resets
@@ -442,7 +452,8 @@ export const useStore = create<EditorState>()((set, get) => ({
   contentVersion: 0,
   packNote: null,
   packFindings: [],
-  shareNote: '',
+  shareNote: null,
+  shareErrors: [],
   sandboxConflict: false,
   sandboxNote: null,
   sandboxBackup: false,
@@ -453,11 +464,14 @@ export const useStore = create<EditorState>()((set, get) => ({
   diagnostics: null,
   runError: null,
 
+  // the share-link note is explicitly dismissible (App.tsx close button)
+  dismissShareNote: () => set({ shareNote: null, shareErrors: [] }),
+
   openLibrary: () => {
     playback.reset();
     // navigation orphans any in-flight run: its messages must not paint into
     // whatever view is open next (the run context keeps the win attribution)
-    set({ route: { view: 'library' }, playing: false, paletteHit: null, ...RESET_RUN });
+    set({ route: { view: 'library' }, playing: false, paletteHit: null, ...RESET_RUN, ...CLEAR_SHARE_NOTE });
   },
 
   openLevel: (levelId) => {
@@ -491,6 +505,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       runObjectiveDefs: pending ? (pending.defs ?? []) : null,
       winPending: pending !== null,
       winLevelId: pending ? levelId : null,
+      ...CLEAR_SHARE_NOTE,
       paletteHit: null,
       playing: false,
       storm: false,
@@ -518,6 +533,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       paramValues: { ...defaultsOf(scenario), ...(restored.state?.params ?? {}) },
       seed: scenario.seed ?? SANDBOX_DEFAULT_SEED,
       ...RESET_RUN,
+      ...CLEAR_SHARE_NOTE,
       paletteHit: null,
       playing: false,
       storm: false,
@@ -531,7 +547,7 @@ export const useStore = create<EditorState>()((set, get) => ({
   openGlossary: () => {
     playback.reset();
     // navigation orphans any in-flight run (see openLibrary)
-    set({ route: { view: 'glossary' }, playing: false, ...RESET_RUN });
+    set({ route: { view: 'glossary' }, playing: false, ...RESET_RUN, ...CLEAR_SHARE_NOTE });
   },
 
   // «Reset level» (companion #44): the explicit confirmation — the working
@@ -579,6 +595,7 @@ export const useStore = create<EditorState>()((set, get) => ({
       paramValues: { ...defaultsOf(payload.scenario), ...payload.params },
       seed: payload.seed,
       ...RESET_RUN,
+      ...CLEAR_SHARE_NOTE,
       paletteHit: null,
       playing: false,
       storm: false,

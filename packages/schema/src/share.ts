@@ -33,16 +33,55 @@ const shareEnvelope = z.strictObject({
   seed: z.number().int().min(0),
 });
 
+/** Encode outcome: the fragment only when the payload is a valid share payload. */
+export type EncodeShareResult = ValidationResult & { fragment?: string };
+
+/** zod issues mapped to the finding model (path + `schema` rule). */
+function schemaFindings(error: z.ZodError): Finding[] {
+  return error.issues.map((issue) => {
+    const segments = issue.path.map((s) => (typeof s === 'number' ? s : String(s)));
+    const path = formatPath(segments);
+    return finding(path.length > 0 ? path : '$', 'schema', issue.message);
+  });
+}
+
+/** The § 6 checks over a parsed envelope: graph rules (`validateScenario`)
+ *  plus params binding — params must reference declared parameters (§ 5),
+ *  anything else is corruption or tampering, not a link the receiver can
+ *  reproduce. Shared by encode (refuse to build a dead link) and decode
+ *  (refuse to open one). */
+function snapshotFindings(envelope: z.infer<typeof shareEnvelope>, ctx: ValidationContext): Finding[] {
+  const findings: Finding[] = validateScenario(envelope.scenario, ctx);
+  const declared = new Set(envelope.scenario.parameters.map((p) => p.id));
+  for (const key of Object.keys(envelope.params)) {
+    if (!declared.has(key)) {
+      findings.push(finding(`params.${key}`, 'param-binding', `share payload overrides undeclared parameter "${key}"`));
+    }
+  }
+  return findings;
+}
+
 /**
- * Encodes scenario + params + seed into a compact URL fragment.
- * The payload is validated first: `decodeShare(await encodeShare(p))` returns
- * `shareEnvelope.parse(p)` (defaults filled, key order normalized).
+ * Encodes scenario + params + seed into a compact URL fragment — but only
+ * when the envelope is a valid share payload: envelope shape (zod) + the § 6
+ * graph rules + params binding, exactly the checks `decodeShare` enforces on
+ * the far end. A mid-edit snapshot (e.g. a block without its outgoing edge)
+ * is REFUSED with the findings that made it unsharable — `fragment` is absent
+ * — instead of producing a link that only fails in the receiver's tab. On
+ * success `decodeShare(fragment)` returns `shareEnvelope.parse(p)` (defaults
+ * filled, key order normalized).
  */
-export async function encodeShare(payload: SharePayload): Promise<string> {
-  const envelope = shareEnvelope.parse({ scenario: payload.scenario, params: payload.params, seed: payload.seed });
-  const json = JSON.stringify(envelope);
+export async function encodeShare(
+  payload: SharePayload,
+  ctx: ValidationContext = coreContext(),
+): Promise<EncodeShareResult> {
+  const envelope = shareEnvelope.safeParse({ scenario: payload.scenario, params: payload.params, seed: payload.seed });
+  if (!envelope.success) return result(schemaFindings(envelope.error));
+  const out = result(snapshotFindings(envelope.data, ctx));
+  if (!out.ok) return out;
+  const json = JSON.stringify(envelope.data);
   const compressed = await deflate(new TextEncoder().encode(json));
-  return SHARE_VERSION_PREFIX + base64urlEncode(compressed);
+  return { ...out, fragment: SHARE_VERSION_PREFIX + base64urlEncode(compressed) };
 }
 
 /**
@@ -80,24 +119,8 @@ export async function decodeShare(
     return fail('share payload is not valid JSON');
   }
   const envelope = shareEnvelope.safeParse(doc);
-  if (!envelope.success) {
-    const errors: Finding[] = envelope.error.issues.map((issue) => {
-      const segments = issue.path.map((s) => (typeof s === 'number' ? s : String(s)));
-      const path = formatPath(segments);
-      return finding(path.length > 0 ? path : '$', 'schema', issue.message);
-    });
-    return result(errors);
-  }
-  const findings: Finding[] = validateScenario(envelope.data.scenario, ctx);
-  // params must reference declared parameters (§ 5) — anything else is
-  // corruption or tampering, not a link the receiver can reproduce
-  const declared = new Set(envelope.data.scenario.parameters.map((p) => p.id));
-  for (const key of Object.keys(envelope.data.params)) {
-    if (!declared.has(key)) {
-      findings.push(finding(`params.${key}`, 'param-binding', `share payload overrides undeclared parameter "${key}"`));
-    }
-  }
-  const out = result(findings);
+  if (!envelope.success) return result(schemaFindings(envelope.error));
+  const out = result(snapshotFindings(envelope.data, ctx));
   return out.ok ? { ...out, payload: { scenario: envelope.data.scenario, params: envelope.data.params, seed: envelope.data.seed } } : out;
 }
 

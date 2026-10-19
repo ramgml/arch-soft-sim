@@ -27,7 +27,7 @@ function packScenario() {
 }
 
 beforeEach(() => {
-  useStore.setState({ route: { view: 'library' }, scenario: null, seed: 0, shareNote: '' });
+  useStore.setState({ route: { view: 'library' }, scenario: null, seed: 0, shareNote: null, shareErrors: [] });
 });
 
 describe('share routing', () => {
@@ -36,19 +36,20 @@ describe('share routing', () => {
     // the fixture really is pack content — otherwise this test proves nothing
     expect(scenario.blocks.some((b) => b.type.startsWith('agent-lab/'))).toBe(true);
     expect(scenario.metadata.track).toBe('agent-lab/agents-track');
-    const fragment = await encodeShare({ scenario, params: {}, seed: 4242 });
+    const fragment = (await encodeShare({ scenario, params: {}, seed: 4242 }, CONTENT.ctx)).fragment!;
 
     // the regression itself: the core-only default context rejects the link …
     await expect(decodeShare(fragment)).resolves.toMatchObject({ ok: false });
     // … while the routing path (CONTENT.ctx) opens it
-    useStore.setState({ shareNote: 'stale note' });
+    useStore.setState({ shareNote: { key: 'share.linkFailed' }, shareErrors: [] });
     setHash(`#s=${fragment}`);
     await expect(openShareFromLocation()).resolves.toBe(true);
     const st = useStore.getState();
     expect(st.route).toEqual({ view: 'workspace', kind: 'shared' });
     expect(st.scenario?.blocks.map((b) => b.type).filter((t) => t.startsWith('agent-lab/')).length).toBeGreaterThan(0);
     expect(st.seed).toBe(4242);
-    expect(st.shareNote).toBe('');
+    // a good link heals the UI — the stale note is gone
+    expect(st.shareNote).toBeNull();
   });
 
   it('fragmentOf never throws — broken percent-encoding degrades to the raw fragment', () => {
@@ -62,13 +63,15 @@ describe('share routing', () => {
     setHash('#s=s1.%zz');
     await expect(openShareFromLocation()).resolves.toBe(false);
     expect(useStore.getState().route).toEqual({ view: 'library' });
-    expect(useStore.getState().shareNote).toContain('share link did not decode');
+    // the note is a localized dictionary message + the raw findings list
+    expect(useStore.getState().shareNote).toEqual({ key: 'share.linkFailed' });
+    expect(useStore.getState().shareErrors.length).toBeGreaterThan(0);
   });
 
   it('a superseded decode never lands — the freshest request wins', async () => {
     const scenario = packScenario();
-    const staleFragment = await encodeShare({ scenario, params: {}, seed: 111 });
-    const freshFragment = await encodeShare({ scenario, params: {}, seed: 222 });
+    const staleFragment = (await encodeShare({ scenario, params: {}, seed: 111 }, CONTENT.ctx)).fragment!;
+    const freshFragment = (await encodeShare({ scenario, params: {}, seed: 222 }, CONTENT.ctx)).fragment!;
     setHash(`#s=${staleFragment}`);
     const stale = openShareFromLocation(); // decode stays in flight …
     setHash(`#s=${freshFragment}`);

@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { encodeShare } from '@praxis/schema';
 import type { ItemSummary } from '@praxis/schema';
 import { CommunityError, getItem, listItems } from '../community';
+import { CONTENT } from '../content';
 import { formatMessage, localizedTitle, useT } from '../i18n';
 import type { Message } from '../i18n';
 import { outboxSize, submitRating, syncProgress } from '../progress';
@@ -70,12 +71,21 @@ export function CommunityPanel() {
   const openItem = async (id: string) => {
     try {
       const item = await getItem(id);
-      const fragment = await encodeShare({
-        scenario: item.payload.run.snapshot,
-        params: item.payload.run.params,
-        seed: item.payload.run.seed,
-      });
-      history.replaceState(null, '', shareUrl(fragment));
+      const enc = await encodeShare(
+        {
+          scenario: item.payload.run.snapshot,
+          params: item.payload.run.params,
+          seed: item.payload.run.seed,
+        },
+        CONTENT.ctx,
+      );
+      // a published snapshot that fails local validation must not be turned
+      // into a dead link either — same refusal as the Share panel
+      if (!enc.ok || !enc.fragment) {
+        setNote({ key: 'community.openNotDecoded' });
+        return;
+      }
+      history.replaceState(null, '', shareUrl(enc.fragment));
       const opened = await openShareFromLocation();
       if (!opened) setNote({ key: 'community.openNotDecoded' });
     } catch (e) {
