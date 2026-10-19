@@ -189,6 +189,13 @@ const en = {
   'comparator.>=': 'at least',
   'comparator.==': 'equal to',
 
+  // virtual-time units (engine § 2: the clock is integer µs; the formatter
+  // picks the display unit and localizes the label)
+  'unit.us': 'µs',
+  'unit.ms': 'ms',
+  'unit.s': 's',
+  'time.inputHint': 'Accepts a µs number (60000000) or a duration (60 s / 60000 ms)',
+
   // Metrics (chip captions — the engine § 5.2 ids stay the contract)
   'metrics.title': 'Metrics',
   'metric.label.throughput': 'throughput',
@@ -471,6 +478,12 @@ const ru: Record<MessageKey, string> = {
   'comparator.<=': 'не более',
   'comparator.>=': 'не менее',
   'comparator.==': 'равно',
+
+  // единицы виртуального времени (engine § 2: часы — целые мкс)
+  'unit.us': 'мкс',
+  'unit.ms': 'мс',
+  'unit.s': 'с',
+  'time.inputHint': 'Принимает число в мкс (60000000) или длительность (60 с / 60000 мс)',
 
   // Metrics (chip captions — the engine § 5.2 ids stay the contract)
   'metrics.title': 'Метрики',

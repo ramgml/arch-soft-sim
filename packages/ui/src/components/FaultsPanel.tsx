@@ -7,18 +7,13 @@ import { FAULT_ACTIONS } from '@praxis/schema';
 import type { FaultAction } from '@praxis/schema';
 import { useT } from '../i18n';
 import { useStore } from '../store';
+import { fmtDuration } from '../format';
 
 /** Moment slider horizon: the scenario's own time budget when finite. */
 function sliderMax(until: number | 'completion' | undefined, deadline: number | undefined): number {
   if (typeof until === 'number') return until;
   if (deadline !== undefined) return deadline;
   return 120_000_000;
-}
-
-function formatUs(us: number): string {
-  if (us >= 1_000_000 && us % 1_000_000 === 0) return `${us / 1_000_000} s`;
-  if (us >= 1000) return `${us / 1000} ms`;
-  return `${us} µs`;
 }
 
 /** replica faults take {shard, replica}; other actions have no params. */
@@ -28,6 +23,7 @@ function needsParams(action: FaultAction): boolean {
 
 export function FaultsPanel() {
   const t = useT();
+  const locale = useStore((s) => s.locale);
   const scenario = useStore((s) => s.scenario);
   const addFault = useStore((s) => s.addFault);
   const removeFault = useStore((s) => s.removeFault);
@@ -63,9 +59,11 @@ export function FaultsPanel() {
       <ul className="editor-list">
         {scenario.faults.map((f, i) => (
           <li key={i} data-testid={`fault-row-${i}`}>
-            {/* fault actions/targets are engine ids — untranslated */}
+            {/* fault actions/targets are engine ids — untranslated; the moment
+                renders through the shared virtual-time formatter (same units as
+                the inspector) */}
             <span>
-              {formatUs(f.at)} · {f.action} → {f.target}
+              {fmtDuration(f.at, locale)} · {f.action} → {f.target}
               {f.params ? ` (${Object.entries(f.params).map(([k, v]) => `${k}=${v}`).join(', ')})` : ''}
             </span>
             <button data-testid={`fault-remove-${i}`} aria-label={t('faults.remove', { index: i })} onClick={() => removeFault(i)}>

@@ -2,12 +2,66 @@
 // (number for int/float with min/max/step, checkbox for bool, select for enum).
 // After a run the check-rule report (engine § 8.3 details) lists the violating
 // edges here — mirroring the deadlock diagnostics of engine § 7.
+import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../store';
-import { localizedTitle, useT } from '../i18n';
+import { localizedTitle, t, useT, type Locale } from '../i18n';
 import { blockTerm } from '../profiles';
 import { checkViolations } from '../violations';
+import { fmtDuration, isTimeLabel, parseDuration } from '../format';
 import { CORE_BLOCKS } from '@praxis/schema';
 import type { ScenarioBlock, ScenarioParam } from '@praxis/schema';
+
+/** Virtual-time parameter input (inputs contract): shows the µs value formatted
+ *  with the shared unit picker ("60 s", localized label) and accepts BOTH
+ *  formats — a bare number is µs (60000000), a suffixed value is a duration
+ *  ("60 s" / "60000 ms" / "500 µs", en + ru unit labels). An unparseable edit
+ *  is marked (aria-invalid) and never committed; blur restores the formatted
+ *  value of the store. */
+function TimeInput({
+  value,
+  locale,
+  onCommit,
+  testId,
+  title,
+}: {
+  value: number;
+  locale: Locale;
+  onCommit: (us: number) => void;
+  testId: string;
+  title?: string;
+}) {
+  const [text, setText] = useState(() => fmtDuration(value, locale));
+  const focused = useRef(false);
+  // Re-sync the display when the value changes under us (undo/redo, preset,
+  // slider) — never mid-edit.
+  useEffect(() => {
+    if (!focused.current) setText(fmtDuration(value, locale));
+  }, [value, locale]);
+  const invalid = text.trim() !== '' && parseDuration(text) === undefined;
+  const hint = t(locale, 'time.inputHint');
+  return (
+    <input
+      data-testid={testId}
+      type="text"
+      inputMode="decimal"
+      value={text}
+      aria-invalid={invalid}
+      title={title ? `${title}\n${hint}` : hint}
+      onFocus={() => {
+        focused.current = true;
+      }}
+      onChange={(e) => {
+        setText(e.target.value);
+        const us = parseDuration(e.target.value);
+        if (us !== undefined) onCommit(us);
+      }}
+      onBlur={() => {
+        focused.current = false;
+        setText(fmtDuration(value, locale));
+      }}
+    />
+  );
+}
 
 /** Selected-block header (mc-20): type id + the active profile's term — the
  *  node keeps its exact one-line contract (e2e toHaveText). The catalog hint
@@ -57,6 +111,7 @@ function BlockParamHints({ type }: { type: string }) {
  *  row tooltip. Levels never render this — authored block params are the lesson. */
 function BlockParamEditor({ block }: { block: ScenarioBlock }) {
   const t = useT();
+  const locale = useStore((s) => s.locale);
   const setBlockParam = useStore((s) => s.setBlockParam);
   const decl = CORE_BLOCKS.find((b) => b.id === block.type);
   const entries = Object.entries(decl?.params ?? {});
@@ -99,6 +154,14 @@ function BlockParamEditor({ block }: { block: ScenarioBlock }) {
                 value={String(value)}
                 onChange={(e) => setBlockParam(block.id, name, e.target.value)}
               />
+            ) : isTimeLabel(p.doc, p.docRu) ? (
+              <TimeInput
+                testId={`block-param-${name}`}
+                locale={locale}
+                value={typeof value === 'number' ? value : 0}
+                title={hint}
+                onCommit={(us) => setBlockParam(block.id, name, p.type === 'int' ? Math.round(us) : us)}
+              />
             ) : (
               <input
                 data-testid={`block-param-${name}`}
@@ -122,6 +185,7 @@ function BlockParamEditor({ block }: { block: ScenarioBlock }) {
 }
 
 function ParamControl({ param }: { param: ScenarioParam }) {
+  const locale = useStore((s) => s.locale);
   const value = useStore((s) => s.paramValues[param.id] ?? param.default);
   const setParam = useStore((s) => s.setParam);
   if (param.type === 'bool') {
@@ -150,6 +214,18 @@ function ParamControl({ param }: { param: ScenarioParam }) {
     );
   }
   const numeric = Number(value);
+  // µs-labeled parameters ("Breaker window, µs"): duration input — formatted
+  // display, both input formats (raw µs or a duration with a unit).
+  if (isTimeLabel(param.label) && Number.isFinite(numeric)) {
+    return (
+      <TimeInput
+        testId={`param-${param.id}`}
+        locale={locale}
+        value={numeric}
+        onCommit={(us) => setParam(param.id, param.type === 'int' ? Math.round(us) : us)}
+      />
+    );
+  }
   return (
     <input
       data-testid={`param-${param.id}`}

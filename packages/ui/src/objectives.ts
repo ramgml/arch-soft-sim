@@ -9,14 +9,16 @@
 import type { ObjectiveResult } from '@praxis/engine';
 import type { ObjectiveItem } from '@praxis/schema';
 import { t, type Locale } from './i18n';
-import { comparatorText, fmtNum } from './format';
+import { comparatorText, fmtMetricValue } from './format';
 
 /** One rendered objective row: the description of the RUN's definition paired
- *  with the RUN's value — same index, same run, always. */
+ *  with the RUN's value — same index, same run, always. `metric` (metric items
+ *  only) lets the panel format the value with the metric's unit. */
 export interface ObjectiveRow {
   desc: string;
   satisfied: boolean;
   value: number | boolean;
+  metric?: string;
 }
 
 /** Human description of one objective definition. The definition comes from
@@ -26,11 +28,12 @@ export interface ObjectiveRow {
 export function describeObjective(def: ObjectiveItem | undefined, result: ObjectiveResult, locale: Locale): string {
   if (!def) return result.kind;
   if (def.kind === 'metric' && result.kind === 'metric') {
-    // metric names (engine § 5.2) stay raw ids — only the words around them translate
+    // metric names (engine § 5.2) stay raw ids — only the words around them translate;
+    // time thresholds render through the virtual-time formatter ("600 ms", never 600000)
     return t(locale, 'objectives.metric', {
       metric: def.metric.metric,
       comparator: comparatorText(def.metric.comparator, locale),
-      threshold: fmtNum(def.metric.threshold),
+      threshold: fmtMetricValue(def.metric.metric, def.metric.threshold, locale),
     });
   }
   if (def.kind === 'check') return t(locale, 'objectives.check', { rule: def.rule });
@@ -46,9 +49,13 @@ export function objectiveRows(
   locale: Locale,
 ): ObjectiveRow[] {
   if (!results) return [];
-  return results.map((result, i) => ({
-    desc: describeObjective(defs?.[i], result, locale),
-    satisfied: result.satisfied,
-    value: result.value,
-  }));
+  return results.map((result, i) => {
+    const def = defs?.[i];
+    return {
+      desc: describeObjective(def, result, locale),
+      satisfied: result.satisfied,
+      value: result.value,
+      ...(def?.kind === 'metric' ? { metric: def.metric.metric } : {}),
+    };
+  });
 }
